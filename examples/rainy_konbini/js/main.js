@@ -14,7 +14,7 @@ import { Cat } from './cat.js';
 import * as cars from './car.js';
 import { catTin } from './world_interior.js';
 import { makeCard } from './share.js';
-import { damp } from './util.js';
+import { damp, lerp } from './util.js';
 
 const query = ( () => { try { return new URLSearchParams( location.search ); } catch ( e ) { return new URLSearchParams(); } } )();
 const ui = new UI();
@@ -26,9 +26,12 @@ let last = 0, paused = false, idle = 0, running = false, width = 1, height = 1;
 const expose = { value: 2.1, extra: 1 };
 const photo = { on: false, dof: 0.3, exposure: 1, roll: 0, fov: 45 };
 
+// in the single file the assets have already moved the bar while the page was coming in
+const loading = k => ui.loading( lerp( window.pageLoaded || 0, 1, k ) );
+
 async function boot() {
 
-	ui.loading( 0.02 );
+	loading( 0.02 );
 	if ( query.has( 'lang' ) ) setSetting( 'lang', query.get( 'lang' ) );
 	const canvas = document.createElement( 'canvas' );
 	canvas.className = 'view';
@@ -45,7 +48,7 @@ async function boot() {
 
 	const quality = startQuality();
 	const [ s, heroineBytes, catBytes, taxiBytes, keiBytes ] = await Promise.all( [
-		Stage.load( { canvas, quality, onProgress: k => ui.loading( 0.05 + k * 0.7 ) } ),
+		Stage.load( { canvas, quality, onProgress: k => loading( 0.05 + k * 0.7 ) } ),
 		loadBytes( 'heroine.bin' ), loadBytes( 'cat.glb' ), loadBytes( 'taxi.glb' ).catch( () => null ), loadBytes( 'kei.glb' ).catch( () => null )
 	] );
 	stage = s;
@@ -58,7 +61,7 @@ async function boot() {
 
 	} );
 
-	ui.loading( 0.8 ); await frame();
+	loading( 0.8 ); await frame();
 	girl = await Heroine.load( { bytes: heroineBytes, quality } );
 	scene.add( girl.root );
 	cat = await Cat.load( { bytes: catBytes } );
@@ -67,24 +70,24 @@ async function boot() {
 	scene.add( cat.root );
 	if ( Heroine.clerk ) {
 
-		clerk = await Heroine.clerk( { quality } );
+		clerk = await Heroine.clerk( { bytes: heroineBytes, quality } );
 		clerk.root.position.copy( world.clerkPosition ); clerk.root.rotation.y = - Math.PI / 2;
 		scene.add( clerk.root );
 
 	}
 
-	ui.loading( 0.86 ); await frame();
+	loading( 0.86 ); await frame();
 	sound = new SoundScape();
 	if ( cars.Taxi.load && taxiBytes ) taxi = await cars.Taxi.load( scene, sound, { bytes: taxiBytes } );
 	if ( cars.placeKeiCar && keiBytes ) kei = await cars.placeKeiCar( scene, keiBytes, { x: - 12.35, z: 1.2, yaw: - Math.PI / 2 } );
 	for ( const o of [ taxi, kei ] ) for ( const m of o?.materials || [] ) { stage.gi.patch( m, { spec: m.userData.spec } ); world.materials.all.out.push( m ); }
 
-	ui.loading( 0.9 ); await frame();
+	loading( 0.9 ); await frame();
 	stage.captureEnv();
 	player = new Player( world );
 	rig = new Rig( world );
 	input = new Input( { el: canvas, ui } );
-	const art = { covers: covers( world.pictures.mags.image ), ending: endings(), tin: () => catTin( world.materials.out ) };
+	const art = { covers: covers( world.pictures.mags ), ending: endings(), tin: () => catTin( world.materials.out ) };
 	game = new Game( { stage, rig, player, ui, input, sound, girl, cat, clerk, taxi, art } );
 	game.onShare = id => share( id );
 
@@ -92,12 +95,12 @@ async function boot() {
 	applySettings();
 	resize();
 	game.title();
-	ui.loading( 0.95 ); await frame();
+	loading( 0.95 ); await frame();
 	tick( 0.02 ); tick( 0.02 );
 	if ( renderer.compileAsync ) await renderer.compileAsync( scene, rig.camera ).catch( () => {} );
 	draw();
 	await frame();
-	ui.loading( 1 );
+	loading( 1 );
 	running = true;
 	last = performance.now();
 	requestAnimationFrame( loop );
@@ -319,16 +322,16 @@ const load = url => new Promise( ( ok, no ) => { const i = new Image(); i.onload
 
 // ------------------------------------------------------------------ pictures for the interface
 
-/** four covers out of the magazine atlas (its rows are stored bottom up) */
-function covers( image ) {
+/** four covers out of the magazine atlas (its rows are stored bottom up, unless the texture flips them itself) */
+function covers( { image, flipY } ) {
 
 	const W = image.width / 4, H = image.height / 4;
 	return [ [ 3, 1 ], [ 3, 3 ], [ 2, 1 ], [ 1, 3 ] ].map( ( [ x, y ] ) => {
 
 		const c = document.createElement( 'canvas' ), g = c.getContext( '2d' );
 		c.width = Math.round( W ) - 4; c.height = Math.round( H ) - 4;
-		g.scale( 1, - 1 );
-		g.drawImage( image, x * W + 2, ( 3 - y ) * H + 2, W - 4, H - 4, 0, - c.height, c.width, c.height );
+		if ( flipY ) g.drawImage( image, x * W + 2, y * H + 2, W - 4, H - 4, 0, 0, c.width, c.height );
+		else { g.scale( 1, - 1 ); g.drawImage( image, x * W + 2, ( 3 - y ) * H + 2, W - 4, H - 4, 0, - c.height, c.width, c.height ); }
 		return c;
 
 	} );

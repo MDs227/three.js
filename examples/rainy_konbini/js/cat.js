@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gltfImages } from './assets.js';
 import { ToonLight, makeToonMaterial, makeOutlineMaterial } from './toon.js';
 
 // The stray cat under the eave. Geometry, skeleton and the two postures come from assets/cat.glb
@@ -283,7 +284,7 @@ export class Cat {
 
 	static async load( { bytes } ) {
 
-		const gltf = await new GLTFLoader().parseAsync( bytes.slice ? bytes.slice( 0 ) : bytes, '' );
+		const gltf = await new GLTFLoader().register( gltfImages ).parseAsync( bytes.slice ? bytes.slice( 0 ) : bytes, '' );
 		return new Cat( gltf );
 
 	}

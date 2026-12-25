@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadBytes } from './assets.js';
+import { gltfImages, loadBytes } from './assets.js';
 
 // The taxi of 月見交通 that drives past in the rain, and the kei wagon parked in the lot.
 // Models: tools/build_props.py → assets/taxi.glb, assets/kei.glb. +x is forward, the origin is on the ground.
@@ -28,24 +28,6 @@ function effect( o, order = 5 ) {
 
 // ---------------------------------------------------------------- models
 
-// Pictures are decoded straight from the file: a sandboxed page may not fetch the blob URLs GLTFLoader would make.
-const inlineImages = parser => ( {
-	name: 'EXT_texture_webp',
-	async loadTexture( index ) {
-
-		const def = parser.json.textures[ index ];
-		const image = parser.json.images[ def.extensions ? def.extensions.EXT_texture_webp.source : def.source ];
-		const data = await parser.getDependency( 'bufferView', image.bufferView );
-		const bitmap = await createImageBitmap( new Blob( [ data ], { type: image.mimeType } ), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } );
-		const t = new THREE.Texture( bitmap );
-		t.flipY = false;
-		t.anisotropy = 8;
-		t.needsUpdate = true;
-		return t;
-
-	}
-} );
-
 // How strongly each surface mirrors its surroundings: a hint for gi.patch( m, { spec: m.userData.spec } ), which dims
 // reflections in dark places. Wet lacquer and glass should keep theirs.
 const SPEC = { paint: 2.6, paint2: 1.8, glass: 3, chrome: 2, black: 1.6, plate: 1.2 };
@@ -53,7 +35,7 @@ const SPEC = { paint: 2.6, paint2: 1.8, glass: 3, chrome: 2, black: 1.6, plate: 
 async function parse( bytes ) {
 
 	const buffer = ArrayBuffer.isView( bytes ) ? bytes.buffer.slice( bytes.byteOffset, bytes.byteOffset + bytes.byteLength ) : bytes;
-	const root = ( await new GLTFLoader().register( inlineImages ).parseAsync( buffer, '' ) ).scene;
+	const root = ( await new GLTFLoader().register( gltfImages ).parseAsync( buffer, '' ) ).scene;
 	const materials = new Set();
 	root.traverse( o => {
 

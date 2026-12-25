@@ -313,7 +313,7 @@ function turnTo( q, a, b, c, x, y, z ) {
 
 // ---------------------------------------------------------------- skirt
 
-const DROP = 0.80;
+const DROP = 0.88;
 const smooth = ( a, b, x ) => { const t = clamp( ( x - a ) / ( b - a ), 0, 1 ); return t * t * ( 3 - 2 * t ); }, mix = ( a, b, t ) => a + ( b - a ) * t;
 const clamp = ( v, a, b ) => v < a ? a : v > b ? b : v;
 
@@ -408,7 +408,7 @@ export class Skirt {
 				let g = clamp( Math.atan2( sx * ex + sy * ey + sz * ez, sx * dx + sy * dy + sz * dz ), lo, hi );
 				const inside = q => {
 
-					const s = Math.sin( q ) * h, d = Math.cos( q ) * h, X = px + ex * s + dx * d + tx * st, W = py + ey * s + dy * d + ty * st, Z = pz + ez * s + dz * d + tz * st;
+					const s = Math.sin( q ) * h, d = Math.max( Math.cos( q ) * h, DROP * l ), X = px + ex * s + dx * d + tx * st, W = py + ey * s + dy * d + ty * st, Z = pz + ez * s + dz * d + tz * st;
 					return under( legs[ 0 ], X, W, Z ) || under( legs[ 1 ], X, W, Z );
 
 				};
@@ -418,7 +418,7 @@ export class Skirt {
 					for ( let m = 0; m < 5; m ++ ) { const e = ( f + g ) / 2; if ( inside( e ) ) f = e; else g = e; }
 
 				}
-				const s = Math.sin( g ) * h, d = Math.cos( g ) * h; t += st; r += s;
+				const s = Math.sin( g ) * h, d = Math.max( Math.cos( g ) * h, DROP * l ); t += st; r += s; // the pleats open rather than let the hem ride up
 				px += ex * s + dx * d + tx * st; py = Math.max( floor + 0.012, py + ey * s + dy * d + ty * st ); pz += ez * s + dz * d + tz * st;
 				const e = Math.abs( px - x[ p ] ) + Math.abs( py - x[ p + 1 ] ) + Math.abs( pz - x[ p + 2 ] ); if ( ! ( e <= worst ) ) worst = e; // also catches NaN
 				x[ p ] = px; x[ p + 1 ] = py; x[ p + 2 ] = pz;
