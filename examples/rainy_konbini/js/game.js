@@ -23,7 +23,7 @@ export class Game {
 		this.mode = 'title'; this.clock = 0; this.waits = []; this.cut = false; this.busy = 0;
 		this.time = 0; this.near = null; this.barkLeft = 0; this.slow = 1; this.storm = 20; this.run = 0;
 		this.catState = 'loaf'; this.catLook = V( 0, 0, 0 ); this.freeUmbrella = null; this.tin = null;
-		this.dof = null; this.wind = V( - 0.6, 0, 0.3 );
+		this.dof = null; this.wind = V( - 0.6, 0, 0.3 ); this.rested = 0;
 		this.reset();
 
 	}
@@ -59,6 +59,8 @@ export class Game {
 		for ( const k in world.items ) world.items[ k ].visible = true;
 		if ( this.freeUmbrella ) { this.freeUmbrella.removeFromParent(); this.freeUmbrella = null; }
 		if ( this.tin ) { this.tin.removeFromParent(); this.tin = null; }
+		if ( this.bagOnGround ) { this.bagOnGround.removeFromParent(); this.bagOnGround = null; }
+		this.forceOpen = false;
 		girl.takeUmbrella?.(); girl.carryBag( false ); girl.setExpression( 'neutral' ); girl.lookAt( null );
 		for ( const a of [ 'phone', 'crouch' ] ) girl.stop( a );
 		player.wet = player.wetSum = 0; player.distance = 0; player.umbrella = 1; player.want = true;
@@ -110,7 +112,7 @@ export class Game {
 		const { player, girl, ui, sound, rig } = this;
 		this.reset();
 		this.mode = 'title'; this.reel = 0; this.reelTime = 0;
-		ui.hud( false ); ui.letterbox( false ); ui.prompt( null ); ui.marker( null );
+		ui.letterbox( false ); ui.prompt( null ); ui.marker( null );
 		sound.music( 'title', { fade: 2 } );
 		girl.lookAt( null );
 		player.place( - 6.4, 6.6, 0 );
@@ -161,7 +163,6 @@ export class Game {
 		this.dof = null; this.slow = 1;
 		if ( skip ) rig.snap( player ); else rig.release( player, 1.4 );
 		this.mode = 'play';
-		ui.hud( true );
 		this.objective( 'go' );
 		this.memo();
 		sound.music( 'street' );
@@ -177,19 +178,19 @@ export class Game {
 		ui.skip( true, () => this.skipScene() );
 		sound.music( 'street', { fade: 3 } );
 
-		// 1. the street in the rain, a taxi goes by
-		player.place( 10.4, 23.6, - Math.PI / 2 );
-		rig.shot( { pos: [ - 15.5, 4.6, 23.6 ], look: [ 3.2, 1.7, 11.5 ], fov: 37, to: { pos: [ - 13.6, 4.0, 23.5 ], look: [ 3.0, 1.75, 11.2 ], fov: 36 }, time: 6.5, ease: 'linear' } );
-		taxi?.call( 1 );
+		// 1. a clear umbrella from above, the shop across the water, a taxi goes by
+		player.place( - 1.9, 23.3, Math.PI / 2 );
+		rig.shot( { pos: [ 4.15, 2.62, 25.5 ], look: [ 0.1, 1.42, 8 ], fov: 45, to: { pos: [ 4.5, 2.44, 25.5 ], look: [ 0.5, 1.34, 8 ], fov: 43 }, time: 6.4, ease: 'linear' } );
+		taxi?.call( 1, { from: 53 } );
 		await this.wait( 0.1 );
 		ui.fade( 0, 1400 );
-		player.walkTo( AWAY.x, AWAY.z, { speed: SPEED.walk, yaw: Math.PI, limit: 12 } );
-		await this.wait( 5.2 ); this._alive( n );
+		player.walkTo( 2.5, 22.9, { speed: SPEED.walk, yaw: Math.PI, limit: 12 } );
+		await this.wait( 5.4 ); this._alive( n );
 
-		// 2. her shoes at the edge of the water, the shop upside down in it
-		player.place( 4.9, 23.0, - Math.PI / 2 );
+		// 2. her shoes at the edge of the water
+		player.place( 1.9, 23.0, Math.PI / 2 );
 		player.walkTo( AWAY.x, AWAY.z, { speed: SPEED.walk * 0.8, yaw: Math.PI, limit: 9 } );
-		rig.shot( { pos: [ 2.35, 0.62, 24.55 ], look: [ 3.85, 0.02, 22.75 ], fov: 27, to: { pos: [ 2.15, 0.62, 24.5 ], look: [ 3.35, 0.03, 22.7 ], fov: 27 }, time: 3.4, ease: 'inout' } );
+		rig.shot( { pos: [ 4.42, 0.62, 24.55 ], look: [ 2.92, 0.02, 22.75 ], fov: 27, to: { pos: [ 4.62, 0.62, 24.5 ], look: [ 3.42, 0.03, 22.7 ], fov: 27 }, time: 3.4, ease: 'inout' } );
 		this.dof = { focus: 2.35, strength: 0.7 };
 		await this.wait( 2.7 ); this._alive( n );
 
@@ -227,7 +228,7 @@ export class Game {
 
 	interact() {
 
-		if ( this.mode !== 'play' || this.busy || ! this.near || this.ui.blocking ) return;
+		if ( this.mode !== 'play' || this.busy || ! this.near || this.ui.blocking || this.clock < this.rested ) return;
 		const id = this.near.id;
 		this.ui.prompt( null );
 		this._use( id ).catch( e => { if ( ! ( e instanceof Gone ) ) console.error( e ); } );
@@ -248,7 +249,7 @@ export class Game {
 			else if ( id === 'cat' ) await this._cat();
 			else await this._look( id );
 
-		} finally { if ( n === this.run ) this.busy = Math.max( 0, this.busy - 1 ); }
+		} finally { if ( n === this.run ) { this.busy = Math.max( 0, this.busy - 1 ); this.rested = this.clock + 0.5; } } // the key that closed the last line must not open it again
 
 	}
 
@@ -420,9 +421,12 @@ export class Game {
 		await player.walkTo( s.x + 0.12, s.z + 0.72, { speed: 1.0, yaw: Math.PI, near: 0.05, limit: 3 } ); this._alive( n );
 		this.mode = 'film';
 		ui.letterbox( true );
-		rig.shot( { pos: [ s.x + 1.42, 0.62, s.z + 1.08 ], look: [ s.x + 0.12, 0.42, s.z + 0.16 ], fov: 38, blend: 1.3, to: { pos: [ s.x + 1.24, 0.56, s.z + 0.96 ], fov: 36 }, time: 24, ease: 'out' } );
-		this.dof = { focus: 1.75, strength: 1.2 };
+		// both of them from the side, along the shop window
+		rig.shot( { pos: [ s.x + 2.45, 0.76, s.z + 0.04 ], look: [ s.x + 0.1, 0.585, s.z + 0.40 ], fov: 39, blend: 1.3, to: { pos: [ s.x + 2.2, 0.66, s.z + 0.0 ], fov: 38 }, time: 24, ease: 'out' } );
+		this.dof = { focus: 2.25, strength: 1.1 };
+		await this.wait( 0.4 ); this._alive( n ); // stand still first
 		girl.play( 'crouch' );
+		this._bagDown( true );
 		girl.lookAt( this._catHead().clone() );
 		sound.music( 'cat', { fade: 2 } );
 		this.catState = 'sit';
@@ -453,6 +457,7 @@ export class Game {
 
 		this.catState = 'loaf';
 		girl.stop( 'crouch' ); girl.lookAt( null );
+		this._bagDown( false );
 		this.dof = null;
 		await this.wait( 0.6 ); this._alive( n );
 		ui.letterbox( false );
@@ -507,12 +512,13 @@ export class Game {
 
 		const { girl, player, rig, stage, sound, ui } = this, s = this.world.catSpot;
 		girl.stop( 'crouch' );
+		this._bagDown( false );
 		await this.wait( 0.5 ); this._alive( n );
 		player.want = true; this.forceOpen = true;
 		sound.umbrella( true );
 		await this.wait( 0.8 ); this._alive( n );
-		rig.shot( { pos: [ s.x + 2.0, 0.7, s.z + 1.9 ], look: [ s.x + 0.1, 0.55, s.z + 0.3 ], fov: 38, blend: 1.4, to: { pos: [ s.x + 1.7, 0.42, s.z + 1.75 ], look: [ s.x + 0.05, 0.4, s.z + 0.3 ], fov: 34 }, time: 9, ease: 'inout' } );
-		this.dof = { focus: 2.3, strength: 1.0 };
+		rig.shot( { pos: [ s.x + 2.3, 0.86, s.z + 0.05 ], look: [ s.x + 0.1, 0.74, s.z + 0.42 ], fov: 42, blend: 1.4, to: { pos: [ s.x + 1.7, 0.42, s.z - 0.02 ], look: [ s.x + 0.0, 0.36, s.z + 0.16 ], fov: 33 }, time: 7, ease: 'inout' } );
+		this.dof = { focus: 2.0, strength: 0.9 };
 		const u = this.freeUmbrella = girl.leaveUmbrella();
 		stage.scene.add( u );
 		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x + 0.20, 0.30, s.z + 0.16 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.98, 0.10, - 0.22, 'YXZ' ) );
@@ -536,13 +542,21 @@ export class Game {
 
 	async _together( n ) {
 
-		const { girl, sound, ui } = this;
+		const { girl, sound, ui, player, rig } = this, s = this.world.catSpot;
 		this.ending = 'together'; this.left = true;
 		girl.setExpression( 'happy', 0.8 );
 		sound.meow( 'short' ); this.cat.meow();
 		this.stamp( 'together' );
-		await this.wait( 1.4 ); this._alive( n );
-		ui.letterbox( false );
+		await this.wait( 0.9 ); this._alive( n );
+		// she gets up and opens the umbrella over both of them
+		rig.shot( { pos: [ s.x + 3.15, 0.92, s.z + 0.42 ], look: [ s.x + 0.06, 0.80, s.z + 0.46 ], fov: 41, blend: 1.6, to: { pos: [ s.x + 3.3, 1.02, s.z + 0.44 ], look: [ s.x + 0.06, 0.88, s.z + 0.46 ] }, time: 8, ease: 'inout' } );
+		this.dof = { focus: 3.1, strength: 0.8 };
+		girl.stop( 'crouch' );
+		this._bagDown( false );
+		await this.wait( 0.7 ); this._alive( n );
+		player.want = true; this.forceOpen = true;
+		sound.umbrella( true );
+		await this.wait( 2.6 ); this._alive( n );
 		await this._end( n );
 
 	}
@@ -557,7 +571,7 @@ export class Game {
 		ui.prompt( null ); ui.marker( null ); this.barkLeft = 0; ui.subtitle( null );
 		sound.music( 'ending', { fade: 2 } );
 		await ui.fade( 1, 1300 ); this._alive( n );
-		ui.hud( false );
+		ui.letterbox( false );
 		this.mode = 'end';
 		girl.stop( 'crouch' );
 		this.stamp( 'errand' );
@@ -577,13 +591,26 @@ export class Game {
 
 	}
 
+	/** the shopping stands on the ground while she has both hands with the cat */
+	_bagDown( down ) {
+
+		const { girl } = this;
+		if ( this.bagOnGround ) { this.bagOnGround.removeFromParent(); this.bagOnGround = null; }
+		if ( ! this.paid ) return;
+		if ( down && girl.dropBag ) this.stage.scene.add( this.bagOnGround = girl.dropBag() );
+		else girl.carryBag( true );
+
+	}
+
 	/** the street behind the receipt: quiet, the rain nearly over */
 	_afterglow() {
 
 		this.stage.rainLevel = 0.28;
 		this.player.place( 30, 24, 0 );
 		this.girl.root.visible = false;
-		this.rig.shot( { pos: [ - 1.7, 0.75, 6.4 ], look: [ - 4.0, 1.15, 0.2 ], fov: 36, to: { pos: [ - 2.1, 0.7, 5.6 ] }, time: 60, ease: 'out' } );
+		this.dof = null; this.forceOpen = false;
+		if ( this.ending === 'together' ) this.cat.root.visible = false;
+		this.rig.shot( { pos: [ - 3.75, 0.62, 3.35 ], look: [ - 2.95, 0.86, 0.1 ], fov: 40, to: { pos: [ - 3.85, 0.56, 3.0 ] }, time: 60, ease: 'out' } ); // the cat keeps the left third
 
 	}
 
@@ -599,7 +626,7 @@ export class Game {
 		player.place( AWAY.x, AWAY.z, Math.PI );
 		rig.snap( player );
 		this.stage.rainLevel = 0.7;
-		ui.hud( true ); ui.objective( null ); this.goal = null;
+		ui.objective( null ); this.goal = null;
 		sound.music( 'street' );
 
 	}
@@ -636,6 +663,7 @@ export class Game {
 		if ( open !== this._open ) { if ( this._open !== undefined && girl.hasUmbrella && this.mode === 'play' ) sound.umbrella( open ); this._open = open; }
 		player.umbrella = damp( player.umbrella, open ? 1 : 0, open ? 5 : 6.5, gdt );
 		girl.root.position.set( player.x, player.y, player.z ); girl.root.rotation.y = player.yaw;
+		if ( player.jumped ) { player.jumped = false; if ( girl.snap ) girl.snap(); else girl._fresh = true; }
 		const { footsteps } = girl.update( gdt, { speed: player.speed, sprint: input.sprint, turnRate: player.turn, umbrellaOpen: player.umbrella, inside, time: this.clock, wetness: player.wet, wind: inside ? null : this.wind } );
 		for ( const f of footsteps ) this._step( f, inside, eave );
 
@@ -655,7 +683,17 @@ export class Game {
 
 		}
 
-		taxi?.update( gdt, this.clock, { x: player.x, y: player.y, z: player.z }, rig.camera );
+		if ( taxi ) {
+
+			taxi.update( gdt, this.clock, { x: player.x, y: player.y, z: player.z }, rig.camera );
+			const c = world.taxi, p = taxi.position; // she can lean on it while it waits, it never pushes her
+			c.off = ! taxi.active || Math.abs( taxi.v ) > 1.2;
+			c.minX = p.x - 2.25; c.maxX = p.x + 2.25; c.minZ = p.z - 0.84; c.maxZ = p.z + 0.84;
+
+		}
+
+		const hud = this.mode === 'play';
+		if ( hud !== this._hud ) { this._hud = hud; ui.hud( hud ); }
 
 		// ---- camera
 		if ( this.mode === 'play' ) rig.follow( dt, player, look, moving ); else if ( this.mode === 'photo' ) rig.photo( dt, player, look ); else rig.film( dt );
@@ -724,7 +762,7 @@ export class Game {
 		if ( od !== this._door ) { if ( this._door !== undefined ) sound.doorSlide( od ); this._door = od; }
 
 		// first time at the kerb: a taxi
-		if ( ! this.taxiSent && this.taxi && player.z < 22.6 && player.z > 20.5 ) { this.taxiSent = true; this.taxi.call( 1 ); }
+		if ( ! this.taxiSent && this.taxi && player.z < 22.6 && player.z > 20.5 ) { this.taxiSent = true; this.taxi.call( - 1, { from: 42 } ); }
 		if ( ! this.lateSent && this.time > 330 && ! this.paid && ! this.busy ) { this.lateSent = true; sound.phone( true ); this.busy ++; const n = this.run; ui.phone( PHONE.late ).finally( () => { sound.phone( false ); if ( n === this.run ) this.busy = Math.max( 0, this.busy - 1 ); } ); }
 
 		// without umbrella
@@ -769,7 +807,10 @@ export class Game {
 		this.near = best;
 		if ( best ) {
 
-			const p = this._screen( best.position );
+			// next to her, never on her back
+			const p = this._screen( best.position ), her = this._screen( _v.set( player.x, player.y + 1.0, player.z ) ), c = rig.camera;
+			const half = 0.36 * this.height * 0.5 / ( Math.tan( c.fov * Math.PI / 360 ) * Math.max( 0.6, c.position.distanceTo( _v ) ) );
+			if ( Math.abs( p.x - her.x ) < half + 6 ) p.x = her.x + half + 6;
 			ui.prompt( { label: offer.label, sub: offer.sub, x: p.x, y: p.y } );
 
 		} else ui.prompt( null );

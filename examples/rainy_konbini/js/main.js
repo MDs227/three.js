@@ -76,8 +76,8 @@ async function boot() {
 	ui.loading( 0.86 ); await frame();
 	sound = new SoundScape();
 	if ( cars.Taxi.load && taxiBytes ) taxi = await cars.Taxi.load( scene, sound, { bytes: taxiBytes } );
-	if ( cars.placeKeiCar && keiBytes ) kei = await cars.placeKeiCar( scene, keiBytes, { x: - 14.85, z: 1.7, yaw: Math.PI } );
-	for ( const o of [ taxi, kei ] ) for ( const m of o?.materials || [] ) { stage.gi.patch( m ); world.materials.all.out.push( m ); }
+	if ( cars.placeKeiCar && keiBytes ) kei = await cars.placeKeiCar( scene, keiBytes, { x: - 12.35, z: 1.2, yaw: - Math.PI / 2 } );
+	for ( const o of [ taxi, kei ] ) for ( const m of o?.materials || [] ) { stage.gi.patch( m, { spec: m.userData.spec } ); world.materials.all.out.push( m ); }
 
 	ui.loading( 0.9 ); await frame();
 	stage.captureEnv();
@@ -149,7 +149,8 @@ function tick( dt ) {
 	stage.update( o.dt, o.player, o );
 	// eyes: the street is dark, the shop is not. Walking through the door takes a moment to get used to
 	const cam = rig.camera.position, inside = cam.z < 0 && Math.abs( cam.x ) < 8 && cam.z > - 12 ? 1 : 0;
-	expose.value = game.cutTo ? 1 : damp( expose.value, inside, 2.6, dt );
+	expose.value = damp( expose.value, inside, 2.6, dt );
+	for ( const m of stage.world.farFront ) m.visible = cam.z < 25.05;
 	if ( rig.cutNow ) { expose.value = inside; rig.cutNow = false; }
 
 }
@@ -157,10 +158,10 @@ function tick( dt ) {
 function draw() {
 
 	const cam = rig.camera, U = stage.post.uniforms, k = expose.value;
-	U.uExposure.value = ( 2.15 + ( 1.22 - 2.15 ) * k ) * ( photo.on ? photo.exposure : 1 );
-	U.uTint.value.set( 1 - 0.065 * k, 1, 1 + 0.16 * k );
+	U.uExposure.value = ( 2.15 + ( 1.92 - 2.15 ) * k ) * ( photo.on ? photo.exposure : 1 );
+	U.uTint.value.set( 1 - 0.06 * k, 1, 1 + 0.17 * k );
 	// seen from the blue street the shop glows like a lantern; inside, the eye takes its light for white
-	stage.gi.uniforms.uGiIn.value.set( 1.12 - 0.12 * k, 0.95 + 0.05 * k, 0.70 + 0.30 * k );
+	stage.gi.uniforms.uGiIn.value.set( 1.12 - 0.18 * k, 0.95 + 0.05 * k, 0.70 + 0.42 * k );
 	stage.lightToon( girl.light, girl.root.position, cam, { lift: 2.2 } );
 	if ( cat ) stage.lightToon( cat.light, cat.root.position, cam, { height: 0.25, lift: 2 } );
 	if ( clerk ) stage.lightToon( clerk.light, clerk.root.position, cam, { lift: 1 } );
@@ -271,7 +272,6 @@ function openPhoto() {
 	if ( photo.on || paused || game.mode !== 'play' || game.busy || ui.blocking ) return;
 	Object.assign( photo, { on: true, fov: Math.round( rig.camera.fov ), dof: 0.3, exposure: 1, roll: 0 } );
 	game.mode = 'photo';
-	ui.hud( false );
 	rig.photoView = photo;
 	player.stop();
 	let pose = null;
@@ -285,7 +285,7 @@ function openPhoto() {
 
 		},
 		onShutter: () => shoot(),
-		onExit() { rest(); girl.setExpression( 'neutral' ); photo.on = false; rig.photoView = null; game.mode = 'play'; ui.hud( true ); rig.release( player, 0.6, { yaw: rig.yaw, pitch: rig.pitch } ); }
+		onExit() { rest(); girl.setExpression( 'neutral' ); photo.on = false; rig.photoView = null; game.mode = 'play'; rig.release( player, 0.6, { yaw: rig.yaw, pitch: rig.pitch } ); }
 	} );
 
 }

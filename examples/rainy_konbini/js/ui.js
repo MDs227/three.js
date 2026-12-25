@@ -308,8 +308,9 @@ export class UI {
 		layer.el.classList.add( 'out' );
 		setTimeout( () => {
 
+			if ( keep ) return; // it stays in the page, out of sight
 			layer.el.classList.remove( 'out' );
-			if ( ! keep && ! layer.el.classList.contains( 'in' ) ) layer.el.remove();
+			if ( ! layer.el.classList.contains( 'in' ) ) layer.el.remove();
 
 		}, this.still ? 200 : ms );
 		if ( top && layer.back && layer.back.isConnected && this._stack.length ) this._focus( layer.back );
@@ -1040,7 +1041,7 @@ export class UI {
 			el.replaceChildren( box );
 			box.classList.toggle( 'nobody', ! who );
 
-			let typed = false, over = false, timer = 0, raf = 0, chars = [];
+			let typed = false, over = false, timer = 0, raf = 0, chars = [], shown = 0;
 
 			const finish = id => {
 
@@ -1064,6 +1065,7 @@ export class UI {
 
 				if ( list ) {
 
+					shown = performance.now();
 					list.classList.add( 'in' );
 					if ( this.device !== 'touch' ) this._focus( list.firstChild );
 
@@ -1112,10 +1114,11 @@ export class UI {
 			this._live( words, lay );
 			this.$live.textContent = ( who ? plain( who ) + ' ' : '' ) + pair( text || '' ).filter( Boolean ).join( ' ' );
 
-			if ( list ) list.append( ...choices.map( ( c, i ) => h( 'button', { 'data-first': i === 0, onclick: e => {
+			if ( list ) list.append( ...choices.map( ( c, i ) => h( 'button', { 'data-first': i === 0, 'data-id': c.id, onclick: e => {
 
 				e.stopPropagation();
-				if ( ! typed || over ) return;
+				// somebody tapping through the lines has not read the choices yet
+				if ( ! typed || over || performance.now() - shown < 380 ) return;
 				this._snd( 'tick' );
 				finish( c.id );
 

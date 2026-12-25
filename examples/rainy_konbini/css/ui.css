@@ -238,8 +238,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 
 .obj { position: absolute; left: var(--left); top: var(--top); max-width: min(24rem, calc(100vw - var(--left) - var(--right) - 64px)); font-size: 1.0625rem; line-height: 1.5; letter-spacing: .03em; }
 /* no card: a patch of night, just dark enough to read over a lit sign */
-.obj::before { content: ""; position: absolute; inset: -34px -76px -34px -64px; background: radial-gradient(closest-side, rgba(7, 12, 20, .74), rgba(7, 12, 20, .66) 46%, rgba(7, 12, 20, 0)); z-index: -1; }
-.obj .tx { display: block; padding-left: .9rem; border-left: 1px solid var(--gold); text-shadow: 0 0 6px rgba(7, 12, 20, .8); text-wrap: balance; }
+.obj::before { content: ""; position: absolute; inset: -7px -16px -8px 0; background: rgba(9, 14, 23, .7); z-index: -1; }
+.obj .tx { display: block; padding-left: .9rem; border-left: 2px solid var(--gold); text-wrap: balance; }
 .obj .s { color: #c3ced8; }
 .obj.on .tx { animation: obj .7s var(--ease); }
 @keyframes obj { from { opacity: 0; transform: translateX(-12px); } }
@@ -410,7 +410,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 .sub .s { color: #c3ced8; }
 [data-bars] .sub { background: none; padding-bottom: calc(var(--sab) + clamp(8px, 2.4vh, 24px)); }
 
-.say { display: flex; align-items: flex-end; justify-content: center; padding: 25vh var(--right) 0 var(--left); overflow-y: auto; background: linear-gradient(0deg, rgba(7, 12, 20, .93), rgba(7, 12, 20, .8) 24%, rgba(7, 12, 20, .4) 46%, rgba(7, 12, 20, 0) 66%); cursor: default; }
+.say { display: flex; align-items: flex-end; justify-content: center; padding: 25vh var(--right) 0 var(--left); overflow-y: auto; background: radial-gradient(64% 62% at 34% 104%, rgba(7, 12, 20, .9), rgba(7, 12, 20, .74) 48%, rgba(7, 12, 20, .3) 76%, rgba(7, 12, 20, 0)), linear-gradient(0deg, rgba(7, 12, 20, .5), rgba(7, 12, 20, 0) 38%); cursor: default; }
 .say-box { position: relative; width: 100%; max-width: 44rem; margin-top: auto; padding: 0 2rem calc(var(--sab) + clamp(30px, 8vh, 84px)) 0; min-height: clamp(150px, 31vh, 300px); }
 .say .who { min-height: 1.6em; color: var(--gold); font-size: .9375rem; line-height: 1.6; letter-spacing: .08em; margin-bottom: .3rem; }
 .say-box { text-shadow: 0 0 8px var(--night), 0 0 3px var(--night); }
@@ -786,7 +786,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 
 /* ------------------------------------------------------------------ the receipt */
 
-.veil.result { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22.5rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 28px; overflow: hidden; padding-block: 0; background: rgba(7, 12, 20, .86); }
+.veil.result { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22.5rem) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 28px; overflow: hidden; padding-block: 0; background: linear-gradient(90deg, rgba(7, 12, 20, .3), rgba(7, 12, 20, .34) 26%, rgba(7, 12, 20, .8) 44%, rgba(7, 12, 20, .88)); }
 .veil.result > * { margin: 0; }
 .rc-scroll { grid-column: 2; min-height: 0; overflow: hidden auto; padding: calc(var(--sat) + 18px) 0 calc(var(--sab) + 18px); pointer-events: auto; scrollbar-width: none; overscroll-behavior: contain; }
 .veil.result:not(.in) > .rc-scroll { transform: translateY(40px); }
@@ -821,7 +821,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 
 @media (max-width: 759px), (orientation: portrait) {
 
-	.veil.result { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+	.veil.result { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; background: rgba(7, 12, 20, .8); }
 	.rc-scroll { grid-column: 1; width: min(22.5rem, 100%); justify-self: center; padding-bottom: 12px; }
 	.veil.result > .rc-menu { grid-column: 1; flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 18px; padding: 4px 0 calc(var(--sab) + 6px); border-top: 1px solid var(--line); }
 	.rc-menu button { font-size: .875rem; padding: .3rem 0; }

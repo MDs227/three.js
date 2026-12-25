@@ -21,6 +21,7 @@ export class Player {
 
 		this.x = x; this.z = z; this.yaw = yaw; this.vx = this.vz = this.speed = this.turn = 0;
 		this.y = this.world.groundHeight( x, z ); this.path = null; this.face = null;
+		this.jumped = true; // hair and clothes start from rest
 
 	}
 

@@ -331,6 +331,9 @@ export class Heroine {
 
 	}
 
+	/** call after placing her by hand: the next update starts from rest ( hair, skirt, knit, feet ) */
+	snap() { this._fresh = true; }
+
 	stop( name ) { const A = this.actions.get( name ); if ( A && ! A.out ) { A.out = 1e-6; A.w0 = A.w; } }
 
 	setExpression( name, weight = 1 ) { this.face.expr = name === 'neutral' ? {} : { [ name ]: clamp( weight, 0, 1 ) }; }
@@ -398,7 +401,8 @@ export class Heroine {
 		const I = this._in || ( this._in = {} );
 		I.speed = clamp( num( s.speed, 0 ), 0, 9 ); I.uo = clamp( num( + s.umbrellaOpen, 1 ), 0, 1 ); I.inside = !! s.inside; I.wind = s.wind && Number.isFinite( s.wind.x + s.wind.z ) ? s.wind : null;
 		const yaw = root.rotation.y, p = root.position;
-		if ( this._fresh || p.distanceToSquared( this._prev ) > 4 ) this._reset( I, yaw );
+		// moved or turned by hand: no walk covers that much in one frame
+		if ( this._fresh || ! ( p.distanceTo( this._prev ) <= Math.max( 0.35, I.speed * dt * 1.4 + 0.1 ) ) || ! ( Math.abs( wrap( yaw - this._prevYaw ) ) <= Math.max( 0.5, Math.abs( num( s.turnRate, 0 ) ) * dt * 1.6 ) ) ) this._reset( I, yaw );
 		const n = dt > 0 ? Math.max( 1, Math.ceil( dt / 0.0185 - 1e-6 ) ) : 0, h = n ? dt / n : 0, dy = wrap( yaw - this._prevYaw );
 		const q = this._from || ( this._from = V() ); q.copy( this._prev );
 		const y0 = this._prevYaw;
@@ -419,7 +423,7 @@ export class Heroine {
 		st.v = I.speed; st.a = st.w = 0; st.moving = I.speed > 0.16; st.P = 0.1; this.sp.need = 0;
 		for ( const k of [ 'lean', 'turn', 'yaw' ] ) this.sp[ k ].set( 0 );
 		for ( const x of this.sp.sway ) x.set( 0 );
-		this._gripReset = true;
+		this._gripReset = true; this._bagP = this._bagV = null; this._bagX?.set( 0 ); this._bagZ?.set( 0 );
 		this.uo = this.oc = this._has ? I.uo : 0;
 		const c = Math.cos( yaw ), n = Math.sin( yaw );
 		for ( const f of this.feet ) { const lx = f.k * 0.07, lz = f.k * 0.02; f.planted = true; f.free = false; f.ez = undefined; f.u = - 1; f.off.set( 0, 0, 0 ); f.x = p.x + lx * c + lz * n; f.z = p.z - lx * n + lz * c; f.yaw = yaw + f.k * 0.14; f.pitch = 0; f.ank.set( lx, this.leg.ankle_h, lz ); if ( st.moving ) f.fresh = true; }
@@ -458,7 +462,7 @@ export class Heroine {
 		const yq = this.arr;
 		this._actions( h );
 		// ---- phase and feet
-		if ( v > 0.30 ) this.stop( 'crouch' ); // she gets up as soon as she has to go somewhere
+		if ( I.speed > 0.30 && this.actions.get( 'crouch' )?.t > 0.3 ) this.stop( 'crouch' ); // she gets up as soon as she has to go somewhere
 		if ( ! st.moving && v > 0.16 ) this._start(); else if ( st.moving && v < 0.10 ) this._halt();
 		if ( st.moving ) {
 
@@ -601,7 +605,8 @@ export class Heroine {
 			this._toLocal( f.x, f.z, _a ); f.ya = wrap( f.yaw - r.yaw );
 			const e = Math.max( Math.hypot( _a.x - lx, _a.z - lz ) / 0.050, Math.abs( wrap( f.ya - ly ) ) / 0.42 );
 			f.err = e;
-			if ( e > 1 && other.u < 0 && e >= ( other.err || 0 ) ) { this._stepTo( f, clamp( 0.32 - 0.02 * Math.abs( this.st.w ), 0.20, 0.32 ) ); f.fromP = f.pitch; }
+			const twist = Math.abs( wrap( f.ya - ly ) ) > 1 || e > 5; // turned quickly on the spot: do not wait for the other foot
+			if ( e > 1 && other.u < 0 && e >= ( other.err || 0 ) || twist && ( other.u < 0 || other.u > 0.3 ) ) { this._stepTo( f, twist ? 0.18 : clamp( 0.32 - 0.02 * Math.abs( this.st.w ), 0.20, 0.32 ) ); f.fromP = f.pitch; }
 
 		}
 
@@ -657,14 +662,18 @@ export class Heroine {
 		const B = this.B, s = f.side, m = this.limb[ s ], hip = B[ 'upperLeg' + s ], kn = B[ 'lowerLeg' + s ], ft = B[ 'foot' + s ], toe = B[ 'toe' + s ];
 		this._joint( hip ); f.toe = Math.max( f.toe, this._toeBend( f.ank.y, f.pitch ) );
 		// the knee points along the foot, a little inwards of it
-		const c = this.O.crouch, ya = f.ya * 0.65 + lerp( f.k * 0.03, f.k > 0 ? - 0.13 : - 0.02, c ); // knees together when she crouches
+		const c = this.O.crouch, ya = f.k * clamp( f.k * ( f.ya * 0.65 + lerp( f.k * 0.03, f.k > 0 ? - 0.13 : - 0.02, c ) ), - 0.40, 0.75 ); // knees together when she crouches
 		const t = _a.copy( f.ank ).sub( hip.p ), D = clamp( t.length(), 0.12, ( m.tLen + m.cLen ) * 0.9990 ); t.normalize();
 		const e = _b.set( Math.sin( ya ), 0.12 * f.toe, Math.cos( ya ) ); e.addScaledVector( t, - e.dot( t ) ).normalize();
 		const ca = clamp( ( m.tLen * m.tLen + D * D - m.cLen * m.cLen ) / ( 2 * m.tLen * D ), - 1, 1 ), sa = Math.sqrt( 1 - ca * ca );
 		const up = _c.copy( t ).multiplyScalar( ca ).addScaledVector( e, sa ), n = _d.crossVectors( e, t );
+		// a thigh never crosses to the other side and never spreads far, wherever a sudden turn has left the foot
+		up.applyQuaternion( _q.copy( B.hips.w ).conjugate() ); const x0 = f.k * up.x, x1 = clamp( x0, - 0.27, 0.62 ), far = x0 !== x1;
+		if ( far ) { const l = Math.sqrt( ( 1 - x1 * x1 ) / Math.max( 1e-6, 1 - x0 * x0 ) ); up.set( f.k * x1, up.y * l, up.z * l ); if ( x0 * x0 > 0.98 ) up.set( f.k * x1, - Math.sqrt( 1 - x1 * x1 ), 0 ); }
+		up.applyQuaternion( B.hips.w ); if ( far ) n.addScaledVector( up, - n.dot( up ) ).normalize();
 		aim( hip.w, m.tDir, m.legN, up, n );
 		kn.p.copy( hip.p ).addScaledVector( up, m.tLen );
-		const lo = _f.copy( hip.p ).addScaledVector( t, D ).sub( kn.p ).normalize();
+		const lo = _f.copy( hip.p ).addScaledVector( t, D ).sub( kn.p ).normalize(); if ( far ) n.addScaledVector( lo, - n.dot( lo ) ).normalize();
 		aim( kn.w, m.cDir, m.legN, lo, n );
 		ft.p.copy( kn.p ).addScaledVector( lo, m.cLen );
 		euler( ft.w, - f.pitch, f.ya, 0 );
@@ -905,7 +914,7 @@ export class Heroine {
 		const C = this.body; put( C.frames[ 0 ], B.upperChest ); put( C.frames[ 1 ], B.spine ); put( C.head, B.head ); put( a.hip, B.hips );
 		SIDES.forEach( ( s, i ) => { pt( C.caps[ i ].a, B[ 'upperArm' + s ].p ); pt( C.caps[ i ].b, B[ 'lowerArm' + s ].p ); pt( C.legs[ i ].a, B[ 'upperLeg' + s ].p ); pt( C.legs[ i ].b, B[ 'lowerLeg' + s ].p ); } );
 		pt( C.caps[ 2 ].a, B.neck.p ); pt( C.caps[ 2 ].b, B.head.p );
-		if ( this._simReset ) { this._simReset = false; this._simP = V().set( x, y, z ); this._vel.set( 0, 0, 0 ); this._cold = true; this.hair.reset( C, a.yq ); this.skirt.reset( a.hip ); }
+		if ( this._simReset ) { this._simReset = false; this._simP = V().set( x, y, z ); this._vel.set( 0, 0, 0 ); this._cold = true; this.hair.reset( C, a.yq ); this.skirt.reset( a.hip, C.legs ); this._ucP = null; }
 		if ( h > 0 ) {
 
 			const P = this._simP, V0 = this._vel, vx = clamp( ( x - P.x ) / h, - 9, 9 ), vy = clamp( ( y - P.y ) / h, - 3, 3 ), vz = clamp( ( z - P.z ) / h, - 9, 9 ), s = ease( 45, h );

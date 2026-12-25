@@ -34,6 +34,44 @@ const UP = /* glsl */`
 		gl_FragColor = vec4( c / 16.0 * uGain, 1.0 );
 	}`;
 
+// Lens blur in three small steps: colour and signed blur size at half size, a gather over a disc, a tent filter.
+const DEPTH = /* glsl */`
+	float viewZ( vec2 uv ) { float z = texture2D( tDepth, uv ).x * 2.0 - 1.0; return 2.0 * uDof.z * uDof.w / ( uDof.w + uDof.z - z * ( uDof.w - uDof.z ) ); }
+	float coc( vec2 uv ) { return clamp( ( 1.0 / uDof.x - 1.0 / viewZ( uv ) ) * uDof.y, -1.0, 1.0 ); } // behind the focus: positive`;
+
+const BLUR_IN = /* glsl */`
+	uniform sampler2D tScene, tDepth; uniform vec2 uTexel, uDisc; uniform vec4 uDof; varying vec2 vUv;
+	${ DEPTH }
+	void main() {
+		vec4 o = uTexel.xyxy * vec4( -0.25, -0.25, 0.25, 0.25 );
+		vec3 a = min( texture2D( tScene, vUv + o.xy ).rgb, 16.0 ), b = min( texture2D( tScene, vUv + o.zy ).rgb, 16.0 ), c = min( texture2D( tScene, vUv + o.xw ).rgb, 16.0 ), d = min( texture2D( tScene, vUv + o.zw ).rgb, 16.0 );
+		vec4 k = vec4( coc( vUv + o.xy ), coc( vUv + o.zy ), coc( vUv + o.xw ), coc( vUv + o.zw ) );
+		vec4 w = 1.0 / ( 1.0 + 0.35 * vec4( max( a.r, max( a.g, a.b ) ), max( b.r, max( b.g, b.b ) ), max( c.r, max( c.g, c.b ) ), max( d.r, max( d.g, d.b ) ) ) );
+		float lo = min( min( k.x, k.y ), min( k.z, k.w ) ), hi = max( max( k.x, k.y ), max( k.z, k.w ) ), r = - lo > hi ? lo : hi;
+		vec3 q = ( a * w.x + b * w.y + c * w.z + d * w.w ) / dot( w, vec4( 1.0 ) );
+		if ( any( isnan( q ) ) ) q = vec3( 0.0 );
+		gl_FragColor = vec4( q * smoothstep( 0.0, uDisc.y, abs( r ) ), r );
+	}`;
+
+const BLUR_DISC = /* glsl */`
+	uniform sampler2D tSrc; uniform vec2 uDisc; uniform float uAspect; varying vec2 vUv; // disc: radius in heights, soft edge in radii
+	void main() {
+		vec4 s0 = texture2D( tSrc, vUv ), bg = vec4( 0.0 ), fg = vec4( 0.0 );
+		for ( int i = 0; i < 72; i ++ ) {
+			float r = sqrt( ( float( i ) + 0.5 ) / 72.0 ), a = float( i ) * 2.399963;
+			vec4 s = texture2D( tSrc, vUv + vec2( cos( a ) / uAspect, sin( a ) ) * r * uDisc.x );
+			bg += vec4( s.rgb, 1.0 ) * clamp( ( max( min( s0.a, s.a ), 0.0 ) - r ) / uDisc.y + 1.0, 0.0, 1.0 );
+			fg += vec4( s.rgb, 1.0 ) * clamp( ( - s.a - r ) / uDisc.y + 1.0, 0.0, 1.0 ) * step( uDisc.y * 0.5, - s.a );
+		}
+		bg.rgb /= bg.a + ( bg.a == 0.0 ? 1.0 : 0.0 ); fg.rgb /= fg.a + ( fg.a == 0.0 ? 1.0 : 0.0 );
+		float k = clamp( fg.a * 3.1416 / 72.0, 0.0, 1.0 );
+		gl_FragColor = vec4( mix( bg.rgb, fg.rgb, k ), k );
+	}`;
+
+const BLUR_OUT = /* glsl */`
+	uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
+	void main() { vec4 o = uTexel.xyxy * vec4( -0.75, -0.75, 0.75, 0.75 ); gl_FragColor = ( texture2D( tSrc, vUv + o.xy ) + texture2D( tSrc, vUv + o.zy ) + texture2D( tSrc, vUv + o.xw ) + texture2D( tSrc, vUv + o.zw ) ) * 0.25; }`;
+
 const COMPOSITE = /* glsl */`
 	uniform sampler2D tScene, tGlow, tWide, tDepth, tNoise;
 	uniform vec2 uRes; uniform float uTime, uExposure, uGlow, uHalo, uVignette, uGrain, uLens, uFade, uSat, uContrast, uAspect;
@@ -58,33 +96,19 @@ const COMPOSITE = /* glsl */`
 		return clamp( TO709 * pow( max( c, 0.0 ), vec3( 2.2 ) ), 0.0, 1.0 );
 	}
 
-	float viewZ( vec2 uv ) { float z = texture2D( tDepth, uv ).x * 2.0 - 1.0; return 2.0 * uDof.z * uDof.w / ( uDof.w + uDof.z - z * ( uDof.w - uDof.z ) ); }
-	float coc( float z ) { return clamp( abs( 1.0 / z - 1.0 / uDof.x ) * uDof.y, 0.0, 1.0 ); }
-
-	vec3 lens( vec2 uv ) {
-		vec3 c = texture2D( tScene, uv ).rgb;
-		#ifdef DOF
-			float z0 = viewZ( uv ), r0 = coc( z0 );
-			float n = 1.0, ang = fract( sin( dot( uv * uRes, vec2( 12.9898, 78.233 ) ) ) * 43758.5 ) * 6.283;
-			c = min( c, vec3( 12.0 ) );
-			for ( int i = 1; i < 40; i ++ ) {
-				float r = sqrt( float( i ) / 40.0 ), a = float( i ) * 2.39996 + ang * 0.12;
-				vec2 o = vec2( cos( a ), sin( a ) * uAspect ) * r * 0.017;
-				float z = viewZ( uv + o ), k = coc( z );
-				float w = smoothstep( r - 0.12, r + 0.04, z < z0 ? k : min( k, r0 ) );
-				vec3 s = min( texture2D( tScene, uv + o ).rgb, vec3( 12.0 ) );
-				w *= 1.0 + 0.6 * smoothstep( 1.0, 4.0, max( s.r, max( s.g, s.b ) ) );
-				c += s * w; n += w;
-			}
-			c /= n;
-		#endif
-		return c;
-	}
+	#ifdef DOF
+		uniform sampler2D tBlur; uniform vec2 uDisc;
+		${ DEPTH }
+	#endif
 
 	void main() {
 		vec2 uv = vUv, d = uv - 0.5;
-		vec3 c = lens( uv );
-		#ifndef DOF // a trace of lateral colour towards the corners. Not together with blur: two channels would stay sharp
+		vec3 c = texture2D( tScene, uv ).rgb;
+		#ifdef DOF
+			vec4 q = texture2D( tBlur, uv );
+			float far = smoothstep( uDisc.y, uDisc.y * 2.0, coc( uv ) );
+			c = mix( c, q.rgb, far + q.a - far * q.a );
+		#else // a trace of lateral colour towards the corners. Not together with blur: two channels would stay sharp
 			vec2 o = d * dot( d, d ) * 0.006 * uLens;
 			c.r = mix( c.r, texture2D( tScene, uv - o ).r, 0.8 ); c.b = mix( c.b, texture2D( tScene, uv + o ).b, 0.8 );
 		#endif
@@ -120,7 +144,9 @@ export class Post {
 		const mat = ( fs, u, o = {} ) => new THREE.ShaderMaterial( { vertexShader: VS, fragmentShader: fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, ...o } );
 		this.down = mat( DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 }, uKnee: { value: 1 } } );
 		this.up = mat( UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uGain: { value: 0.8 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true } );
+		this.soft = [ 0, 1 ].map( () => new THREE.WebGLRenderTarget( 4, 4, opt ) );
 		this.uniforms = {
+			tBlur: { value: this.soft[ 0 ].texture }, uDisc: { value: new THREE.Vector2( 0.028, 0.2 ) },
 			tScene: { value: this.hdr.texture }, tDepth: { value: this.hdr.depthTexture }, tGlow: { value: this.mips[ 0 ].texture }, tWide: { value: this.mips[ 3 ].texture }, tNoise: { value: T.noise },
 			uRes: { value: new THREE.Vector2( 1, 1 ) }, uAspect: { value: 1 }, uTime: { value: 0 }, uExposure: { value: 1.35 }, uGlow: { value: 0.16 }, uHalo: { value: 0.06 }, uVignette: { value: 0.42 },
 			uGrain: { value: 0.032 }, uLens: { value: 1 }, uFade: { value: 0 }, uSat: { value: 1.12 }, uContrast: { value: 1.18 },
@@ -129,6 +155,10 @@ export class Post {
 		};
 		this.final = mat( COMPOSITE, this.uniforms );
 		this.finalDof = mat( COMPOSITE, this.uniforms, { defines: { DOF: 1 } } );
+		const { tScene, tDepth, uDof, uDisc, uAspect } = this.uniforms, texel = { value: new THREE.Vector2() };
+		this.blurIn = mat( BLUR_IN, { tScene, tDepth, uDof, uDisc, uTexel: texel } );
+		this.blurDisc = mat( BLUR_DISC, { tSrc: { value: this.soft[ 0 ].texture }, uDisc, uAspect } );
+		this.blurOut = mat( BLUR_OUT, { tSrc: { value: this.soft[ 1 ].texture }, uTexel: texel } );
 
 	}
 
@@ -141,6 +171,11 @@ export class Post {
 		this.uniforms.uRes.value.set( w, h ); this.uniforms.uAspect.value = w / h;
 		let a = w, b = h;
 		for ( const m of this.mips ) { a = Math.max( 2, Math.round( a / 2 ) ); b = Math.max( 2, Math.round( b / 2 ) ); m.setSize( a, b ); }
+		const k = Math.min( 0.5, 600 / h ), sw = Math.max( 2, Math.round( w * k ) ), sh = Math.max( 2, Math.round( h * k ) );
+		for ( const m of this.soft ) m.setSize( sw, sh );
+		this.blurIn.uniforms.uTexel.value.set( 1 / sw, 1 / sh );
+		const disc = 0.030 * Math.min( 1, w / h * 1.1 );
+		this.uniforms.uDisc.value.set( disc, 2 / ( sh * disc ) );
 
 	}
 
@@ -177,7 +212,13 @@ export class Post {
 
 		const u = this.uniforms;
 		u.uTime.value = t % 100;
-		if ( dof ) u.uDof.value.set( dof.focus, dof.strength, camera.near, camera.far );
+		if ( dof ) {
+
+			u.uDof.value.set( dof.focus, dof.strength, camera.near, camera.far );
+			this.pass( this.blurIn, this.soft[ 0 ] ); this.pass( this.blurDisc, this.soft[ 1 ] ); this.pass( this.blurOut, this.soft[ 0 ] );
+
+		}
+
 		this.pass( dof ? this.finalDof : this.final, target );
 		r.setRenderTarget( null );
 		r.autoClear = auto;

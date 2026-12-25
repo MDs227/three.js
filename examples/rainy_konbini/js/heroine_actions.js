@@ -29,13 +29,16 @@ function gaze( O, p, w ) { if ( O.lookW < 0.001 ) O.look.copy( p ); else O.look.
 function mood( O, name, w ) { if ( w > O.exprW ) { O.expr = name; O.exprW = w; } }
 
 /** bend, turn and squat so that a hand can get to t */
-function assist( H, O, s, t, w ) {
+function assist( H, O, s, t, w, A ) {
 
-	const S = H.B[ 'upperArm' + s ].p, dx = t.x - S.x, dz = t.z - S.z, k = side( s );
+	const S = H.B[ 'upperArm' + s ].p, dx = t.x - S.x, dz = t.z - S.z, k = side( s ), c = O.crouch, dt = clamp( A.t - ( A.at ?? A.t ), 0, 0.05 ); A.at = A.t;
 	const turn = clamp( Math.atan2( t.x - k * 0.06, Math.max( 0.12, t.z ) ), - 1.1, 1.1 ), far = Math.max( 0, Math.hypot( dx, dz ) - 0.36 ), low = Math.max( 0, 0.98 - t.y );
-	const p = clamp( far * 1.25 + low * lerp( 0.75, 0.35, O.crouch ), 0, 0.85 );
-	O.pitch += p * w; O.hipPitch += p * 0.55 * w; O.hipZ -= p * 0.11 * w; O.headPitch += p * 0.25 * w; O.yaw += clamp( turn * 0.45 - k * 0.10, - 0.6, 0.6 ) * w;
-	O.drop += clamp( ( 0.62 - t.y ) * 0.55, 0, 0.24 ) * w * ( 1 - O.crouch ); O.noSwing = Math.max( O.noSwing, w );
+	// lean on until the arm is long enough
+	const miss = S.distanceTo( t ) - H.B[ 'lowerArm' + s ].off.length() - H.B[ 'hand' + s ].off.length() - 0.115;
+	const e = A.ext = clamp( ( A.ext || 0 ) + clamp( miss, - 0.1, 0.3 ) * 7 * dt, 0, 0.55 );
+	const p = clamp( far * 1.25 + low * lerp( 0.75, 0.35, c ), 0, 0.85 ) + e * lerp( 0.9, 1.3, c );
+	O.pitch += p * ( 1 + 0.15 * c ) * w; O.hipPitch += p * ( 0.55 - 0.65 * Math.max( c, smooth( 0.85, 0.35, t.y ) ) ) * w; O.hipZ += ( e * 0.35 * c - p * 0.11 * ( 1 - c ) * smooth( 0.2, 0.8, t.y ) ) * w; O.headPitch += p * ( 0.25 - 0.75 * c ) * w; O.yaw += ( clamp( turn * 0.45 - k * 0.10, - 0.6, 0.6 ) - k * e * 0.9 ) * w;
+	O.drop += ( clamp( ( 0.62 - t.y ) * 0.55, 0, 0.24 ) + 0.62 * e * smooth( 0.9, 0.5, t.y ) ) * w * ( 1 - c ); O.noSwing = Math.max( O.noSwing, w );
 
 }
 
@@ -46,7 +49,7 @@ export const ACTIONS = {
 	reach: { in: 0.52, hold: 0.30, out: 0.50, pose( H, O, w, A ) {
 
 		const s = A.opts.hand, k = side( s ), t = local( H, A.opts.target, V( k * 0.12, 1.05, 0.5 ), A );
-		assist( H, O, s, t, w );
+		assist( H, O, s, t, w, A );
 		_u.copy( t ).sub( H.B[ 'upperArm' + s ].p ); _u.y *= 0.6; _u.normalize();
 		const low = smooth( 0.9, 0.4, t.y ), p = V().copy( t ).addScaledVector( _u, - 0.098 ); p.y += 0.012 + 0.05 * Math.sin( Math.PI * w ) * ( A.out ? 1 : 0.6 );
 		arm( O, s, w, p, _u.clone(), V( - k * 0.62 * ( 1 - low ), - 0.75, 0.05 ), V( k * 0.45, - 0.85, - 0.2 ) );
@@ -57,7 +60,7 @@ export const ACTIONS = {
 	tap: { in: 0.36, hold: 0.20, out: 0.36, pose( H, O, w, A ) {
 
 		const s = A.opts.hand, k = side( s ), t = local( H, A.opts.target, V( k * 0.05, 1.08, 0.42 ), A );
-		assist( H, O, s, t, w * 0.8 );
+		assist( H, O, s, t, w * 0.8, A );
 		_u.copy( t ).sub( H.B[ 'upperArm' + s ].p ); _u.y *= 0.45; _u.normalize();
 		const press = Math.sin( Math.PI * smooth( 0.32, 0.56, A.t ) ), p = V().copy( t ).addScaledVector( _u, - 0.152 - 0.030 * ( 1 - press ) );
 		arm( O, s, w, p, _u.clone(), V( - k * 0.25, - 0.95, 0.1 ), V( k * 0.5, - 0.8, - 0.2 ) ); hand( O, s, 'point', w ); gaze( O, t, w * 0.9 );
@@ -102,7 +105,8 @@ export const ACTIONS = {
 
 	crouch: { in: 0.62, hold: Infinity, out: 0.58, pose( H, O, w ) {
 
-		O.crouch = Math.max( O.crouch, w ); O.drop += 0.485 * w; O.hipZ -= 0.055 * w; O.hipX += 0.004 * w; O.hipPitch += 0.10 * w; O.pitch += 0.30 * w; O.headPitch += 0.10 * w; O.noSwing = Math.max( O.noSwing, w );
+		w *= 1 - smooth( 0.9, 2.6, H.st.v ); // not at a run
+		O.crouch = Math.max( O.crouch, w ); O.drop += 0.455 * w; O.hipZ -= 0.025 * w; O.hipX += 0.004 * w; O.hipPitch -= 0.10 * w; O.pitch += 0.40 * w; O.headPitch += 0.10 * w; O.noSwing = Math.max( O.noSwing, w );
 		for ( const s of [ 'L', 'R' ] ) if ( free( H, s ) ) { const k = side( s ), n = H.B[ 'lowerLeg' + s ].p; arm( O, s, w * smooth( 0.35, 1, w ), V( n.x - k * 0.005, n.y + 0.072, n.z - 0.075 ), V( - k * 0.35, - 0.42, 0.9 ), V( 0, - 1, - 0.2 ), V( k * 0.95, - 0.35, - 0.3 ) ); hand( O, s, 'relax', w ); }
 
 	} },

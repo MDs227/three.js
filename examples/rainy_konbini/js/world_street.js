@@ -243,12 +243,14 @@ export function buildStreet( ctx ) {
 
 		}
 
+		// everything that sticks out: put away while the camera itself stands inside the wall
+		const FF = ctx.kit( 'farfront' );
 		/** pull a rectangle of the picture out of the wall */
 		const pop = ( a, b, t, u, d, side = 0x14181e, z = Z ) => {
 
 			const w = ( b - a ) * m, h = ( u - t ) * m, x = px( ( a + b ) / 2 ), y = py( ( t + u ) / 2 );
-			H.pic( F.a, [ a / SHEET, 1 - u / 528, b / SHEET, 1 - t / 528 ], w, h, x, y, z - d, Math.PI );
-			H.bx( F.plain, side, x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d + 0.004, z );
+			FF.pic( F.a, [ a / SHEET, 1 - u / 528, b / SHEET, 1 - t / 528 ], w, h, x, y, z - d, Math.PI );
+			FF.bx( F.plain, side, x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d + 0.004, z );
 
 		};
 
@@ -259,35 +261,37 @@ export function buildStreet( ctx ) {
 		for ( const [ a, b ] of [ [ 340, 566 ], [ 578, 820 ] ] ) {
 
 			const w = ( b - a ) * m, x = px( ( a + b ) / 2 );
-			H.geo( F.plain, 0x20262c, new THREE.BoxGeometry( w, 0.05, 0.86 ), M( x, 3.06, Z - 0.38, - 0.34 ) );
-			for ( let i = 0; i <= w / 0.24; i ++ ) H.geo( F.plain, 0x2c343b, new THREE.CylinderGeometry( 0.035, 0.035, 0.86, 5 ), M( x - w / 2 + 0.05 + i * 0.24, 3.09, Z - 0.38, Math.PI / 2 - 0.34 ) );
-			H.bx( F.plain, 0x15110d, x - w / 2, x + w / 2, 2.86, 2.93, Z - 0.79, Z - 0.75 );
+			FF.geo( F.plain, 0x20262c, new THREE.BoxGeometry( w, 0.05, 0.86 ), M( x, 3.06, Z - 0.38, - 0.34 ) );
+			for ( let i = 0; i <= w / 0.24; i ++ ) FF.geo( F.plain, 0x2c343b, new THREE.CylinderGeometry( 0.035, 0.035, 0.86, 5 ), M( x - w / 2 + 0.05 + i * 0.24, 3.09, Z - 0.38, Math.PI / 2 - 0.34 ) );
+			FF.bx( F.plain, 0x15110d, x - w / 2, x + w / 2, 2.86, 2.93, Z - 0.79, Z - 0.75 );
 
 		}
 
 		// noren
-		const noren = ( a, b, key ) => { const w = ( b - a ) * m, n = 5; for ( let i = 0; i < n; i ++ ) H.pic( F.a, [ ( a + ( b - a ) * i / n ) / SHEET, 1 - 437 / 528, ( a + ( b - a ) * ( i + 0.97 ) / n ) / SHEET, 1 - 401 / 528 ], w / n * 0.97, 0.74, px( a + ( b - a ) * ( i + 0.5 ) / n ), 2.28, Z - 0.42 + ( i % 2 ) * 0.02, Math.PI, { rx: 0.05 } ); void key; };
+		const noren = ( a, b, key ) => { const w = ( b - a ) * m, n = 5; for ( let i = 0; i < n; i ++ ) FF.pic( F.a, [ ( a + ( b - a ) * i / n ) / SHEET, 1 - 437 / 528, ( a + ( b - a ) * ( i + 0.97 ) / n ) / SHEET, 1 - 401 / 528 ], w / n * 0.97, 0.74, px( a + ( b - a ) * ( i + 0.5 ) / n ), 2.28, Z - 0.42 + ( i % 2 ) * 0.02, Math.PI, { rx: 0.05 } ); void key; };
 		noren( 386, 502 ); noren( 615, 722 );
 		// paper lantern and globe
 		const lantern = ( cx, cy, r, h, rect ) => {
 
 			const geo = new THREE.LatheGeometry( [ 0, 0.6, 0.86, 0.97, 1, 0.97, 0.86, 0.6, 0 ].map( ( q, i ) => new THREE.Vector2( Math.max( 0.001, q * r ), ( i / 8 - 0.5 ) * h ) ), 18 );
 			remapUV( geo, rect );
-			H.geo( F.a, ctx.hdr( 1.5, 1.35, 1.1 ), geo, M( px( cx ), py( cy ), Z - 0.6, 0, 0, 0 ) );
+			FF.geo( F.a, ctx.hdr( 1.5, 1.35, 1.1 ), geo, M( px( cx ), py( cy ), Z - 0.6, 0, 0, 0 ) );
 
 		};
 
 		lantern( 537, 428, 0.2, 0.62, { u0: 524 / SHEET, v0: 1 - 448 / 528, u1: 550 / SHEET, v1: 1 - 407 / 528 } );
 		lantern( 765, 415, 0.15, 0.3, { u0: 757 / SHEET, v0: 1 - 422 / 528, u1: 773 / SHEET, v1: 1 - 408 / 528 } );
-		for ( const p of [ 537, 765 ] ) H.rod( F.plain, 0x0c0c0c, V( px( p ), 2.4, Z - 0.6 ), V( px( p ), 2.9, Z - 0.6 ), 0.008, 4 );
+		for ( const p of [ 537, 765 ] ) FF.rod( F.plain, 0x0c0c0c, V( px( p ), 2.4, Z - 0.6 ), V( px( p ), 2.9, Z - 0.6 ), 0.008, 4 );
 		// clinic: projecting sign, readable from both sides
 		{
 
 			const x = px( 1300 ), r = [ 1290 / SHEET, 1 - 314 / 528, 1311 / SHEET, 1 - 200 / 528 ];
-			H.box( F.plain, 0x2c343d, 0.14, 2.2, 0.62, x, 5.7, Z - 0.42 );
-			for ( const o of [ - 1, 1 ] ) H.pic( F.a, r, 0.56, 2.1, x + o * 0.075, 5.7, Z - 0.42, o * Math.PI / 2, { col: ctx.hdr( 1.5, 1.5, 1.5 ) } );
+			FF.box( F.plain, 0x2c343d, 0.14, 2.2, 0.62, x, 5.7, Z - 0.42 );
+			for ( const o of [ - 1, 1 ] ) FF.pic( F.a, r, 0.56, 2.1, x + o * 0.075, 5.7, Z - 0.42, o * Math.PI / 2, { col: ctx.hdr( 1.5, 1.5, 1.5 ) } );
 
 		}
+
+		ctx.farFront = FF.build( root );
 
 		// ground colour of the light that leaves the shop fronts comes from the pictures themselves (bake)
 		const BM = { rubber: X.rubber, chrome: X.chrome, extPaint: X.paint, metal: X.metal, extPlastic: X.paint, emit: L.small };

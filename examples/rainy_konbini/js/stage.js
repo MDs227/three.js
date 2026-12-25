@@ -45,7 +45,7 @@ export class Stage {
 		s.splash = new Splash( s.scene, s.rain, quality === 'low' ? 120 : 260 );
 		s.steam = new Steam( s.scene, w.steam, { T } );
 		s.post = new Post( r, { T, samples: s.q.samples, levels: s.q.levels } );
-		s.time = 0; s.rainLevel = 1; s.flash = 0; s.reduceFlash = false;
+		s.time = 0; s.rainLevel = 1; s.flash = 0; s.reduceFlash = false; s._deep = false; s._twins = [];
 		return s;
 
 	}
@@ -113,7 +113,34 @@ export class Stage {
 		this.wet.update( this._dt || 0, r, this.scene, camera, mirror );
 		this.rain.update( this._dt || 0, camera, this.height, this._rain );
 		this._dt = 0;
+		this._clear( !! dof );
 		this.post.render( this.scene, camera, this.time, { dof } );
+
+	}
+
+	/** The lens blur goes by depth, and clear vinyl leaves none: while it is on, the umbrella also draws into the depth. */
+	_clear( on ) {
+
+		if ( ! on && ! this._deep ) return;
+		this._deep = on;
+		this.scene.traverse( o => {
+
+			if ( ! o.isMesh || o.material.name !== 'umbrellaVinyl' ) return;
+			let t = o.userData.deep;
+			if ( ! t ) {
+
+				const a = o.material, m = new a.constructor();
+				Object.assign( m, { name: 'umbrellaDepth', vertexShader: a.vertexShader, fragmentShader: a.fragmentShader, defines: a.defines, uniforms: a.uniforms, side: THREE.DoubleSide, forceSinglePass: true, transparent: true, colorWrite: false, depthWrite: true } );
+				t = o.userData.deep = new THREE.Mesh( o.geometry, m );
+				t.frustumCulled = o.frustumCulled; t.renderOrder = o.renderOrder + 1; t.layers.mask = o.layers.mask;
+				this._twins.push( [ o, t ] );
+
+			}
+
+			t.visible = on;
+
+		} );
+		for ( const [ o, t ] of this._twins.splice( 0 ) ) o.add( t );
 
 	}
 

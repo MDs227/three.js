@@ -11,7 +11,7 @@ const NOSE = 2.4, WHEEL_R = 0.312, REAR = 1.27, TRACK = 0.73;
 const START = 74, END = 80;
 
 const RUNNING = 0.30, BRAKING = 1.25; // tail lamp emissive strength
-const SPOT = 270;
+const SPOT = 185;
 
 const clamp = ( x, a, b ) => Math.min( b, Math.max( a, x ) );
 const approach = ( a, b, rate, dt ) => a + ( b - a ) * ( 1 - Math.exp( - rate * dt ) );
@@ -224,7 +224,7 @@ function beams() {
 /** Water thrown up by the rear tyres: one draw call of camera-facing quads, lit red by the tail lamps. */
 class Spray {
 
-	constructor( scene, count = 110 ) {
+	constructor( scene, count = 150 ) {
 
 		this.n = count;
 		this.p = Array.from( { length: count }, () => ( { life: 0, span: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, a: 0, wait: 0 } ) );
@@ -249,7 +249,13 @@ class Spray {
 					c = tint;
 					vec4 mv = modelViewMatrix * vec4( at.xyz, 1.0 );
 					c.a *= smoothstep( 0.3, 1.2, - mv.z );
-					mv.xy += position.xy * at.w;
+					// mist is drawn out along the road, which makes a trail of single puffs
+					vec2 road = ( viewMatrix * vec4( 1.0, 0.0, 0.0, 0.0 ) ).xy;
+					float l = length( road );
+					road = l > 0.001 ? road / l : vec2( 1.0, 0.0 );
+					vec2 o = position.xy * at.w;
+					o.x *= 1.0 + 1.8 * l * step( 0.05, at.w );
+					mv.xy += road * o.x + vec2( - road.y, road.x ) * o.y;
 					gl_Position = projectionMatrix * mv;
 				}`,
 			fragmentShader: /* glsl */`
@@ -273,11 +279,11 @@ class Spray {
 	/** car: position, dir; v: speed; brake: 0…1 */
 	update( dt, x, z, dir, v, brake ) {
 
-		this.debt += v > 2.5 ? dt * Math.min( 1, v / 9 ) * 150 : 0;
+		this.debt += v > 2.5 ? dt * Math.min( 1, v / 9 ) * 190 : 0;
 		while ( this.debt >= 1 ) {
 
 			this.debt --;
-			const q = this.p[ this.next = ( this.next + 1 ) % this.n ], side = Math.random() < 0.5 ? - 1 : 1, mist = Math.random() < 0.42;
+			const q = this.p[ this.next = ( this.next + 1 ) % this.n ], side = Math.random() < 0.5 ? - 1 : 1, mist = Math.random() < 0.55;
 			// spread over the time step, or the trail would come in puffs
 			const age = Math.random() * dt;
 			q.wait = dt - age;
@@ -291,7 +297,7 @@ class Spray {
 			q.span = q.life = mist ? 0.55 + Math.random() * 0.5 : 0.22 + Math.random() * 0.28;
 			q.size = mist ? 0.13 : 0.007 + Math.random() * 0.010;
 			q.grow = mist ? 0.62 : 0;
-			q.a = mist ? 0.055 : 0.40;
+			q.a = mist ? 0.019 : 0.34;
 
 		}
 
@@ -312,9 +318,9 @@ class Spray {
 			q.z += q.vz * h;
 			q.size += q.grow * h;
 			const u = clamp( q.life / q.span, 0, 1 ), behind = ( x - q.x ) * dir - 2.3;
-			const red = ( 0.35 + 0.65 * brake ) * Math.exp( - Math.max( 0, behind ) * 0.55 ) * ( behind > - 0.25 ? 1 : 0.2 );
+			const red = ( 0.35 + 0.30 * brake ) * Math.exp( - Math.max( 0, behind ) * 0.55 ) * ( behind > - 0.25 ? 1 : 0.2 );
 			A[ k * 4 ] = q.x; A[ k * 4 + 1 ] = Math.max( q.y, q.size * 0.9 ); A[ k * 4 + 2 ] = q.z; A[ k * 4 + 3 ] = q.size;
-			C[ k * 4 ] = 0.42 + red * 1.1; C[ k * 4 + 1 ] = 0.50 + red * 0.05; C[ k * 4 + 2 ] = 0.62; C[ k * 4 + 3 ] = q.a * u * Math.min( 1, ( 1 - u ) * 8 );
+			C[ k * 4 ] = 0.40 + red * 0.55; C[ k * 4 + 1 ] = 0.50 - red * 0.43; C[ k * 4 + 2 ] = 0.62 - red * 0.56; C[ k * 4 + 3 ] = q.a * u * Math.min( 1, ( 1 - u ) * 8 );
 			k ++;
 
 		}
@@ -552,7 +558,7 @@ export class Taxi {
 		this.brake = approach( this.brake, braking ? 1 : 0, 22, dt );
 		if ( this.lamps.tail ) this.lamps.tail.emissiveIntensity = RUNNING + ( BRAKING - RUNNING ) * this.brake;
 		const away = Math.abs( this.x ), there = clamp( ( END - away ) / 14, 0, 1 );
-		this.tailGlow.material.opacity = ( 0.08 + 0.17 * this.brake ) * there;
+		this.tailGlow.material.opacity = ( 0.07 + 0.10 * this.brake ) * there;
 		const c = Math.cos( this.pitch ), si = Math.sin( this.pitch );
 		this.spot.intensity = SPOT * there;
 		this.spot.position.set( this.x + this.dir * 2.42, 0.72 + si * 2.3, this.z );

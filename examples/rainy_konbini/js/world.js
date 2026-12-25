@@ -74,6 +74,9 @@ export function buildWorld( scene, { renderer, quality, gi, A } ) {
 	ctx.collide( - 22, - 21, 8, 26 ); ctx.collide( 20, 21, 2, 26 ); ctx.collide( - 22, 21, 25.25, 26 );
 	for ( const c of ctx.colliders.slice( - 3 ) ) c.limit = true;
 	ctx.collide( - 21, - 19.7, 8.2, 8.7 );
+	ctx.collide( - 13.1, - 11.6, - 0.55, 2.95, 1.7 ); // the parked car
+	const taxi = { minX: 0, maxX: 0, minZ: 0, maxZ: 0, maxY: 1.5, off: true }; // moves with it, see game.js
+	ctx.colliders.push( taxi );
 
 	MAT.glass = Object.values( glassMat );
 	root.traverse( o => {
@@ -92,7 +95,7 @@ export function buildWorld( scene, { renderer, quality, gi, A } ) {
 		root, materials: MAT, textures: T, pictures: A, gi, flash: U.flash,
 		colliders: ctx.colliders, interactables: ctx.interactables, rainBlockers: ctx.rainBlockers, outdoorGround: ctx.outdoorGround,
 		lamps: ctx.lamps, steam: ctx.steam, items: ctx.items, eave: ctx.eave, door: ctx.door, fridge: ctx.fridge,
-		catSpot: ctx.catSpot, clerkPosition: ctx.clerkPosition, stock: ctx.stock,
+		catSpot: ctx.catSpot, clerkPosition: ctx.clerkPosition, stock: ctx.stock, farFront: ctx.farFront, taxi,
 		groundHeight( x, z ) {
 
 			if ( z >= 8.7 && z <= 12 ) return 0.12 * Math.min( ramp( z, 8.7, 9 ), 1 - ramp( z, 11.85, 12 ) );

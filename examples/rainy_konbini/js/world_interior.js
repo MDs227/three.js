@@ -187,6 +187,7 @@ export function buildInterior( ctx ) {
 				stock( batches.dry, pool( def[ 1 ][ i % def[ 1 ].length ] ), cx - 0.44, cx + 0.44, ( t, d, u, j ) => M( s > 0 ? t : 2 * cx - t, y + u, zf - s * d, 0, ( s > 0 ? 0 : Math.PI ) + j, 0 ), { shade: LSHADE[ i ], facings: [ 3, 5 ], stack: def[ 2 ] || 1 } );
 
 			} );
+			if ( s < 0 ) continue; // no board at the back: it would stand in front of the drinks
 			k.sign( X.print, def[ 3 ], cx, 1.735, zf - s * 0.12, s > 0 ? 0 : Math.PI, { w: 0.45, h: 0.31 } );
 			k.box( X.paint, 0xe9e8e2, 0.47, 0.33, 0.004, cx, 1.735, zf - s * 0.1235, 0 );
 			for ( const o of [ - 0.18, 0.18 ] ) k.rod( X.metal, STEEL, V( cx + o, 1.5, zf - s * 0.127 ), V( cx + o, 1.8, zf - s * 0.127 ), 0.004, 4 );

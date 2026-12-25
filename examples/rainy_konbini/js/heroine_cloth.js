@@ -313,6 +313,18 @@ function turnTo( q, a, b, c, x, y, z ) {
 
 // ---------------------------------------------------------------- skirt
 
+const DROP = 0.80;
+const clamp = ( v, a, b ) => v < a ? a : v > b ? b : v;
+
+/** is the point inside this thigh? */
+function under( leg, x, y, z ) {
+
+	const A = leg.a, B = leg.b, dx = B[ 0 ] - A[ 0 ], dy = B[ 1 ] - A[ 1 ], dz = B[ 2 ] - A[ 2 ]; x -= A[ 0 ]; y -= A[ 1 ]; z -= A[ 2 ];
+	let t = ( x * dx + y * dy + z * dz ) / ( dx * dx + dy * dy + dz * dz ); t = t < 0 ? 0 : t > 1 ? 1 : t;
+	x -= dx * t; y -= dy * t; z -= dz * t; const r = 0.088 - 0.012 * t; return x * x + y * y + z * z < r * r;
+
+}
+
 export class Skirt {
 
 	constructor( def, bones ) {
@@ -325,20 +337,90 @@ export class Skirt {
 		for ( let c = 0; c < C; c ++ ) for ( let j = 0; j <= J; j ++ ) for ( let q = 0; q < 3; q ++ ) this.rest[ ( c * ( J + 1 ) + j ) * 3 + q ] = def.J[ c ][ j ][ q ];
 		const d = ( a, b ) => Math.hypot( this.rest[ a * 3 ] - this.rest[ b * 3 ], this.rest[ a * 3 + 1 ] - this.rest[ b * 3 + 1 ], this.rest[ a * 3 + 2 ] - this.rest[ b * 3 + 2 ] );
 		for ( let c = 0; c < C; c ++ ) for ( let j = 0; j <= J; j ++ ) { const p = c * ( J + 1 ) + j; if ( j ) this.L[ p ] = d( p, p - 1 ); this.R[ p ] = d( p, ( ( c + 1 ) % C ) * ( J + 1 ) + j ); }
+		// every chain in its own upright plane through the hip axis: outward direction, radius and sideways offset of the rows
+		this.dir = new Float64Array( C * 2 ); this.rad = new Float64Array( N ); this.tan = new Float64Array( N ); this.axes = new Float64Array( C * 6 ); this.up = new Float64Array( 3 );
+		for ( let c = 0; c < C; c ++ ) {
+
+			let ex = 0, ez = 0; for ( let j = 0; j <= J; j ++ ) { ex += this.rest[ ( c * ( J + 1 ) + j ) * 3 ]; ez += this.rest[ ( c * ( J + 1 ) + j ) * 3 + 2 ]; }
+			const l = Math.hypot( ex, ez ); ex /= l; ez /= l; this.dir[ c * 2 ] = ex; this.dir[ c * 2 + 1 ] = ez;
+			for ( let j = 0; j <= J; j ++ ) { const p = c * ( J + 1 ) + j, x = this.rest[ p * 3 ], z = this.rest[ p * 3 + 2 ]; this.rad[ p ] = x * ex + z * ez; this.tan[ p ] = x * ez - z * ex; }
+
+		}
+		this.resets = 0;
 
 	}
 
-	reset( hip ) {
+	/** rest shape around the hips, laid over the thighs */
+	reset( hip, legs ) {
 
 		this.v.fill( 0 );
 		for ( let p = 0; p < this.N; p ++ ) { const r = this.rest, i = p * 3; rotv( hip.q, 0, r[ i ] - hip.r[ 0 ], r[ i + 1 ] - hip.r[ 1 ], r[ i + 2 ] - hip.r[ 2 ], this.x, i ); for ( let q = 0; q < 3; q ++ ) this.x[ i + q ] += hip.p[ q ]; }
 		for ( let c = 0; c < this.C; c ++ ) for ( let q = 0; q < 3; q ++ ) this.pre[ c * 3 + q ] = this.x[ c * ( this.J + 1 ) * 3 + q ];
+		this.frames( hip ); this.limit( legs, 0 );
+
+	}
+
+	/** hip axes and the plane of every chain in the space of the simulation */
+	frames( hip ) {
+
+		const A = this.axes; rotv( hip.q, 0, 0, 1, 0, this.up, 0 );
+		for ( let c = 0; c < this.C; c ++ ) { const ex = this.dir[ c * 2 ], ez = this.dir[ c * 2 + 1 ]; rotv( hip.q, 0, ex, 0, ez, A, c * 6 ); rotv( hip.q, 0, ez, 0, - ex, A, c * 6 + 3 ); }
+
+	}
+
+	/**
+	 * Hard limits, the last word of every step. Rebuilds the chains from the waist down and moves only what is out of bounds:
+	 * - every row lies at least DROP of its length below the one above it, along the hip axis and in the world, so the hem stays
+	 *   more than 0.24 m under the waistband and the rows keep their order. The only exception is cloth that lies on a lifted thigh;
+	 * - a chain stays in its own sector ( no bunching, no crossing ) and on its own side of the hip axis.
+	 * Returns the largest correction in metres.
+	 */
+	limit( legs, floor ) {
+
+		const { x, L, R, C, J, rad, tan, axes: A, up: Y } = this, S = J + 1; let worst = 0;
+		for ( let c = 0; c < C; c ++ ) {
+
+			const a = c * S, k = c * 6, ex = A[ k ], ey = A[ k + 1 ], ez = A[ k + 2 ], tx = A[ k + 3 ], ty = A[ k + 4 ], tz = A[ k + 5 ], n = ( c + C - 1 ) % C * S;
+			let r = rad[ a ], t = 0, px = x[ a * 3 ], py = x[ a * 3 + 1 ], pz = x[ a * 3 + 2 ];
+			const KY = Math.hypot( Y[ 1 ], ey ), tilt = Math.atan2( ey, Y[ 1 ] );
+			for ( let j = 1; j <= J; j ++ ) {
+
+				const i = a + j, p = i * 3, l = L[ i ], sx = x[ p ] - px, sy = x[ p + 1 ] - py, sz = x[ p + 2 ] - pz, side = 0.46 * Math.min( R[ i ], R[ n + j ] ), t0 = tan[ i ] - tan[ a ];
+				let st = clamp( t + sx * tx + sy * ty + sz * tz, t0 - side, t0 + side ) - t; st = clamp( st, - 0.5 * l, 0.5 * l );
+				const h = Math.sqrt( l * l - st * st ), hi = Math.min( Math.acos( Math.min( 1, DROP * l / h ) ), Math.acos( clamp( ( DROP * l + st * ty ) / ( h * KY ), - 1, 1 ) ) - tilt ), lo = Math.min( hi, Math.asin( clamp( ( 0.80 * rad[ a ] - r ) / h, - 0.5, 0.5 ) ) );
+				const b = Math.atan2( sx * ex + sy * ey + sz * ez, - ( sx * Y[ 0 ] + sy * Y[ 1 ] + sz * Y[ 2 ] ) );
+				const inside = q => {
+
+					const s = Math.sin( q ) * h, d = Math.cos( q ) * h, X = px + ex * s - Y[ 0 ] * d + tx * st, W = py + ey * s - Y[ 1 ] * d + ty * st, Z = pz + ez * s - Y[ 2 ] * d + tz * st;
+					return under( legs[ 0 ], X, W, Z ) || under( legs[ 1 ], X, W, Z );
+
+				};
+				// a thigh in the way lifts the cloth just as far as it has to
+				const over = q => {
+
+					if ( ! inside( q ) ) return q;
+					let f = q; do { f = q; q += 0.14; } while ( q < 2.4 && inside( q ) );
+					for ( let m = 0; m < 5; m ++ ) { const e = ( f + q ) / 2; if ( inside( e ) ) f = e; else q = e; }
+					return q;
+
+				};
+				const g = b < lo ? over( lo ) : b > hi ? over( Math.min( b, over( hi ) + 0.05 ) ) : over( b );
+				const s = Math.sin( g ) * h, d = Math.cos( g ) * h; t += st; r += s;
+				px += ex * s - Y[ 0 ] * d + tx * st; py = Math.max( floor + 0.012, py + ey * s - Y[ 1 ] * d + ty * st ); pz += ez * s - Y[ 2 ] * d + tz * st;
+				const e = Math.abs( px - x[ p ] ) + Math.abs( py - x[ p + 1 ] ) + Math.abs( pz - x[ p + 2 ] ); if ( ! ( e <= worst ) ) worst = e; // also catches NaN
+				x[ p ] = px; x[ p + 1 ] = py; x[ p + 2 ] = pz;
+
+			}
+
+		}
+		return worst;
 
 	}
 
 	step( h, m, hip, legs, yq, wind, acc, time, floor ) {
 
 		const { x, v, o, rest, L, R, C, J, pre } = this, S = J + 1, hs = h / m, wl = Math.hypot( wind[ 0 ], wind[ 2 ] ), air = 0.4 + 0.16 * wl;
+		this.frames( hip );
 		for ( let sub = 1; sub <= m; sub ++ ) {
 
 			const f = sub / m, tm = time - h + hs * sub;
@@ -397,6 +479,8 @@ export class Skirt {
 
 			}
 
+			// far out of bounds ( her hips were turned or moved by hand ), or not a number any more: start again from rest
+			if ( ! ( this.limit( legs, floor ) < 0.45 ) ) { this.resets ++; this.reset( hip, legs ); return; }
 			for ( let i = 0, e = this.N * 3; i < e; i ++ ) { let q = ( x[ i ] - o[ i ] ) / hs; if ( q > 9 ) q = 9; else if ( q < - 9 ) q = - 9; v[ i ] = q; }
 
 		}

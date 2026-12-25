@@ -270,20 +270,25 @@ def body_part(rig, m, D, mat, tint, keep, uv_scale=None):
 	p = part(m['P'], m['tris'], mat, tint, N=m['N'], uv=m['UV']); p['D'] = D; return take(p, keep)
 
 
+def hidden(y):
+	"""thighs get slimmer where the skirt always covers them: room for the cloth"""
+	return .013 * step(.612, .76, y)
+
+
 def shorts(rig, m, D):
 	"""opaque shorts under the skirt, from her own hip surface"""
 	P = m['P']; hands = np.abs(P[:, 0]) > .17
 	p = part(P, m['tris'], SHORTS, srgb(0x15181f), N=m['N'], uv=m['UV']); p['D'] = D; p = take(p, ((P[:, 1] < .92) & (P[:, 1] > .62))[m['tris']].any(1) & ~hands[m['tris']].any(1))
 	lo = .700 + .006 * np.sin(p['P'][:, 0] * 40)
 	p, d = cut(p, p['P'][:, 1] - .700); p = take(p, (d[p['T']] >= -1e-9).all(1)); p, d = cut(p, .90 - p['P'][:, 1]); p = take(p, (d[p['T']] >= -1e-9).all(1))
-	h = np.clip((p['P'][:, 1] - .700) / .16, 0, 1); p['P'] = p['P'] + p['N'] * (.0060 - .0025 * h - .014 * step(.80, .87, p['P'][:, 1]))[:, None]  # out of sight under the waistband
+	h = np.clip((p['P'][:, 1] - .700) / .16, 0, 1); p['P'] = p['P'] + p['N'] * (.0050 - .0015 * h - .012 * step(.80, .87, p['P'][:, 1]) - hidden(p['P'][:, 1]))[:, None]  # out of sight under the waistband
 	p['uv'][:] = 0; p['ao'] = np.interp(p['P'][:, 1], [.70, .80], [.8, .45]); p['line'][:] = .6; p['tint'] = np.where(p['P'][:, 1:2] > .785, NAVY, p['tint']); D = rig.split(p['D'])
 	q = (.9 * step(.765, .860, p['P'][:, 1]))[:, None]; D = D * (1 - q); D[:, rig.i('hips')] += q[:, 0]; p['D'] = D; return p
 
 
 def legs(rig, m, D, sock_top=.452):
 	P = m['P']; hands = np.abs(P[:, 0]) > .17; T = m['tris']
-	p = part(P, T, SKIN, (1, 1, 1), N=m['N'], uv=m['UV']); p['D'] = D; p = take(p, (P[:, 1] < .76)[T].any(1) & ~hands[T].any(1) & (P[:, 1] > .060)[T].any(1))
+	p = part(P, T, SKIN, (1, 1, 1), N=m['N'], uv=m['UV']); p['D'] = D; p = take(p, (P[:, 1] < .72)[T].any(1) & ~hands[T].any(1) & (P[:, 1] > .060)[T].any(1)); p['P'] = p['P'] - p['N'] * hidden(p['P'][:, 1])[:, None]
 	low = np.clip((.082 - p['P'][:, 1]) / .03, 0, 1); p['P'][:, 0] += (np.sign(p['P'][:, 0]) * .044 - p['P'][:, 0]) * low * .35
 	p, d = cut(p, p['P'][:, 1] - sock_top); d = p['P'][:, 1] - sock_top; up = take(p, (d[p['T']] >= -1e-6).all(1)); lo = take(p, (d[p['T']] <= 1e-6).all(1))
 	up['ao'] = np.interp(up['P'][:, 1], [.60, .70], [1, .55])
@@ -325,7 +330,7 @@ def hands(rig, m, D):
 
 def neck(rig, m, D):
 	P = m['P']; T = m['tris']; p = part(P, T, SKIN, (1, 1, 1), N=m['N'], uv=m['UV']); p['D'] = D
-	p = take(p, (P[:, 1] > 1.272)[T].all(1) & (np.abs(P[:, 0]) < .056)[T].all(1)); p['ao'] = np.interp(p['P'][:, 1], [1.27, 1.32, 1.36], [.5, .85, .8]); return p
+	p = take(p, (P[:, 1] > np.where(P[:, 2] > 0, 1.244, 1.272))[T].all(1) & (np.abs(P[:, 0]) < .056)[T].all(1)); p['ao'] = np.interp(p['P'][:, 1], [1.25, 1.30, 1.36], [.5, .85, .8]); return p
 
 
 def shirt(rig, m, D):
@@ -334,4 +339,5 @@ def shirt(rig, m, D):
 	col = (m['UV'][:, 0] > .325) & (m['UV'][:, 0] < .675) & (m['UV'][:, 1] < .245)  # the collar has its own island
 	v = np.where(P[:, 2] > .02, np.interp(P[:, 1], [1.10, 1.17, 1.22, 1.25, 1.275], [.020, .046, .072, .090, .098]), .085)
 	keep = (col | ((P[:, 1] > np.where(P[:, 2] > 0, 1.12, 1.235)) & (np.abs(P[:, 0]) < v)))[T].all(1)
-	p['P'] = P - np.where(col, 0, .012)[:, None] * m['N']; return take(p, keep)
+	p['P'] = P - np.where(col, 0, .012)[:, None] * m['N']; p['tag'] = np.where(col, 1., 0.); p = take(p, keep)
+	y, z, c = p['P'][:, 1], p['P'][:, 2], p['tag']; p, d = cut(p, np.where((c < .5) & (z > .01), 1.262 - y, 1.)); p = take(p, (d[p['T']] >= -1e-9).all(1)); p.pop('tag'); return p  # nothing of the panel above the knot of the bow

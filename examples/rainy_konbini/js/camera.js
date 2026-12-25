@@ -16,6 +16,7 @@ export class Rig {
 		this.target = new THREE.Vector3(); this.pos = new THREE.Vector3(); this.look = new THREE.Vector3();
 		this.fov = 45; this.inside = 0; this.idle = 9; this.shotNow = null; this.blend = 0; this.from = null;
 		this.shake = 0; this.calm = false; this.time = 0; this.side = 0.32; this.portrait = 0;
+		this.lift = 0; // more height where shelves are in the way
 		this.photoView = null; // { fov, roll } while she takes photographs
 		this.cutNow = false; // the picture jumped: eyes adapt at once
 
@@ -70,10 +71,14 @@ export class Rig {
 
 	_place( p, dt ) {
 
-		const cp = Math.cos( this.pitch ), dx = - Math.sin( this.yaw ) * cp, dy = Math.sin( this.pitch ), dz = - Math.cos( this.yaw ) * cp;
 		const side = this.side * lerp( 1, 0.55, this.inside ) * ( 1 - this.portrait );
 		_b.copy( this.target ); _b.x -= Math.cos( this.yaw ) * side; _b.z += Math.sin( this.yaw ) * side;
-		const want = this._dist(), free = this._free( _b, dx, dy, dz, want, p.inside );
+		const want = this._dist(), ray = up => { const a = this.pitch + up, c = Math.cos( a ); return this._free( _b, - Math.sin( this.yaw ) * c, Math.sin( a ), - Math.cos( this.yaw ) * c, want, p.inside ); };
+		// a shelf behind her: look over it instead of squeezing in between
+		let up = 0;
+		if ( p.inside ) for ( let i = 0, best = 0; i < 5 && best < want * 0.8; i ++ ) { const f = ray( i * 0.13 ) * Math.cos( this.pitch + i * 0.13 ); if ( f > best * 1.12 + 0.05 ) { best = f; up = i * 0.13; } }
+		this.lift = dt ? damp( this.lift, up, up > this.lift ? 6 : 2.2, dt ) : up;
+		const pitch = this.pitch + this.lift, cp = Math.cos( pitch ), dx = - Math.sin( this.yaw ) * cp, dy = Math.sin( pitch ), dz = - Math.cos( this.yaw ) * cp, free = ray( this.lift );
 		// in at once, out slowly: nothing may come between her and the camera
 		this.boom = free < this.boom ? damp( this.boom, free, 22, dt || 1 ) : damp( this.boom, free, 3.2, dt || 1 );
 		if ( ! dt ) this.boom = free;
