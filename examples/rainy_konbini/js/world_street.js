@@ -340,8 +340,18 @@ export function buildStreet( ctx ) {
 		H.bx( X.concrete, 0x7f7c74, x - 0.04, x + 0.02, 0, h, - 7.7, 1.16 );
 		H.bx( X.concrete, 0x5d5a55, x - 0.03, x + 0.05, 0, 0.7, - 7.7, 1.17 );
 		for ( const z of [ 0.75, - 4.2 ] ) H.rod( X.paint, 0x6a6d6c, V( x + 0.08, 0, z ), V( x + 0.08, h, z ), 0.04, 7 );
-		H.bx( X.metal, 0x4b4f52, x + 0.01, x + 0.05, 2.9, 3.9, - 2.6, - 1.3 ); H.bx( L.small, ctx.hdr( 0.5, 0.33, 0.16 ), x + 0.045, x + 0.056, 2.97, 3.83, - 2.52, - 1.38 );
-		H.bx( X.metal, 0x4b4f52, x + 0.045, x + 0.07, 2.9, 3.9, - 1.97, - 1.93 );
+		H.bx( X.metal, 0x4b4f52, x + 0.01, x + 0.05, 2.9, 3.9, - 2.6, - 1.3 );
+		// curtains, lit from the room: folds, a gap in the middle, darker towards the floor
+		for ( let i = 0; i < 26; i ++ ) {
+
+			const z = - 2.52 + ( i + 0.5 ) * 1.14 / 26, gap = Math.abs( i - 12.5 ) < 1 ? 1.7 : 1, v = ( 0.55 + 0.45 * Math.abs( Math.sin( i * 1.9 + 0.7 ) ) ) * gap;
+			H.bx( L.small, ctx.hdr( 0.150 * v, 0.092 * v, 0.040 * v ), x + 0.045, x + 0.056, 3.38, 3.83, z - 0.0225, z + 0.0225 );
+			H.bx( L.small, ctx.hdr( 0.105 * v, 0.062 * v, 0.027 * v ), x + 0.045, x + 0.056, 2.97, 3.38, z - 0.0225, z + 0.0225 );
+
+		}
+
+		H.bx( X.metal, 0x4b4f52, x + 0.045, x + 0.075, 2.9, 3.9, - 1.97, - 1.93 ); H.bx( X.metal, 0x4b4f52, x + 0.045, x + 0.07, 3.36, 3.39, - 2.56, - 1.34 );
+		H.bx( X.concrete, 0x8f8c84, x, x + 0.12, 2.82, 2.9, - 2.68, - 1.22 );
 		ctx.condenser( H, x + 0.3, 0.02, - 3.2, Math.PI / 2 );
 		H.rod( X.paint, 0x8a8d8b, V( x + 0.06, 0.5, - 2.95 ), V( x + 0.06, 2.8, - 2.95 ), 0.03, 6 );
 

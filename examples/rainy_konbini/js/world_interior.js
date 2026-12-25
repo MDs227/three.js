@@ -31,7 +31,7 @@ export function buildInterior( ctx ) {
 	for ( const [ a, b, c, d ] of [ [ 7.862, 7.88, - 11.9, - 0.12 ], [ 0.26, 7.9, - 11.88, - 11.862 ], [ - 7.9, - 4.55, - 0.142, - 0.13 ] ] ) k.bx( X.rubber, 0x5a5f64, a, b, 0, 0.09, c, d );
 
 	// ---------------------------------------------------------------- ceiling: lamps, air conditioning, small fittings
-	const lampCol = hdr( 1.75, 1.62, 1.4 );
+	const lampCol = hdr( 1.95, 1.62, 1.08 );
 	const troffer = ( x, z, along = true, len = 2.4 ) => {
 
 		for ( const o of [ - 0.11, 0.11 ] ) {

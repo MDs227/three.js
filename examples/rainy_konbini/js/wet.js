@@ -172,6 +172,26 @@ export class Wet {
 
 	}
 
+	/** is there standing water at this place? 0..1, the same sum as in the shader */
+	puddle( x, z ) {
+
+		if ( Math.abs( x ) < 8.4 && z < 1.4 || z > 8.85 && z < 11.9 || z > 22.05 ) return 0;
+		const g = ( c, k ) => Math.exp( - Math.pow( ( z - c ) * k, 2 ) );
+		const low = 0.20 * ( g( 14.1, 1.7 ) + g( 15.8, 1.7 ) + g( 18.4, 1.7 ) + g( 20, 1.7 ) ) + 0.24 * ( g( 12.35, 2.6 ) + g( 21.65, 2.6 ) + g( 8.3, 1.8 ) ) + ( Math.abs( x + 4 ) < 15 ? 0.10 * g( 5.9, 0.55 ) : 0 );
+		const level = this._noise( x * 0.045, z * 0.045, 0 ) * 0.72 + this._noise( x * 0.31 + 0.4, z * 0.31 + 0.4, 1 ) * 0.28 + low;
+		return Math.min( 1, Math.max( 0, ( level - 0.665 ) / 0.035 ) );
+
+	}
+
+	_noise( u, v, c ) {
+
+		const { data, width: N } = this.uniforms.tNoise.value.image;
+		const x = ( ( u % 1 ) + 1 ) % 1 * N - 0.5, y = ( ( v % 1 ) + 1 ) % 1 * N - 0.5, i = Math.floor( x ), j = Math.floor( y ), a = x - i, b = y - j;
+		const g = ( p, q ) => data[ ( ( ( q + N ) % N ) * N + ( p + N ) % N ) * 4 + c ] / 255;
+		return ( g( i, j ) * ( 1 - a ) + g( i + 1, j ) * a ) * ( 1 - b ) + ( g( i, j + 1 ) * ( 1 - a ) + g( i + 1, j + 1 ) * a ) * b;
+
+	}
+
 	/** x, z in metres; strength about 0.05 (cat paw) to 0.35 (stamping into a puddle) */
 	addRipple( x, z, strength = 0.15 ) {
 
@@ -220,7 +240,7 @@ export class Wet {
 					float z = vWet.z, low = 0.0;
 					low += 0.20 * ( exp( - pow( ( z - 14.1 ) * 1.7, 2.0 ) ) + exp( - pow( ( z - 15.8 ) * 1.7, 2.0 ) ) + exp( - pow( ( z - 18.4 ) * 1.7, 2.0 ) ) + exp( - pow( ( z - 20.0 ) * 1.7, 2.0 ) ) );
 					low += 0.24 * ( exp( - pow( ( z - 12.35 ) * 2.6, 2.0 ) ) + exp( - pow( ( z - 21.65 ) * 2.6, 2.0 ) ) + exp( - pow( ( z - 8.3 ) * 1.8, 2.0 ) ) );
-					low += 0.17 * exp( - pow( ( z - 5.9 ) * 0.55, 2.0 ) ) * step( abs( vWet.x + 4.0 ), 15.0 );
+					low += 0.10 * exp( - pow( ( z - 5.9 ) * 0.55, 2.0 ) ) * step( abs( vWet.x + 4.0 ), 15.0 );
 					float level = nA.r * 0.72 + nB.g * 0.28 + low;
 					float puddle = ${ n( K.puddle ) } * smoothstep( 0.665, 0.70, level ) * smoothstep( 0.55, 0.9, wet );
 					float damp = smoothstep( 0.50, 0.68, level );
@@ -242,7 +262,10 @@ export class Wet {
 						vec2 st = stones( vWet.xz, cell );
 						vec2 grain = clamp( st, - 1.5, 1.5 ) * ${ n( K.grain ) } * ( 1.0 - puddle );
 						vec2 rip = wDist < 22.0 ? ripples( vWet.xz ) * smoothstep( 22.0, 9.0, wDist ) * wet : vec2( 0.0 );
-						vec2 wob = rip * mix( 0.05, 0.11, puddle ) + ( nB.rg - 0.5 ) * 0.012 * puddle;
+						// the wind keeps the water moving: long low waves and short ones across them
+						vec2 w0 = texture2D( tNoise, vWet.xz * vec2( 0.21, 0.34 ) + vec2( uRainTime * 0.011, uRainTime * 0.017 ) ).rg, w1 = texture2D( tNoise, vWet.xz * vec2( 0.55, 1.05 ) - vec2( uRainTime * 0.019, uRainTime * 0.027 ) ).gr;
+						vec2 wave = ( w0 - 0.5 ) * 0.030 + ( w1 - 0.5 ) * 0.020;
+						vec2 wob = rip * mix( 0.05, 0.11, puddle ) + wave * puddle;
 						float sigma = mix( ${ n( K.sigma ) } * mix( 1.15, 0.7, damp ), 0.007, puddle );
 						float share = mix( ${ n( K.film ) } * mix( 0.7, 1.15, damp ) * ( 0.05 + 1.5 * F ), 0.06 + 1.15 * F, puddle ) * mix( 0.25, 1.0, wet );
 						share *= 1.0 + 0.75 * clamp( st.x, - 1.0, 1.0 ) * ( 1.0 - puddle ) * ${ n( K.grain ) };

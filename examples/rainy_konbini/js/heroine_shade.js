@@ -7,20 +7,14 @@ const LIGHT = /* glsl */`
 	uniform vec3 uAmbSky, uAmbGround, uKeyDir, uKeyColor, uRimDir, uRimColor;
 	uniform float uWet, uTime;
 
-	vec3 bump( vec3 N, vec3 p, float h, float amp ) {
-		vec3 dx = dFdx( p ), dy = dFdy( p ), a = cross( dy, N ), b = cross( N, dx );
-		float det = dot( dx, a );
-		return normalize( abs( det ) * N - sign( det ) * ( dFdx( h ) * a + dFdy( h ) * b ) * amp );
-	}
-
 	vec3 toonLit( vec3 albedo, vec3 shade, vec3 N, vec3 V, float ao, float soft, float rimK, float spec, float gloss ) {
 		float t = dot( N, uKeyDir ) * 0.5 + 0.5;
 		float lit = smoothstep( 0.5 - soft, 0.5 + soft, t - ( 1.0 - ao ) * 0.45 );
 		vec3 amb = mix( uAmbGround, uAmbSky, N.y * 0.5 + 0.5 ) * ( 0.30 + 0.70 * ao );
 		vec3 c = mix( albedo * shade * ( amb + uKeyColor * 0.34 ), albedo * ( amb + uKeyColor * ( 0.90 + 0.16 * t ) ), lit );
-		float fres = 1.0 - saturate( dot( N, V ) );
+		float fres = 1.0 - saturate( dot( N, V ) ), thin = 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ); // a rim thinner than a pixel would sparkle
 		float side = smoothstep( - 0.15, 0.55, dot( N, uRimDir ) );
-		c += uRimColor * mix( vec3( 1.0 ), albedo, 0.5 ) * smoothstep( 0.44, 0.74, fres ) * side * rimK * ( 0.4 + 0.6 * ao );
+		c += uRimColor * mix( vec3( 1.0 ), albedo, 0.5 ) * smoothstep( 0.44, 0.74, fres ) * side * rimK * thin * ( 0.4 + 0.6 * ao );
 		if ( spec > 0.001 ) {
 			float s = pow( saturate( dot( N, normalize( V + uKeyDir ) ) ), gloss ), r = pow( saturate( dot( N, normalize( V + uRimDir ) ) ), gloss * 0.6 );
 			c += ( ( uKeyColor + amb * 0.6 ) * smoothstep( 0.30, 0.70, s ) + uRimColor * smoothstep( 0.30, 0.80, r ) * 0.6 ) * spec * ao;
@@ -78,16 +72,16 @@ const BODY_VERT = /* glsl */`
 		vTint = pow( aTint, vec3( 2.2 ) );
 		int m = int( aMat + 0.5 );
 		// detail channel; ( tiles per metre, bump depth, albedo modulation, terminator softness ); ( ao, rim, gloss, wetness )
-		vDet = vec4( 0.0 ); vPar = vec4( 1.0, 0.0, 0.0, 0.10 ); vShade = vec3( 0.78, 0.55, 0.54 ); vFx = vec4( aFx.x, 0.75, 0.0, 0.25 );
-		if ( m == 1 ) { vDet.x = 1.0; vPar = vec4( 21.0, 0.0016, 0.34, 0.055 ); vShade = vec3( 0.66, 0.64, 0.74 ); vFx.yw = vec2( 0.9, 0.9 ); }
-		else if ( m == 2 ) { vDet.y = 1.0; vPar = vec4( 11.0, 0.0005, 0.22, 0.05 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx.yw = vec2( 0.8, 1.0 ); }
+		vDet = vec4( 0.0 ); vPar = vec4( 1.0, 0.0, 0.0, 0.10 ); vShade = vec3( 0.88, 0.67, 0.65 ); vFx = vec4( aFx.x, 0.75, 0.0, 0.25 );
+		if ( m == 1 ) { vDet.x = 1.0; vPar = vec4( 21.0, 0.0011, 0.34, 0.055 ); vShade = vec3( 0.66, 0.64, 0.74 ); vFx.yw = vec2( 0.9, 0.9 ); }
+		else if ( m == 2 ) { vDet.y = 1.0; vPar = vec4( 11.0, 0.0005, 0.22, 0.05 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx.yw = vec2( 0.34 * smoothstep( 0.55, 0.95, aFx.x ), 1.0 ); }
 		else if ( m == 3 ) { vDet.z = 1.0; vPar = vec4( 22.0, 0.0008, 0.50, 0.06 ); vShade = vec3( 0.62, 0.66, 0.82 ); vFx.yw = vec2( 0.8, 1.0 ); }
 		else if ( m == 4 ) { vPar.w = 0.04; vShade = vec3( 0.68, 0.72, 0.86 ); }
 		else if ( m == 5 ) { vPar.w = 0.05; vShade = vec3( 0.66, 0.70, 0.82 ); vFx.yzw = vec3( 0.9, 0.12, 0.6 ); }
 		else if ( m == 6 ) { vDet.w = 1.0; vPar = vec4( 11.0, 0.004, 0.7, 0.10 ); vShade = vec3( 0.6 ); vFx.zw = vec2( 0.2, 1.0 ); }
 		else if ( m == 7 ) { vPar.w = 0.05; vShade = vec3( 0.62, 0.56, 0.68 ); vFx.z = 0.10; }
 		else if ( m == 8 ) { vShade = vec3( 0.7 ); vFx.yw = vec2( 0.3, 0.6 ); }
-		else if ( m == 9 ) { vShade = vec3( 0.6 ); vFx.z = 0.5; }
+		else if ( m == 9 ) { vShade = vec3( 0.6 ); vFx.z = 0.12; }
 		${ SKIN_VERT }
 		transformed += sway( transformed, objectNormal, aFx.y );
 		vN = mat3( modelMatrix ) * objectNormal;
@@ -110,9 +104,15 @@ const BODY_FRAG = /* glsl */`
 		float ao = vFx.x;
 		if ( ! gl_FrontFacing ) { N = - N; ao *= 0.4; }
 		if ( vPar.y > 0.0 ) {
-			float h = dot( texture2D( detail, vDuv * vPar.x ), vDet );
-			vec2 fw = fwidth( vDuv ) * vPar.x * 9.0; // stitches per pixel: no relief once they are too small to see
-			N = bump( N, vWorld, h, vPar.y * ( 1.0 - smoothstep( 0.25, 0.75, max( fw.x, fw.y ) ) ) );
+			vec2 uv0 = vDuv * vPar.x, a1 = dFdx( vDuv ), a2 = dFdy( vDuv ), e = vec2( 0.012, 0.0 );
+			float h = dot( texture2D( detail, uv0 ), vDet );
+			float amp = vPar.y * ( 1.0 - smoothstep( 0.12, 0.42, max( abs( a1.x ) + abs( a2.x ), abs( a1.y ) + abs( a2.y ) ) * vPar.x * 9.0 ) ); // none once the stitches are too small to see
+			if ( amp > 0.0 ) {
+				vec2 g = vec2( dot( textureLod( detail, uv0 + e.xy, 0.0 ) - textureLod( detail, uv0 - e.xy, 0.0 ), vDet ), dot( textureLod( detail, uv0 + e.yx, 0.0 ) - textureLod( detail, uv0 - e.yx, 0.0 ), vDet ) ) / ( 2.0 * e.x ) * vPar.x;
+				vec3 p1 = cross( dFdy( vWorld ), N ), p2 = cross( N, dFdx( vWorld ) ), T = p1 * a1.x + p2 * a2.x, B = p1 * a1.y + p2 * a2.y;
+				float n = inversesqrt( max( 1e-20, max( dot( T, T ), dot( B, B ) ) ) );
+				N = normalize( N - ( T * g.x + B * g.y ) * n * min( amp, 0.9 / max( 1e-3, length( g ) ) ) );
+			}
 			albedo *= 1.0 + ( h - 0.55 ) * vPar.z;
 		}
 		float wet = uWet * vFx.w * ( 0.55 + 0.45 * smoothstep( - 0.2, 0.6, N.y ) );
@@ -159,7 +159,7 @@ const HAIR_FRAG = /* glsl */`
 		if ( ! gl_FrontFacing ) N = - N;
 		vec3 m = texture2D( map, vUv ).rgb;
 		float ao = vHair.x, along = vHair.y;
-		vec3 albedo = mix( uRoot, uTip, smoothstep( 0.15, 1.0, along ) ) * ( 0.62 + 0.60 * m.r ) * ( 0.88 + 0.24 * m.g );
+		vec3 albedo = mix( uRoot, uTip, smoothstep( 0.15, 1.0, along ) ) * ( 0.50 + 0.80 * m.r ) * ( 0.80 + 0.40 * m.g ) * ( 0.80 + 0.40 * vKind.y );
 		if ( vKind.x > 6.5 ) { // the clip
 			gl_FragColor = vec4( toonLit( vec3( 0.62, 0.66, 0.72 ), vec3( 0.6 ), N, V, 1.0, 0.1, 1.0, 0.8, 60.0 ), 1.0 );
 			${ END }
@@ -173,9 +173,12 @@ const HAIR_FRAG = /* glsl */`
 		float th = dot( Ts, normalize( normalize( uKeyDir + vec3( 0.0, 0.8, 0.0 ) ) + V ) );
 		float band = pow( sqrt( max( 0.0, 1.0 - th * th ) ), mix( 90.0, 60.0, uWet ) ) * saturate( dot( N, V ) * 1.4 );
 		c += ( amb * 0.9 + uKeyColor * 0.30 ) * vec3( 0.62, 0.74, 0.92 ) * smoothstep( 0.28, 0.80, band * ( 0.55 + 0.75 * m.b ) ) * ( 0.26 + 0.22 * uWet ) * ( 1.0 - 0.72 * smoothstep( 0.25, 0.75, along ) ) * ao;
+		float silk = pow( saturate( dot( N, normalize( V + vec3( 0.0, 0.55, 0.0 ) ) ) ), 5.0 );
+		c += ( amb * 0.8 + uKeyColor * 0.22 ) * vec3( 0.50, 0.60, 0.82 ) * silk * smoothstep( 0.35, 0.95, m.b * 0.55 + m.g * 0.35 + vKind.y * 0.25 ) * 0.13 * ( 0.4 + 0.6 * ao );
 		// light from behind: thin silhouettes glow, strands catch it
-		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.25, 0.6, dot( N, uRimDir ) );
-		c += uRimColor * ( smoothstep( 0.46, 0.92, fres + ( m.b - 0.5 ) * 0.22 ) * side * 0.42 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
+		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.25, 0.6, dot( N, uRimDir ) ) * ( 1.0 - 0.92 * smoothstep( 0.10, 0.36, fwidth( fres ) ) );
+		float inner = step( 0.5, vKind.x ) * step( vKind.x, 1.5 );
+		c += uRimColor * ( 1.0 - 0.75 * inner ) * ( smoothstep( 0.56, 0.96, fres + ( m.b - 0.5 ) * 0.22 ) * side * 0.34 + pow( fres, 3.0 ) * 0.05 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
 		gl_FragColor = vec4( c, 1.0 );
 		${ END }
 	}
@@ -220,9 +223,9 @@ const FACE_FRAG = /* glsl */`
 			float skin = 1.0 - step( 0.5, vMat );
 			vec3 Nl = normalize( mix( N, ball, 0.80 * skin ) );
 			vec3 albedo = tex.rgb;
-			vec3 c = toonLit( albedo, vMat < 1.5 ? vec3( 0.80, 0.58, 0.56 ) : vec3( 0.80, 0.80, 0.88 ), Nl, V, vAo, 0.13, 0.0, 0.0, 1.0 );
+			vec3 c = toonLit( albedo * ( vMat < 0.5 ? vec3( 1.03, 0.985, 0.97 ) : vec3( 1.0 ) ), vMat < 1.5 ? vec3( 0.90, 0.70, 0.68 ) : vec3( 0.82, 0.82, 0.90 ), Nl, V, vAo, 0.13, 0.0, 0.0, 1.0 );
 			float fres = 1.0 - saturate( dot( N, V ) );
-			c += uRimColor * mix( vec3( 1.0 ), albedo, 0.6 ) * smoothstep( 0.52, 0.80, fres ) * smoothstep( - 0.05, 0.6, dot( N, uRimDir ) ) * 0.55 * skin * vAo;
+			c += uRimColor * mix( vec3( 1.0 ), albedo, 0.6 ) * smoothstep( 0.52, 0.80, fres ) * smoothstep( - 0.05, 0.6, dot( N, uRimDir ) ) * ( 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ) ) * 0.55 * skin * vAo;
 			if ( vMat > 0.5 && vMat < 1.5 ) c *= 0.8;
 			gl_FragColor = vec4( c, 1.0 );
 		#endif
@@ -306,11 +309,11 @@ export const lineMaterial = ( S, kind ) => material( 'heroineLine', S, LINE_VERT
 
 const VINYL_VERT = /* glsl */`
 	attribute vec3 aP;
-	varying vec3 vN, vWorld, vP;
+	varying vec3 vN, vWorld, vP, vTx, vTz;
 	#include <common>
 	#include <fog_pars_vertex>
 	void main() {
-		vP = aP;
+		vP = aP; vTx = mat3( modelMatrix )[ 0 ]; vTz = mat3( modelMatrix )[ 2 ];
 		vN = mat3( modelMatrix ) * normal;
 		vec4 w = modelMatrix * vec4( position, 1.0 );
 		vWorld = w.xyz;
@@ -321,16 +324,16 @@ const VINYL_VERT = /* glsl */`
 `;
 const VINYL_FRAG = /* glsl */`
 	uniform float uOpen, uRain;
-	varying vec3 vN, vWorld, vP;
+	varying vec3 vN, vWorld, vP, vTx, vTz;
 	#include <common>
 	#include <fog_pars_fragment>
 	${ LIGHT }
 	vec3 hash3( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yxz + 33.33 ); return fract( ( q.xxy + q.yzz ) * q.zyx ); }
-	// one bead per cell: height in cell units, 0 outside
-	float bead( vec2 p, float seed, float dens ) {
+	// one bead per cell: ( position inside the bead -1 .. 1, coverage )
+	vec3 bead( vec2 p, float seed, float dens, float px ) {
 		vec2 g = floor( p ), f = p - g - 0.5; vec3 r = hash3( g + seed );
-		float rad = mix( 0.12, 0.40, r.z * r.z ); vec2 d = ( f - ( r.xy - 0.5 ) * ( 0.9 - 2.0 * rad ) ) / rad;
-		return hash3( g - seed ).x < dens ? sqrt( max( 0.0, 1.0 - dot( d, d ) ) ) * rad : 0.0;
+		float rad = mix( 0.12, 0.40, r.z * r.z ); vec2 d = ( f - ( r.xy - 0.5 ) * ( 0.9 - 2.0 * rad ) ) / rad; float l = length( d );
+		return vec3( d / max( 1.0, l ), hash3( g - seed ).x < dens ? smoothstep( 1.0 + px / rad, 1.0 - px / rad, l ) : 0.0 );
 	}
 	void main() {
 		vec3 N = normalize( vN ), V = normalize( cameraPosition - vWorld );
@@ -338,13 +341,13 @@ const VINYL_FRAG = /* glsl */`
 		float t = vP.y, s = vP.z, ph = ( vP.x + t ) * 0.78539816, k = min( t, 1.0 - t );
 		vec2 q = vec2( sin( ph ), cos( ph ) ) * s * 0.60;
 		// beads and slow runs of water
-		float fade = 1.0 - smoothstep( 0.35, 1.1, fwidth( q.x ) / 0.012 + fwidth( q.y ) / 0.012 );
-		float b1 = bead( q / 0.026, 1.7, 0.75 ), b2 = bead( q / 0.0125 + 7.3, 5.1, 0.6 );
+		float px = max( length( dFdx( q ) ), length( dFdy( q ) ) ), f1 = 1.0 - smoothstep( 0.12, 0.34, px / 0.026 ), f2 = 1.0 - smoothstep( 0.12, 0.34, px / 0.0125 );
+		vec3 b1 = bead( q / 0.026, 1.7, 0.75, px / 0.026 ), b2 = bead( q / 0.0125 + 7.3, 5.1, 0.6, px / 0.0125 );
 		float lane = ( vP.x + t ) * 7.0, li = floor( lane ), lr = hash3( vec2( li, 3.0 ) ).x, run = fract( s * 0.9 - uTime * ( 0.05 + 0.09 * lr ) + lr * 7.0 );
 		float trail = smoothstep( 0.16, 0.0, abs( fract( lane ) - 0.5 + 0.12 * sin( s * 23.0 + lr * 40.0 ) ) ) * smoothstep( 0.55, 0.98, run ) * step( 0.55, hash3( vec2( li, floor( s * 0.9 - uTime * ( 0.05 + 0.09 * lr ) + lr * 7.0 ) ) ).y );
-		float water = uRain * smoothstep( 0.35, 0.95, uOpen ), h = ( b1 * 0.026 + b2 * 0.0125 ) * water;
-		float on = saturate( smoothstep( 0.02, 0.10, b1 ) + smoothstep( 0.02, 0.10, b2 ) ) * water;
-		vec3 Nd = normalize( mix( N, bump( N, vWorld, h, 1.0 ), fade ) );
+		float water = uRain * smoothstep( 0.35, 0.95, uOpen ), c1 = b1.z * f1, c2 = b2.z * f2, on = max( c1, c2 ) * water;
+		vec2 d = c1 > c2 ? b1.xy : b2.xy;
+		vec3 Nd = normalize( mix( N, normalize( ( vTx * d.x + vTz * d.y ) * sign( N.y + 1e-4 ) + N * sqrt( max( 0.02, 1.0 - dot( d, d ) ) ) ), on ) );
 		float nv = abs( dot( N, V ) ), fres = pow( 1.0 - nv, 2.0 );
 		vec3 amb = mix( uAmbGround, uAmbSky, 0.65 );
 		float back = pow( saturate( dot( - V, uRimDir ) ), 3.0 );
@@ -357,12 +360,12 @@ const VINYL_FRAG = /* glsl */`
 		vec3 c = vec3( 0.86, 0.93, 0.97 ) * L * ( 1.0 + 0.35 * rim + 0.2 * seam );
 		// beads: a dark lower lip, a lens of light, a spark
 		float lens = saturate( dot( Nd, normalize( vec3( 0.0, - 0.4, 0.0 ) + V ) ) );
-		a = mix( a, a * 0.7 + 0.22, on * fade ); a += trail * water * 0.10;
-		c = mix( c, L * ( 0.35 + 1.5 * pow( 1.0 - lens, 1.5 ) ), on * fade * 0.8 );
+		a = mix( a, a * 0.7 + 0.22, on ); a += trail * water * 0.10 + ( 1.0 - max( f1, f2 ) ) * water * 0.03;
+		c = mix( c, L * ( 0.35 + 1.5 * pow( 1.0 - lens, 1.5 ) ), on * 0.8 );
 		vec3 H = normalize( V + uKeyDir ), Hr = normalize( V + uRimDir ), Hu = normalize( V + vec3( - 0.25, 0.95, 0.2 ) );
 		float g = 60.0 + 160.0 * on;
 		vec3 spec = uKeyColor * pow( abs( dot( Nd, H ) ), g ) * 1.3 + uRimColor * pow( abs( dot( Nd, Hr ) ), g ) * 1.1 + amb * pow( abs( dot( Nd, Hu ) ), g ) * 1.4;
-		spec += L * on * ( 1.0 - fade ) * 0.10 + L * trail * water * 0.12 + uRimColor * back * 0.05;
+		spec += L * trail * water * 0.12 + uRimColor * back * 0.05;
 		gl_FragColor = vec4( c, a );
 		#include <tonemapping_fragment>
 		#include <colorspace_fragment>

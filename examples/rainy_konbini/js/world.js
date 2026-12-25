@@ -72,6 +72,7 @@ export function buildWorld( scene, { renderer, quality, gi, A } ) {
 
 	// how far she can go
 	ctx.collide( - 22, - 21, 8, 26 ); ctx.collide( 20, 21, 2, 26 ); ctx.collide( - 22, 21, 25.25, 26 );
+	for ( const c of ctx.colliders.slice( - 3 ) ) c.limit = true;
 	ctx.collide( - 21, - 19.7, 8.2, 8.7 );
 
 	MAT.glass = Object.values( glassMat );

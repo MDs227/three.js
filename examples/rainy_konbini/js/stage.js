@@ -4,7 +4,7 @@ import { GI } from './gi.js';
 import { loadWorld } from './world.js';
 import { Mirror, Wet } from './wet.js';
 import { Sky, captureEnvironment } from './sky.js';
-import { Rain, Steam } from './rain.js';
+import { Rain, Splash, Steam } from './rain.js';
 import { Post } from './post.js';
 
 export const QUALITY = {
@@ -13,6 +13,7 @@ export const QUALITY = {
 	high: { dpr: 2, mirror: 0.5, mirrorMax: 720, samples: 4, levels: 6 }
 };
 
+const SKY = [ 0.014, 0.0175, 0.0225 ];
 const _p = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _c = Array.from( { length: 6 }, () => new THREE.Color() );
 const _key = new THREE.Color(), _avg = new THREE.Color(), _sky = new THREE.Color(), _gnd = new THREE.Color(), _rim = new THREE.Color();
 const lum = c => c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
@@ -37,12 +38,25 @@ export class Stage {
 		s.mirror = new Mirror( { scale: s.q.mirror, maxHeight: s.q.mirrorMax } );
 		s.wet = new Wet( { T, mirror: s.mirror } );
 		for ( const [ m, kind ] of [ [ M.out.asphalt, 'asphalt' ], [ M.out.line, 'paint' ], [ M.out.road, 'paint' ], [ M.out.pave, 'pave' ], [ M.out.tactile, 'pave' ], [ M.out.curb, 'pave' ], [ M.in.floor, 'floor' ] ] ) s.wet.patch( m, kind );
+		const ground = new Set( [ M.out.asphalt, M.out.line, M.out.road, M.out.pave, M.out.tactile, M.out.curb, M.in.floor ] );
+		s.scene.traverse( o => { if ( o.isMesh && ground.has( o.material ) ) o.layers.set( 2 ); } );
 		s.mirror.boost = [ [ M.L.lamp, 2.2 ], [ M.L.soffit, 1.8 ], [ M.L.fascia, 1.25 ], [ M.L.vending, 1.2 ], [ M.L.ceiling, 1.5 ] ];
 		s.rain = new Rain( s.scene, { quality, gi: s.gi, T } );
+		s.splash = new Splash( s.scene, s.rain, quality === 'low' ? 120 : 260 );
 		s.steam = new Steam( s.scene, w.steam, { T } );
 		s.post = new Post( r, { T, samples: s.q.samples, levels: s.q.levels } );
 		s.time = 0; s.rainLevel = 1; s.flash = 0; s.reduceFlash = false;
 		return s;
+
+	}
+
+	/** picture quality can change at any time; what is loaded stays loaded */
+	setQuality( quality ) {
+
+		if ( quality === this.quality ) return;
+		this.quality = quality; this.q = QUALITY[ quality ];
+		this.mirror.scale = this.q.mirror; this.mirror.maxHeight = this.q.mirrorMax;
+		this.post.setSamples( this.q.samples );
 
 	}
 
@@ -83,7 +97,8 @@ export class Stage {
 		this.flash *= Math.exp( - 7 * dt );
 		if ( this.flash < 0.002 ) this.flash = 0;
 		const f = this.flash * ( 0.75 + 0.25 * Math.sin( this.time * 61 ) );
-		this.gi.uniforms.uFlash.value.set( 0.34 * f, 0.40 * f, 0.50 * f );
+		// the glow of the clouds is always there, lightning comes on top
+		this.gi.uniforms.uFlash.value.set( SKY[ 0 ] + 0.34 * f, SKY[ 1 ] + 0.40 * f, SKY[ 2 ] + 0.50 * f );
 		this._rain = { level: this.rainLevel, cover, points };
 		this._dt = dt;
 

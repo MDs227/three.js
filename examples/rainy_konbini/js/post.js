@@ -37,7 +37,7 @@ const UP = /* glsl */`
 const COMPOSITE = /* glsl */`
 	uniform sampler2D tScene, tGlow, tWide, tDepth, tNoise;
 	uniform vec2 uRes; uniform float uTime, uExposure, uGlow, uHalo, uVignette, uGrain, uLens, uFade, uSat, uContrast, uAspect;
-	uniform vec3 uLift, uCool, uWarm; uniform vec4 uDof; // focus distance, blur per dioptre, near, far
+	uniform vec3 uLift, uCool, uWarm, uTint; uniform vec4 uDof; // focus distance, blur per dioptre, near, far
 	varying vec2 vUv;
 
 	const mat3 IN = mat3( 0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859 );
@@ -91,7 +91,7 @@ const COMPOSITE = /* glsl */`
 		if ( any( isnan( c ) ) ) c = vec3( 0.0 );
 		vec3 g = texture2D( tGlow, uv ).rgb, w = texture2D( tWide, uv ).rgb;
 		c += g * uGlow * vec3( 1.0, 0.94, 0.88 ) + w * uHalo * vec3( 1.12, 0.93, 0.80 );
-		c *= uExposure;
+		c *= uExposure * uTint;
 		float vig = smoothstep( 1.05, 0.30, length( d * vec2( 1.0, 1.0 / uAspect * 1.25 ) * 1.05 ) );
 		c *= mix( 1.0, vig, uVignette );
 		c = film( c );
@@ -124,13 +124,16 @@ export class Post {
 			tScene: { value: this.hdr.texture }, tDepth: { value: this.hdr.depthTexture }, tGlow: { value: this.mips[ 0 ].texture }, tWide: { value: this.mips[ 3 ].texture }, tNoise: { value: T.noise },
 			uRes: { value: new THREE.Vector2( 1, 1 ) }, uAspect: { value: 1 }, uTime: { value: 0 }, uExposure: { value: 1.35 }, uGlow: { value: 0.16 }, uHalo: { value: 0.06 }, uVignette: { value: 0.42 },
 			uGrain: { value: 0.032 }, uLens: { value: 1 }, uFade: { value: 0 }, uSat: { value: 1.12 }, uContrast: { value: 1.18 },
-			uLift: { value: new THREE.Vector3( 0.0030, 0.0042, 0.0062 ) }, uCool: { value: new THREE.Vector3( 0.90, 0.99, 1.13 ) }, uWarm: { value: new THREE.Vector3( 1.03, 1.0, 0.955 ) },
+			uTint: { value: new THREE.Vector3( 1, 1, 1 ) }, uLift: { value: new THREE.Vector3( 0.0030, 0.0042, 0.0062 ) }, uCool: { value: new THREE.Vector3( 0.90, 0.99, 1.13 ) }, uWarm: { value: new THREE.Vector3( 1.03, 1.0, 0.955 ) },
 			uDof: { value: new THREE.Vector4( 5, 0, 0.1, 100 ) }
 		};
 		this.final = mat( COMPOSITE, this.uniforms );
 		this.finalDof = mat( COMPOSITE, this.uniforms, { defines: { DOF: 1 } } );
 
 	}
+
+	/** antialiasing can be changed while running */
+	setSamples( n ) { if ( this.hdr.samples !== n ) { this.hdr.samples = n; this.hdr.dispose(); } }
 
 	setSize( w, h ) { // device pixels
 

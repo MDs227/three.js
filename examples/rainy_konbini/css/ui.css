@@ -1040,3 +1040,15 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 [data-still] .menu button { transition-property: color, opacity !important; }
 [data-still] .end-text p { opacity: 1; transform: none; }
 [data-still] .long > .on { animation: none; }
+
+/* ---------------------------------------------------------------- a printed photograph */
+
+.modal.print { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: calc(var(--sat) + 16px) calc(var(--sar) + 16px) calc(var(--sab) + 16px) calc(var(--sal) + 16px); }
+.pr-photo { margin: 0; overflow: hidden; width: min(100%, 64rem, calc((100dvh - 150px) * var(--w) / var(--h))); box-shadow: 0 18px 60px rgba(0, 0, 0, .55); }
+.pr-photo img { display: block; width: 100%; height: auto; -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto; pointer-events: auto; animation: develop 1.1s var(--ease) both; }
+.pr-side { display: flex; align-items: center; justify-content: space-between; gap: 18px; width: min(100%, 64rem); }
+.pr-hint { font-size: .75rem; line-height: 1.5; color: var(--rain); }
+.pr-hint .s { display: block; }
+.pr-side .row { flex: none; }
+@keyframes develop { from { transform: translateY(-100%); } to { transform: none; } }
+@media (max-width: 40rem) { .pr-side { flex-direction: column; align-items: stretch; gap: 8px; } .pr-hint { text-align: center; } }

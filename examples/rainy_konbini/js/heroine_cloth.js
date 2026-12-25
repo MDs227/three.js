@@ -4,14 +4,17 @@ import { mulberry } from './heroine_math.js';
 // feet), so running speed only appears as wind and as inertia. All state is in flat arrays, nothing is allocated per step.
 
 const BACK = 0, INNER = 1, SIDE = 2, BANG = 3, STRAY = 4, WISP = 5;
-//          hang: 1 = falls freely, 0 = keeps its place on the head; stiff: pull towards that; damp: against its parent; air: drag; bend: share of the parent's direction
+// Every lock is a "follow the leader" chain (Mueller et al. 2012): one pass from root to tip keeps the length exactly, and
+// each particle gets the pull of the one below it back as velocity, which gives a heavy, calm swing without iterations.
+//   hang: 1 = its shape follows her heading, 0 = her head; grav: weight; shape: stiffness of its own shape; damp / drag:
+//   friction against the neighbour above / against the head; air: wind drag
 const KIND = {
-	[ BACK ]: { hang: 1.0, stiff: 1.10, damp: 6.5, air: 1.0, bend: 0.50 },
-	[ INNER ]: { hang: 0.95, stiff: 1.20, damp: 7.0, air: 0.85, bend: 0.50 },
-	[ SIDE ]: { hang: 0.55, stiff: 3.0, damp: 7.0, air: 0.75, bend: 0.35 },
-	[ BANG ]: { hang: 0.10, stiff: 9.0, damp: 9.0, air: 0.55, bend: 0 },
-	[ STRAY ]: { hang: 0.15, stiff: 7.0, damp: 8.0, air: 0.5, bend: 0.2 },
-	[ WISP ]: { hang: 1.0, stiff: 1.0, damp: 6.0, air: 1.1, bend: 0.50 }
+	[ BACK ]: { hang: 1.0, grav: 1.0, shape: 0.30, damp: 1.5, drag: 2.6, air: 1.0 },
+	[ INNER ]: { hang: 0.95, grav: 1.0, shape: 0.40, damp: 1.5, drag: 3.2, air: 0.85 },
+	[ SIDE ]: { hang: 0.60, grav: 0.8, shape: 1.5, damp: 3.0, drag: 4.0, air: 0.85 },
+	[ BANG ]: { hang: 0.10, grav: 0, shape: 9.0, damp: 9.0, drag: 0, air: 0.55 },
+	[ STRAY ]: { hang: 0.15, grav: 0, shape: 7.0, damp: 8.0, drag: 0, air: 0.5 },
+	[ WISP ]: { hang: 1.0, grav: 1.0, shape: 0.25, damp: 1.5, drag: 2.2, air: 1.15 }
 };
 
 function rotv( q, o, x, y, z, out, i ) {
@@ -75,7 +78,7 @@ export class Hair {
 		this.N = N;
 		this.rest = new Float64Array( N * 3 ); this.seg = new Float64Array( N * 3 ); this.L = new Float64Array( N );
 		this.x = new Float64Array( N * 3 ); this.v = new Float64Array( N * 3 ); this.o = new Float64Array( N * 3 );
-		this.w2 = new Float64Array( N ); this.hang = new Float64Array( N ); this.damp = new Float64Array( N ); this.air = new Float64Array( N ); this.bend = new Float64Array( N ); this.seed = new Float64Array( n );
+		this.w2 = new Float64Array( N ); this.hang = new Float64Array( N ); this.damp = new Float64Array( N ); this.air = new Float64Array( N ); this.grav = new Float64Array( n ); this.drag = new Float64Array( n ); this.seed = new Float64Array( n );
 		this.pre = new Float64Array( n * 3 );
 		this.headRest = bones.pos[ bones.names.indexOf( 'head' ) ];
 		const rnd = mulberry( 77 );
@@ -83,14 +86,15 @@ export class Hair {
 
 			const K = KIND[ c.k ], own = 0.78 + 0.44 * rnd(); // some locks fly higher than others
 			this.seed[ i ] = c.J[ 0 ][ 0 ] * 9 + ( rnd() - 0.5 ) * ( c.k === WISP ? 1.6 : 0.5 ); // neighbours move together
+			this.grav[ i ] = 9.81 * K.grav; this.drag[ i ] = K.drag;
 			for ( let j = 0; j <= c.n; j ++ ) {
 
 				const p = this.at[ i ] + j, t = j / c.n;
 				for ( let q = 0; q < 3; q ++ ) { this.rest[ p * 3 + q ] = c.J[ j ][ q ]; if ( j ) this.seg[ p * 3 + q ] = c.J[ j ][ q ] - c.J[ j - 1 ][ q ]; }
 				this.L[ p ] = Math.hypot( this.seg[ p * 3 ], this.seg[ p * 3 + 1 ], this.seg[ p * 3 + 2 ] );
-				this.w2[ p ] = j ? 9.81 / Math.max( 0.03, this.L[ p ] ) * K.stiff * ( 1 + 2.2 * Math.pow( 1 - t, 3 ) ) : 0;
+				this.w2[ p ] = j ? 9.81 / Math.max( 0.03, this.L[ p ] ) * K.shape * ( 1 + 2.2 * Math.pow( 1 - t, 3 ) ) : 0;
 				this.hang[ p ] = K.hang * Math.min( 1, t * 1.35 );
-				this.bend[ p ] = j > 1 ? K.bend : 0; this.damp[ p ] = K.damp * ( 1.25 - 0.4 * t ); this.air[ p ] = K.air * ( 0.75 + 0.45 * t ) * own;
+				this.damp[ p ] = K.damp * ( 1.25 - 0.4 * t ); this.air[ p ] = K.air * ( 0.75 + 0.45 * t ) * own;
 
 			}
 
@@ -127,7 +131,7 @@ export class Hair {
 	/** wind: air velocity seen from her frame; acc: inertial acceleration of the frame (negated already) */
 	step( h, m, body, yq, wind, acc, time ) {
 
-		const { x, v, o, seg, L, w2, hang, damp, air, bend, rest, pre, gust } = this, H = body.head, hs = h / m;
+		const { x, v, o, seg, L, w2, hang, damp, air, rest, pre, gust } = this, H = body.head, hs = h / m;
 		const wl = Math.hypot( wind[ 0 ], wind[ 1 ], wind[ 2 ] ), base = 0.95 + 0.45 * wl, lee = 0.55, // she shields her own hair
 			 ux = wl > 1e-3 ? wind[ 0 ] / wl : 0, uz = wl > 1e-3 ? wind[ 2 ] / wl : 0;
 		for ( let sub = 1; sub <= m; sub ++ ) {
@@ -139,22 +143,23 @@ export class Hair {
 				const p0 = this.at[ i ], a = p0 * 3, n = this.len[ i ], sd = this.seed[ i ];
 				rotv( H.q, 0, rest[ a ] - H.r[ 0 ], rest[ a + 1 ] - H.r[ 1 ], rest[ a + 2 ] - H.r[ 2 ], T3, 0 );
 				for ( let q = 0; q < 3; q ++ ) { const e = T3[ q ] + H.p[ q ]; x[ a + q ] = pre[ i * 3 + q ] + ( e - pre[ i * 3 + q ] ) * f; if ( sub === m ) pre[ i * 3 + q ] = e; }
+				const rx = ( x[ a ] - o[ a ] ) / hs, ry = ( x[ a + 1 ] - o[ a + 1 ] ) / hs, rz = ( x[ a + 2 ] - o[ a + 2 ] ) / hs, dr = this.drag[ i ], gr = this.grav[ i ];
+				v[ a ] = rx; v[ a + 1 ] = ry; v[ a + 2 ] = rz;
 				for ( let j = 1; j <= n; j ++ ) {
 
 					const p = ( p0 + j ) * 3, k = p0 + j, g = hang[ k ];
 					rotv( H.q, 0, seg[ p ], seg[ p + 1 ], seg[ p + 2 ], T3, 0 ); rotv( yq, 0, seg[ p ], seg[ p + 1 ], seg[ p + 2 ], T3, 3 );
 					// waves run down the locks
 					const gu = gust * wl * 0.15 * Math.sin( tm * 6.3 + sd - j * 0.75 ), gv = gust * wl * 0.13 * Math.sin( tm * 8.1 + sd * 1.3 - j * 0.95 ), wx = ( wind[ 0 ] + uz * gu ) * lee, wy = ( wind[ 1 ] + gv ) * lee, wz = ( wind[ 2 ] - ux * gu ) * lee;
-					let tx = T3[ 0 ] + ( T3[ 3 ] - T3[ 0 ] ) * g, ty = T3[ 1 ] + ( T3[ 4 ] - T3[ 1 ] ) * g, tz = T3[ 2 ] + ( T3[ 5 ] - T3[ 2 ] ) * g;
-					const bd = bend[ k ]; if ( bd ) { const r = L[ k ] / L[ k - 1 ]; tx += ( ( x[ p - 3 ] - x[ p - 6 ] ) * r - tx ) * bd; ty += ( ( x[ p - 2 ] - x[ p - 5 ] ) * r - ty ) * bd; tz += ( ( x[ p - 1 ] - x[ p - 4 ] ) * r - tz ) * bd; }
-					tx += x[ p - 3 ]; ty += x[ p - 2 ]; tz += x[ p - 1 ];
-					const c = base * air[ k ], d = damp[ k ], s = w2[ k ], den = 1 / ( 1 + hs * ( c + d ) );
-					// own damping acts against the motion relative to the parent particle
-					const vx = v[ p - 3 ], vy = v[ p - 2 ], vz = v[ p - 1 ];
-					v[ p ] = ( v[ p ] + hs * ( ( tx - x[ p ] ) * s + acc[ 0 ] + c * wx + d * vx ) ) * den;
-					v[ p + 1 ] = ( v[ p + 1 ] + hs * ( ( ty - x[ p + 1 ] ) * s + acc[ 1 ] + c * wy + d * vy ) ) * den;
-					v[ p + 2 ] = ( v[ p + 2 ] + hs * ( ( tz - x[ p + 2 ] ) * s + acc[ 2 ] + c * wz + d * vz ) ) * den;
+					const tx = x[ p - 3 ] + T3[ 0 ] + ( T3[ 3 ] - T3[ 0 ] ) * g, ty = x[ p - 2 ] + T3[ 1 ] + ( T3[ 4 ] - T3[ 1 ] ) * g, tz = x[ p - 1 ] + T3[ 2 ] + ( T3[ 5 ] - T3[ 2 ] ) * g;
+					const c = base * air[ k ], d = damp[ k ], s = w2[ k ], den = 1 / ( 1 + hs * ( c + d + dr ) + hs * hs * s );
+					v[ p ] = ( v[ p ] + hs * ( ( tx - x[ p ] ) * s + acc[ 0 ] + c * wx + d * v[ p - 3 ] + dr * rx ) ) * den;
+					v[ p + 1 ] = ( v[ p + 1 ] + hs * ( ( ty - x[ p + 1 ] ) * s + acc[ 1 ] - gr + c * wy + d * v[ p - 2 ] + dr * ry ) ) * den;
+					v[ p + 2 ] = ( v[ p + 2 ] + hs * ( ( tz - x[ p + 2 ] ) * s + acc[ 2 ] + c * wz + d * v[ p - 1 ] + dr * rz ) ) * den;
 					x[ p ] += v[ p ] * hs; x[ p + 1 ] += v[ p + 1 ] * hs; x[ p + 2 ] += v[ p + 2 ] * hs;
+					if ( j > 1 ) this.unkink( p, 0.83 );
+					const ax = x[ p ], ay = x[ p + 1 ], az = x[ p + 2 ]; this.length( p, L[ k ] );
+					o[ p - 3 ] += ( x[ p ] - ax ) * 0.9; o[ p - 2 ] += ( x[ p + 1 ] - ay ) * 0.9; o[ p - 1 ] += ( x[ p + 2 ] - az ) * 0.9; // reaction, enters the velocity below
 
 				}
 
@@ -174,7 +179,6 @@ export class Hair {
 				for ( let j = 1; j <= n; j ++ ) {
 
 					const p = ( p0 + j ) * 3;
-					if ( j > 1 ) this.unkink( p, 0.83 );
 					this.length( p, L[ p0 + j ] );
 					if ( kd !== BANG && ( j > 1 || kd === WISP ) ) { this.collide( p, body, kd === INNER ? 0.006 : kd === BACK ? 0.013 : 0.010 ); this.length( p, L[ p0 + j ] ); }
 

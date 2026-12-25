@@ -424,6 +424,24 @@ def fill_map(a, ok):
     return up
 
 
+def smooth_volume(q, ok, passes=2):
+    """Take the sampling noise out of a volume: binomial 3x3x3 filter that only listens to valid probes.
+    Works on the cube root, so a probe next to a lamp does not flood its neighbours."""
+    from scipy.ndimage import convolve1d
+    six, nz, ny, nx, _ = q.shape
+    w = ok.reshape(-1, nz, ny, nx).astype('f4')
+    if w.shape[0] == 1:
+        w = np.repeat(w, six, 0)
+    k = np.array([1, 2, 1], 'f4') / 4
+    v = np.cbrt(np.maximum(q, 0))
+    for _ in range(passes):
+        a, b = v * w[..., None], w.copy()
+        for ax in (1, 2, 3):
+            a, b = convolve1d(a, k, axis=ax, mode='nearest'), convolve1d(b, k, axis=ax, mode='nearest')
+        v = np.where(w[..., None] > 0, a / np.maximum(b[..., None], 1e-6), v)
+    return v ** 3
+
+
 def fill_volume(v, ok):
     """v (6, nz, ny, nx, 3): grow the valid probes into the invalid ones, nearest first"""
     v, ok = v.copy(), ok.copy()
@@ -529,6 +547,7 @@ def main():
     ap.add_argument('--raw', help='keep the unfiltered results here')
     ap.add_argument('--reuse', action='store_true', help='take results from --raw instead of baking again')
     a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
     todo = [n for n in [*VOLUMES, *MAPS] if not a.only or n in a.only.split(',')]
     meta = a.meta or os.path.join(os.path.dirname(os.path.abspath(a.out)), 'js', 'data', 'gi.js')
     raw = a.raw
@@ -568,7 +587,7 @@ def main():
 
         if vol:
             nx, ny, nz = c['n']
-            q = v.reshape(6, nz, ny, nx, 3)
+            q = smooth_volume(v.reshape(6, nz, ny, nx, 3), ok, 2 if a.fast else 1)
             q = fill_volume(q, ok)
             img, scale = encode(q.reshape(6 * nz, ny * nx, 3))
             entry = dict(file=f'gi_{name}.webp', type='volume', n=[nx, ny, nz], lo=c['lo'], hi=c['hi'], scale=round(scale, 5))

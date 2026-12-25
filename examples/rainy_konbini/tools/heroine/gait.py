@@ -43,17 +43,17 @@ REF = dict(
 GAITS = dict(
 	# speed, cycles per second, duty factor, foot pitch during stance (deg, + = toe up) vs % of stance,
 	# drop: hip height below standing at contact, bob: walk amplitude / run compression below that, z0: contact ahead of the hip
-	walk=dict(v=1.5, f=1.17, vz=(1, 0.6), duty=0.62, pitch={0: 20, 6: 13, 14: 1, 20: 0, 50: 0, 60: -4, 72: -14, 85: -35, 100: -61},
-		drop=0.026, bob=0.022, z0=0.325, low=0.045),
+	walk=dict(v=1.5, f=1.17, vz=(1, 0.6), vp=0.4, duty=0.62, pitch={0: 19, 6: 12, 14: 1, 20: 0, 57: 0, 70: -3.5, 82: -18, 92: -41, 100: -64},
+		drop=0.0264, bob=0.0224, z0=0.312, low=0.020),
 	jog=dict(v=3.4, f=1.50, vz=(0.55, 0.45), duty=0.32, pitch={0: 10, 10: 2, 17: 0, 44: 0, 56: -5, 72: -22, 86: -42, 100: -62},
-		drop=0.036, bob=0.034, z0=0.232, low=0.44),
+		drop=0.036, bob=0.034, z0=0.232, low=0.44, lim=.985),
 	sprint=dict(v=5.6, f=1.95, vz=(0.5, 0.45), duty=0.272, pitch={0: 1, 10: 0, 34: 0, 48: -7, 66: -26, 82: -46, 100: -66},
-		drop=0.054, bob=0.022, z0=0.245, low=0.44),
+		drop=0.054, bob=0.022, z0=0.245, low=0.44, lim=.978),
 )
 
 
 REF['slow'] = dict(hip={k: v * .62 + 1.5 for k, v in REF['walk']['hip'].items()}, knee={k: 5 + (v - 5) * .78 for k, v in REF['walk']['knee'].items()}, ankle={k: v * .7 for k, v in REF['walk']['ankle'].items()})
-GAITS['slow'] = dict(v=0.7, f=0.86, vz=(1, 0.6), duty=0.66, pitch={0: 11, 6: 7, 14: 0, 20: 0, 56: 0, 66: -3, 76: -10, 87: -24, 100: -44}, drop=0.016, bob=0.012, z0=0.205, low=0.045)
+GAITS['slow'] = dict(v=0.7, f=0.86, vz=(1, 0.6), vp=0.4, duty=0.66, pitch={0: 11, 6: 7, 14: 0, 20: 0, 62: 0, 72: -2.5, 82: -12.5, 94: -31, 100: -45}, drop=0.011, bob=0.009, z0=0.208, low=0.020)
 KEYS = ('slow', 'walk', 'jog', 'sprint')
 
 
@@ -135,9 +135,8 @@ def design(name, L=LEG):
 	F = z0 - g['v'] * ph * T
 	az, ay = stance_ankle(F, pitch, L)
 	hip, knee, ext = ik(hz, hy, az, ay, L)
-	# swing: the reference leg pose gives a natural ankle path; cubic offsets make position and velocity meet the stance
+	# swing: the reference joint angles, with cubic offsets that make value and speed meet the stance at both ends
 	rh, rk, ra = (periodic(ref[k], ph) for k in ('hip', 'knee', 'ankle'))
-	_, _, rz, ry = fk(hz, hy, rh, rk, L)
 	i1 = int(np.floor(d * M))  # last stance sample
 	sw = np.arange(i1, M + 1); u = (sw - i1) / (M - i1); n = M - i1
 	h00 = 2 * u**3 - 3 * u**2 + 1; h01 = 1 - h00
@@ -147,13 +146,10 @@ def design(name, L=LEG):
 		va0 = (a[i1] - a[i1 - 1]) * n; va1 = (a[1] - a[0]) * n
 		vr0 = (r2[1] - r2[0]) * n; vr1 = (r2[-1] - r2[-2]) * n
 		return r2 + (a0 - r2[0]) * h00 + (a1 - r2[-1]) * h01 + (va0 - vr0) * h10 * gain[0] + (va1 - vr1) * h11 * gain[1]
-	az2, ay2, p_all = az.copy(), ay.copy(), pitch.copy()
-	az2[i1:] = join(az, rz, g['vz'])[:-1]; ay2[i1:] = join(ay, ry, (1, 0.6))[:-1]
-	p_all[i1:] = join(pitch, rh - rk + ra, (0.6, 1))[:-1]
-	# never quite lock the knee: pull over-reaching ankles softly back towards the hip
-	dz, dy = az2 - hz, ay2 - hy; dist = np.hypot(dz, dy); lim = (L['thigh'] + L['shank']) * 0.990; k = 0.012
-	soft = lim - k * np.log1p(np.exp((lim - dist) / k)); soft = np.minimum(dist, soft + 0 * dist) if False else np.where(dist > lim - 6 * k, lim - k * np.log1p(np.exp(np.clip((lim - dist) / k, -50, 50))), dist)
-	r = np.where(st, 1.0, soft / dist); az2 = hz + dz * r; ay2 = hy + dy * r
+	p_all, hs, ks = pitch.copy(), hip.copy(), knee.copy(); vz = g['vz']
+	hs[i1:] = join(hip, rh, vz)[:-1]; ks[i1:] = np.maximum(join(knee, rk, vz)[:-1], 4)
+	p_all[i1:] = join(pitch, rh - rk + ra, (g.get('vp', 0.6), 1))[:-1]
+	_, _, az2, ay2 = fk(hz, hy, hs, ks, L); az2 = np.where(st, az, az2); ay2 = np.where(st, ay, ay2)
 	out_h, out_k, ext = ik(hz, hy, az2, ay2, L)
 	kz, ky, az2, ay2 = fk(hz, hy, out_h, out_k, L)
 	return dict(g=g, ph=ph, hip=out_h, knee=out_k, pitch=p_all, ankle=p_all - out_h + out_k, hy=hy, kz=kz, ky=ky, az=az2, ay=ay2,

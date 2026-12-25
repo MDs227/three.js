@@ -207,6 +207,52 @@ export class Rain {
 
 }
 
+/** Water thrown up by feet and tyres. Drops fly on the GPU; the CPU only says where and when. */
+export class Splash {
+
+	constructor( scene, rain, count = 260 ) {
+
+		this.n = count; this.next = 0; this.rain = rain;
+		const g = quad( count, rand( count ) );
+		this.from = new THREE.InstancedBufferAttribute( new Float32Array( count * 4 ).fill( - 99 ), 4 ).setUsage( THREE.DynamicDrawUsage );
+		this.vel = new THREE.InstancedBufferAttribute( new Float32Array( count * 4 ), 4 ).setUsage( THREE.DynamicDrawUsage );
+		g.setAttribute( 'aFrom', this.from ); g.setAttribute( 'aVel', this.vel );
+		this.mesh = new THREE.Mesh( g, new THREE.ShaderMaterial( { uniforms: rain.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+			vertexShader: common + `attribute vec4 aFrom, aVel; varying vec3 vC; varying vec2 vUv;
+				void main() {
+					float t = uTime - aFrom.w; vec3 v = aVel.xyz - vec3( 0.0, 9.8 * t, 0.0 ), p = aFrom.xyz + aVel.xyz * t - vec3( 0.0, 4.9 * t * t, 0.0 );
+					vUv = vec2( position.x, position.y * 2.0 - 1.0 ); vC = vec3( 0.0 ); gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
+					if ( t < 0.0 || t > 0.9 || p.y < aFrom.y - 0.02 ) return;
+					float dist = distance( p, uCam ), s = aVel.w, ww = max( s, uPixel.x * dist * 0.6 );
+					vC = dropLight( p + vec3( 0.0, 0.2, 0.0 ) ) * 2.3 * min( 1.0, s * s / ( ww * ww ) * 1.6 ) * smoothstep( 0.9, 0.5, t );
+					vec3 d = normalize( v + vec3( 0.0, 1e-3, 0.0 ) ), side = normalize( cross( d, p - uCam ) );
+					gl_Position = projectionMatrix * viewMatrix * vec4( p + d * vUv.y * ( ww + length( v ) * 0.007 ) + side * position.x * ww, 1.0 );
+				}`,
+			fragmentShader: 'varying vec3 vC; varying vec2 vUv; void main() { float r = 1.0 - dot( vUv, vUv ); if ( r <= 0.0 ) discard; gl_FragColor = vec4( vC * smoothstep( 0.0, 0.5, r ), 1.0 ); }' } ) );
+		this.mesh.name = 'rain:splash'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 11; this.mesh.layers.set( 2 ); this.mesh.userData.bake = { skip: true };
+		rain.group.add( this.mesh );
+
+	}
+
+	/** x, y, z; strength 0..1; dx, dz: which way the foot pushes the water */
+	burst( x, y, z, strength = 0.5, dx = 0, dz = 0 ) {
+
+		const n = Math.round( 5 + 26 * strength ), t = this.rain.uniforms.uTime.value;
+		for ( let i = 0; i < n; i ++ ) {
+
+			const a = ( i + Math.random() ) / n * Math.PI * 2, out = ( 0.35 + 0.95 * Math.random() ) * ( 0.4 + 0.9 * strength ), up = ( 0.5 + 1.5 * Math.random() ) * ( 0.45 + 0.85 * strength ), k = this.next;
+			this.from.setXYZW( k, x + Math.cos( a ) * 0.05, y + 0.004, z + Math.sin( a ) * 0.05, t );
+			this.vel.setXYZW( k, Math.cos( a ) * out + dx * 0.4, up, Math.sin( a ) * out + dz * 0.4, 0.0022 + 0.0042 * Math.random() * Math.random() * ( 0.6 + strength ) );
+			this.next = ( k + 1 ) % this.n;
+
+		}
+
+		this.from.needsUpdate = this.vel.needsUpdate = true;
+
+	}
+
+}
+
 /** Warm vapour over the oden and the steamer */
 export class Steam {
 

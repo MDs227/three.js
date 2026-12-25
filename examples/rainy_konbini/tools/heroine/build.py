@@ -73,7 +73,7 @@ def build(path, out):
 	# --- hair
 	occ = [(b['P'], b['tris'])]; H, chains, nh = hair.build(rig, v, first_hair, occ); H['uv'] = np.clip(H['uv'], 0, 1)
 	mesh(pk, 'hair', H, lo, hi, {
-		'f': ('u8', lambda q: u8(np.stack([q['ao'], q['v'], q['free'], q['line']], -1))), 'k': ('u8', lambda q: np.stack([q['kind'], q['inside'] * 255], -1)), 'g': ('i8', lambda q: np.round(np.clip(q['tan'], -1, 1) * 127))})
+		'f': ('u8', lambda q: u8(np.stack([q['ao'], q['v'], q['free'], q['line']], -1))), 'k': ('u8', lambda q: np.stack([q['kind'], np.round(q['tone'] * 255)], -1)), 'g': ('i8', lambda q: np.round(np.clip(q['tan'], -1, 1) * 127))})
 	# --- face
 	op, ov, names = face.build(rig, v, X.norm(X.FACE_SLOT, X.FACE)); m = max(np.abs(op['mo']).max(), np.abs(ov['mo']).max())
 	for n, p in (('face', op), ('over', ov)): mesh(pk, n, p, lo, hi, {'m': ('u8', lambda q: q['mat']), 'f': ('u8', lambda q: u8(np.stack([q['ao'], q['line']], -1))), 'mo': ('i16', lambda q: np.round(q['mo'].reshape(len(q['P']), -1) / m * 32767))})

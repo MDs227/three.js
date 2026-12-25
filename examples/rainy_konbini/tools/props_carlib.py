@@ -205,6 +205,17 @@ def boundary_lines( g ):
 	return [ l for l in ( b.geoms if hasattr( b, 'geoms' ) else [ b ] ) if l.length > 1e-6 ]
 
 
+class Seam:
+
+	"""Corner points shared by the side and the strip drawing, so that the two meshes meet without a gap."""
+
+	TOL = 0.0032
+
+	def __init__( self, P, N ):
+
+		self.P, self.N, self.depth = P, N, {}
+
+
 class Drawing:
 
 	"""Flat panel drawing. Later entries are painted over earlier ones."""
@@ -216,6 +227,7 @@ class Drawing:
 		self.levels = []  # geometry, depth
 		self.guides = []
 		self.slopes = 0
+		self.seam = None  # ( corner points of this outline, Seam ) where it meets the other drawing
 
 	def paint( self, poly, mat ):
 
@@ -236,7 +248,7 @@ class Drawing:
 		self.levels.append( ( inner, depth ) )
 		return inner
 
-	def groove( self, pts, w=0.007, depth=0.007, mat='black' ):
+	def groove( self, pts, w=0.008, depth=0.007, mat='gap' ):
 
 		line = pts if hasattr( pts, 'geom_type' ) else LineString( pts )
 		self.areas.append( ( line.buffer( w / 2, cap_style='flat', join_style='mitre' ), mat, 0 ) )
@@ -258,12 +270,13 @@ class Drawing:
 				out += boundary_lines( g )
 		return out + self.guides
 
-	def solve( self ):
+	def net( self ):
 
-		import bpy  # noqa: F401  (makes mathutils importable)
-		from mathutils import Vector
-		from mathutils.geometry import delaunay_2d_cdt
-		lines = [ shapely.segmentize( l, self.seg ) for l in boundary_lines( self.outline ) + self.linework() ]
+		"""Noded line work → points, edges, depth per point."""
+		own = boundary_lines( self.outline )
+		if self.seam is None:
+			own = [ shapely.segmentize( l, self.seg ) for l in own ]
+		lines = own + [ shapely.segmentize( l, self.seg ) for l in self.linework() ]
 		area = self.outline.buffer( 1e-5 )
 		net = shapely.set_precision( unary_union( [ l.intersection( area ) for l in lines ] ), 1e-5 )
 		net = unary_union( [ g for g in ( net.geoms if hasattr( net, 'geoms' ) else [ net ] ) if g.geom_type.endswith( 'LineString' ) ] )
@@ -279,6 +292,56 @@ class Drawing:
 				if prev is not None and prev != i:
 					edges.add( ( min( prev, i ), max( prev, i ) ) )
 				prev = i
+		return net, np.array( pts ), edges, self.depth_at( pts )
+
+	def depth_at( self, pts ):
+
+		vp = shapely.points( np.asarray( pts, float ) )
+		depth = np.zeros( len( vp ) )
+		for g, d in self.levels:
+			depth[ shapely.dwithin( vp, g, EPS ) ] = d
+		return depth
+
+	def on_seam( self, pts ):
+
+		"""Index of the seam corner each point belongs to ( - 1: none ) and the fractional position of loose ones."""
+		C, seam = self.seam
+		a, d = C[ :- 1 ], np.diff( C, axis=0 )
+		f = np.clip( ( ( pts[ :, None ] - a ) * d ).sum( 2 ) / ( d * d ).sum( 1 ), 0, 1 )
+		dist = np.linalg.norm( pts[ :, None ] - a - f[ ..., None ] * d, axis=2 )
+		i = dist.argmin( 1 )
+		k = np.arange( len( pts ) )
+		at = i + f[ k, i ]
+		near = np.linalg.norm( pts[ :, None ] - C, axis=2 )
+		c = near.argmin( 1 )
+		on = dist[ k, i ] < 3e-5
+		return np.where( on & ( near[ k, c ] < seam.TOL ), c, - 1 ), np.where( on & ( near[ k, c ] >= seam.TOL ), at, - 1.0 )
+
+	def solve( self ):
+
+		import bpy  # noqa: F401  (makes mathutils importable)
+		from mathutils import Vector
+		from mathutils.geometry import delaunay_2d_cdt
+		net, pts, edges, level = self.net()
+		if self.seam is not None:
+			# crossings next to a shared corner move onto it
+			own = self.on_seam( pts )[ 0 ]
+			C = self.seam[ 0 ]
+			first = {}
+			remap = np.arange( len( pts ) )
+			for i in np.argsort( np.where( own >= 0, np.linalg.norm( pts - C[ own ], axis=1 ), 9 ), kind='stable' ):
+				if own[ i ] >= 0:
+					j = first.setdefault( own[ i ], i )
+					remap[ i ] = j
+					pts[ i ] = C[ own[ i ] ]
+					if abs( level[ i ] ) > abs( level[ j ] ):
+						level[ j ] = level[ i ]
+			live = np.unique( remap )
+			new = np.full( len( pts ), - 1 )
+			new[ live ] = np.arange( len( live ) )
+			edges = { tuple( sorted( ( new[ remap[ a ] ], new[ remap[ b ] ] ) ) ) for a, b in edges }
+			edges = { e for e in edges if e[ 0 ] != e[ 1 ] }
+			pts, level = pts[ live ], level[ live ]
 		# regular interior points keep the triangles well shaped
 		x0, y0, x1, y1 = self.outline.bounds
 		h = self.grid
@@ -290,8 +353,9 @@ class Drawing:
 		ok = shapely.contains( self.outline, g ) & ( shapely.distance( g, net ) > 0.38 * h )
 		for p in dead:
 			ok &= ~ shapely.contains( p, g )
-		pts += [ tuple( p ) for p in G[ ok ] ]
-		vo, _, fo, _, _, _ = delaunay_2d_cdt( [ Vector( p ) for p in pts ], sorted( edges ), [], 0, 1e-6, False )
+		level = { ( round( p[ 0 ] * 1e6 ), round( p[ 1 ] * 1e6 ) ): d for p, d in zip( pts, level ) }
+		pts = [ tuple( float( c ) for c in p ) for p in pts ] + [ tuple( float( c ) for c in p ) for p in G[ ok ] ]
+		vo, _, fo, _, _, _ = delaunay_2d_cdt( [ Vector( p ) for p in pts ], sorted( ( int( a ), int( b ) ) for a, b in edges ), [], 0, 1e-6, False )
 		V = np.array( [ v[ : ] for v in vo ], float )
 		F = np.array( [ f for f in fo ], np.int64 )
 		C = V[ F ].mean( 1 )
@@ -308,20 +372,28 @@ class Drawing:
 				mats.append( mat )
 			lab[ m ] = mats.index( mat )
 			slope[ m ] = sid
-		vp = shapely.points( V )
-		depth = np.zeros( len( V ) )
-		for g, d in self.levels:
-			depth[ shapely.dwithin( vp, g, EPS ) ] = d
+		depth = self.depth_at( V )
+		for i, v in enumerate( V ):
+			d = level.get( ( round( v[ 0 ] * 1e6 ), round( v[ 1 ] * 1e6 ) ) )
+			if d is not None:
+				depth[ i ] = d
 		live = lab != ( mats.index( None ) if None in mats else - 1 )
 		return V, F[ live ], [ mats[ i ] for i in lab[ live ] ], slope[ live ], depth
 
-	def build( self, model, node='body', mirror=True, flip=False, only=None, offset=0.0 ):
+	def build( self, model, node='body', mirror=True, flip=False, only=None, offset=0.0, color=None ):
 
 		V, F, mats, slope, depth = self.solve()
 		used = np.unique( F )
 		P = np.zeros( ( len( V ), 3 ) )
 		N = np.zeros( ( len( V ), 3 ) )
 		P[ used ], N[ used ] = self.lift( V[ used ] )
+		if self.seam is not None and not offset:
+			C, seam = self.seam
+			d = np.linalg.norm( V[ :, None ] - C, axis=2 )
+			i = d.argmin( 1 )
+			for v in np.nonzero( d[ np.arange( len( V ) ), i ] < 2e-6 )[ 0 ]:
+				P[ v ], N[ v ] = seam.P[ i[ v ] ], seam.N[ i[ v ] ]
+				depth[ v ] = seam.depth.setdefault( int( i[ v ] ), depth[ v ] )
 		Q = P - ( depth + offset )[ :, None ] * N
 		fn = face_normals( Q, F )
 		bad = ( fn * N[ F ].mean( 1 ) ).sum( 1 ) < 0
@@ -346,7 +418,7 @@ class Drawing:
 			CQ = CN[ f ]
 			if flip:
 				CP, CQ = CP[ :, [ 0, 2, 1 ] ], - CQ[ :, [ 0, 2, 1 ] ]
-			model.soup( m, CP, CQ, node=node, mirror=mirror )
+			model.soup( str( m ), CP, CQ, node=node, mirror=mirror, color=color )
 		return self
 
 
@@ -456,6 +528,14 @@ def section_rect( w, h, r ):
 	return np.array( P, float ), np.array( N, float )
 
 
+def section_bar( w, h ):
+
+	"""Four corners with diagonal normals: shades like a round bar for half the triangles."""
+	P = np.array( [ ( 1, - 1 ), ( 1, 1 ), ( - 1, 1 ), ( - 1, - 1 ) ], float ) * ( w / 2, h / 2 )
+	N = np.array( [ ( 1, - 1 ), ( 1, 1 ), ( - 1, 1 ), ( - 1, - 1 ) ], float ) / math.sqrt( 2 )
+	return P, N
+
+
 def sweep( section, path, up=( 0, 1, 0 ), out=None, caps=True, scale=None ):
 
 	"""Extrude a section along a path. The section's first axis points to the right of travel seen from above."""
@@ -545,41 +625,142 @@ def place( part, t=( 0, 0, 0 ), R=None, s=None ):
 # ------------------------------------------------------------------ collecting and writing
 
 
+TINTED = { 'lamp_amber': ( 0.55, 0.17, 0.012 ), 'lamp_clear': ( 0.56, 0.60, 0.60 ), 'gold': ( 0.72, 0.46, 0.115 ) }  # drawn with the textured material
+
+
 class Model:
 
-	def __init__( self ):
+	def __init__( self, white=( 0.02, 0.02 ) ):
 
 		self.parts = {}
+		self.white = white  # uv of a white texel
 
-	def soup( self, mat, CP, CN, uv=None, node='body', mirror=False ):
+	def soup( self, mat, CP, CN, uv=None, node='body', mirror=False, color=None, keep=True ):
 
-		"""Triangle corners ( n, 3, 3 ) with corner normals."""
+		"""Triangle corners ( n, 3, 3 ) with corner normals. keep=False leaves only the mirrored copy."""
 		if not len( CP ):
 			return
-		self.parts.setdefault( node, {} ).setdefault( mat, [] ).append( ( CP, CN, uv ) )
+		if mat in TINTED:
+			mat, color = 'plate', TINTED[ mat ]
+		if uv is None:
+			uv = np.broadcast_to( np.array( self.white, float ), ( len( CP ), 3, 2 ) )
+		C = np.broadcast_to( np.array( ( 1.0, 1.0, 1.0 ) if color is None else color, float ), CP.shape )
+		l = self.parts.setdefault( node, {} ).setdefault( mat, [] )
+		if keep:
+			l.append( ( CP, CN, uv, C ) )
 		if mirror:
-			m = np.array( [ 1, 1, - 1 ] )
-			self.parts[ node ][ mat ].append( ( ( CP * m )[ :, [ 0, 2, 1 ] ], ( CN * m )[ :, [ 0, 2, 1 ] ], None if uv is None else uv[ :, [ 0, 2, 1 ] ] ) )
+			m, o = np.array( [ 1, 1, - 1 ] ), [ 0, 2, 1 ]
+			l.append( ( ( CP * m )[ :, o ], ( CN * m )[ :, o ], uv[ :, o ], C[ :, o ] ) )
 
-	def add( self, mat, part, node='body', mirror=False ):
+	def add( self, mat, part, node='body', mirror=False, color=None ):
 
 		V, N, F = part[ :3 ]
-		uv = part[ 3 ][ F ] if len( part ) > 3 else None
-		self.soup( mat, V[ F ], N[ F ], uv, node, mirror )
+		self.soup( mat, V[ F ], N[ F ], part[ 3 ][ F ] if len( part ) > 3 else None, node, mirror, color )
 
 	def count( self ):
 
 		return { n: { m: sum( len( p[ 0 ] ) for p in l ) for m, l in d.items() } for n, d in self.parts.items() }
 
+	def total( self, node='body' ):
 
-def weld( CP, CN, UV, scale ):
+		return sum( self.count().get( node, {} ).values() )
+
+	def cull( self, wheels=(), dirs=150, low=- 0.55 ):
+
+		"""Drops body triangles nobody can see from outside, the reflection in the wet ground included."""
+		from mathutils.bvhtree import BVHTree
+		k = np.arange( dirs ) + 0.5
+		y = 1 - k * ( 1 - low ) / dirs
+		phi = k * math.pi * ( 3 - math.sqrt( 5 ) )
+		D = np.stack( [ np.sqrt( 1 - y * y ) * np.cos( phi ), y, np.sqrt( 1 - y * y ) * np.sin( phi ) ], 1 )
+		body = self.parts[ 'body' ]
+		T = [ p[ 0 ] for m, l in body.items() if m != 'glass' for p in l ]
+		for name, _, t, turn in wheels:
+			T += [ p[ 0 ] * ( ( - 1, 1, - 1 ) if turn else ( 1, 1, 1 ) ) + t for p in self.parts[ name ].get( 'rubber', [] ) ]
+		T = np.concatenate( T )
+		tree = BVHTree.FromPolygons( T.reshape( - 1, 3 ).tolist(), np.arange( len( T ) * 3 ).reshape( - 1, 3 ).tolist() )
+		B = np.array( [ [ 1, 1, 1 ], [ 48, 1, 1 ], [ 1, 48, 1 ], [ 1, 1, 48 ], [ 1, 24, 24 ], [ 24, 1, 24 ], [ 24, 24, 1 ], [ 1, 12, 36 ], [ 1, 36, 12 ], [ 12, 1, 36 ], [ 36, 1, 12 ], [ 12, 36, 1 ], [ 36, 12, 1 ] ], float )
+		B /= B.sum( 1, keepdims=True )
+		gone = 0
+		for m, l in body.items():
+			if m == 'glass' or m.startswith( 'lamp_roof' ):
+				continue
+			for n, part in enumerate( l ):
+				CP = part[ 0 ]
+				fn = np.cross( CP[ :, 1 ] - CP[ :, 0 ], CP[ :, 2 ] - CP[ :, 0 ] )
+				fn /= np.maximum( np.linalg.norm( fn, axis=1, keepdims=True ), 1e-15 )
+				keep = np.zeros( len( CP ), bool )
+				for i in range( len( CP ) ):
+					c = D @ fn[ i ]
+					ds = D[ np.argsort( - c, kind='stable' )[ : int( ( c > 0.03 ).sum() ) ] ]
+					for q in ( B @ CP[ i ] + fn[ i ] * 6e-4 ).tolist():
+						if any( tree.ray_cast( q, d, 14.0 )[ 3 ] is None for d in ds.tolist() ):
+							keep[ i ] = True
+							break
+				gone += int( ( ~ keep ).sum() )
+				l[ n ] = tuple( a[ keep ] for a in part )
+			body[ m ] = [ p for p in l if len( p[ 0 ] ) ]
+		return gone
+
+	def occlude( self, wheels=(), rays=80, skip=( 'glass', 'lamp_head', 'lamp_tail', 'lamp_roof' ), reach=0.9, strength=None, roof=9.0 ):
+
+		"""Bakes ambient occlusion ( ground and wheels included ) into the corner colours. Panels above `roof` stay open:
+		their triangles are too large to show the small shadow of a roof lamp."""
+		from mathutils import Vector
+		from mathutils.bvhtree import BVHTree
+		k = np.arange( rays ) + 0.5
+		phi, u = k * math.pi * ( 3 - math.sqrt( 5 ) ), k / rays
+		D = np.stack( [ np.sqrt( u ) * np.cos( phi ), np.sqrt( u ) * np.sin( phi ), np.sqrt( 1 - u ) ], 1 )
+		strength = strength or {}
+
+		def tris( node ):
+
+			l = [ p[ 0 ] for m, q in self.parts.get( node, {} ).items() if m not in skip for p in q ]
+			return np.concatenate( l ) if l else np.zeros( ( 0, 3, 3 ) )
+
+		for node, parts in self.parts.items():
+			T = [ tris( node ) ]
+			if node == 'body':
+				for name, _, t, turn in wheels:
+					T.append( tris( name ) * ( ( - 1, 1, - 1 ) if turn else ( 1, 1, 1 ) ) + t )
+				T.append( np.array( [ [ ( - 9, 0, - 9 ), ( 9, 0, 9 ), ( 9, 0, - 9 ) ], [ ( - 9, 0, - 9 ), ( - 9, 0, 9 ), ( 9, 0, 9 ) ] ], float ) )
+			T = np.concatenate( T )
+			tree = BVHTree.FromPolygons( T.reshape( - 1, 3 ).tolist(), np.arange( len( T ) * 3 ).reshape( - 1, 3 ).tolist() )
+			for mat, l in parts.items():
+				lo = strength.get( mat, 0.0 )
+				for n, ( CP, CN, uv, C ) in enumerate( l ):
+					N = CN.reshape( - 1, 3 )
+					N = N / np.maximum( np.linalg.norm( N, axis=1, keepdims=True ), 1e-12 )
+					key = np.round( np.concatenate( [ CP.reshape( - 1, 3 ) * 1e4, N * 50 ], 1 ) ).astype( np.int64 )
+					_, first, inv = np.unique( key, axis=0, return_index=True, return_inverse=True )
+					A = np.zeros( len( first ) )
+					for j, i in enumerate( first ):
+						m = N[ i ]
+						if m[ 1 ] > 0.5 and CP.reshape( - 1, 3 )[ i ][ 1 ] > roof and mat.startswith( 'paint' ):
+							A[ j ] = 1.0
+							continue
+						s = np.cross( m, ( 0.31, 0.89, 0.33 ) )
+						s /= np.linalg.norm( s )
+						W = D @ np.stack( [ s, np.cross( m, s ), m ] )
+						o = Vector( CP.reshape( - 1, 3 )[ i ] + m * 0.005 )
+						h = 0.0
+						for w in W.tolist():
+							d = tree.ray_cast( o, w, reach )[ 3 ]
+							if d is not None:
+								h += 1 - d / reach
+						A[ j ] = 1 - h / rays
+					l[ n ] = ( CP, CN, uv, C * ( lo + ( 1 - lo ) * np.clip( A, 0, 1 ) ** 1.4 )[ inv.reshape( - 1 ) ].reshape( - 1, 3, 1 ) )
+
+
+def weld( CP, CN, UV, RGB, scale ):
 
 	"""Quantise and merge identical corners."""
 	n = CN.reshape( - 1, 3 )
 	n = n / np.maximum( np.linalg.norm( n, axis=1, keepdims=True ), 1e-12 )
 	p = np.round( CP.reshape( - 1, 3 ) / scale * 32767 ).astype( np.int64 )
 	q = np.round( n * 127 ).astype( np.int64 )
-	key = [ p, q ]
+	c = np.round( np.clip( RGB.reshape( - 1, 3 ), 0, 1 ) * 255 ).astype( np.int64 )
+	key = [ p, q, c ]
 	if UV is not None:
 		key.append( np.round( np.clip( UV.reshape( - 1, 2 ), 0, 1 ) * 65535 ).astype( np.int64 ) )
 	k = np.concatenate( key, 1 )
@@ -593,4 +774,4 @@ def weld( CP, CN, UV, scale ):
 	# zero-area slivers after rounding
 	a, b = p[ first ][ F[ :, 1 ] ] - p[ first ][ F[ :, 0 ] ], p[ first ][ F[ :, 2 ] ] - p[ first ][ F[ :, 0 ] ]
 	F = F[ np.any( np.cross( a, b ) != 0, 1 ) ]
-	return p[ first ].astype( np.int16 ), q[ first ].astype( np.int8 ), None if UV is None else key[ 2 ][ first ].astype( np.uint16 ), F
+	return p[ first ].astype( np.int16 ), q[ first ].astype( np.int8 ), None if UV is None else key[ 3 ][ first ].astype( np.uint16 ), c[ first ].astype( np.uint8 ), F

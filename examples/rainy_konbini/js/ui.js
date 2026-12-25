@@ -2208,6 +2208,45 @@ export class UI {
 
 	}
 
+	/** A finished photograph. Saving may be refused by the page around us, so the picture itself can be kept too. */
+	print( { url, name = 'photo.jpg', width = 16, height = 9 } = {} ) {
+
+		return this._once( 'print', () => this._screen( 'print', 'pr.title', ( el, done ) => {
+
+			const img = h( 'img', { src: url, alt: plain( 'pr.title' ), draggable: false } );
+			img.addEventListener( 'contextmenu', e => e.stopPropagation() );
+			img.style.aspectRatio = `${ width } / ${ height }`;
+			const close = () => {
+
+				this._snd( 'close' );
+				done();
+				setTimeout( () => URL.revokeObjectURL( url ), 60000 );
+
+			};
+
+			const save = () => {
+
+				this._snd( 'tick' );
+				const a = h( 'a', { href: url, download: name } );
+				document.body.append( a );
+				a.click();
+				a.remove();
+
+			};
+
+			el.append( h( 'figure.pr-photo', { style: `--w:${ width };--h:${ height }` }, img ),
+				h( 'div.pr-side', null,
+					h( 'p.pr-hint', null, tx( 'pr.hint' ) ),
+					h( 'div.row', null,
+						h( 'button.key', { onclick: close }, tx( 'pr.close' ) ),
+						h( 'button.key.solid', { 'data-first': true, onclick: save }, tx( 'pr.save' ) ) ) ) );
+			this._snd( 'print' );
+			return { onCancel: close };
+
+		} ) );
+
+	}
+
 	// ------------------------------------------------ photo mode
 
 	get photoMode() {

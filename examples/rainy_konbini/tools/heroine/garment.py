@@ -7,7 +7,7 @@ from geo import *
 from rig import skin, unskin
 from scipy.spatial import cKDTree
 
-CREAM, NAVY, SOCKC, WHITE = srgb(0xe6dccb), srgb(0x232c44), srgb(0x1d2129), srgb(0xf1efec)
+CREAM, NAVY, SOCKC, WHITE = srgb(0xe6dccb), srgb(0x2b3347), srgb(0x1d2129), srgb(0xf1efec)
 SKIRT_CHAINS, SKIRT_JOINTS = 16, 3
 SKIRT_Y = np.array([.914, .815, .711, .605])
 
@@ -64,7 +64,9 @@ def cardigan(rig, body, D, scale=1.0):
 	bk = step(1.17, 1.28, X[:, 1]) * step(.0, .05, -X[:, 2]) * np.exp(-(X[:, 0] / .085) ** 4); X = X + bk[:, None] * np.array([0, -.010, -.017])
 	for r in range(BAND + 7):  # room for the skirt under the band
 		k = 1 + .062 * (1 - step(BAND, BAND + 7, r)); q = X[pat.body[r]]; c = np.array([0, 0, q[:, 2].mean()]); X[pat.body[r]] = (q - c) * [k, 1, k * 1.02] + c
-	X = take_in(X, pat, C.Shape(rig, M), F); N = normals(X, tri(F))
+	X = take_in(X, pat, C.Shape(rig, M), F)
+	# light sees the large folds only, small ones would break the cel shade into patches
+	N = normals(X, tri(F)) * .35 + normals(C.smooth(X, F, 40, .5), tri(F)) * .65; N /= np.linalg.norm(N, axis=1, keepdims=True)
 	n = pat.n
 	# --- weights
 	n2i = {k: rig.i(k) for k in rig.names}
@@ -241,7 +243,7 @@ def skirt(nb, first, pleats=26, rows=9):
 	circ = 1.12; p['duv'] = np.stack([np.tile(TH / (2 * np.pi) * circ, r), np.repeat(ys[0] - ys, c)], -1)
 	th = np.tile(TH, r); y = np.repeat(ys, c); p['D'] = skirt_weights(th, y, nb, first)
 	shade = np.tile(np.interp(R, [-1, -.25, .45, 1], [.52, .84, .98, 1.0]), r); p['ao'] = 1 - (1 - shade) * np.repeat(np.clip(v * 3, 0, 1), c)
-	p['ao'] *= np.repeat(np.interp(ys, [.66, .772, .80], [1, .72, .30]), c)
+	p['ao'] *= np.repeat(np.interp(ys, [.68, .795, .85], [1, .80, .55]), c)
 	p['line'] = np.tile(np.where(R > .9, 1., .25), r)
 	# hem: a narrow turned edge
 	h = P[-1]; inn = -h * [1, 0, 1] / np.linalg.norm(h * [1, 0, 1], axis=1, keepdims=True)
@@ -265,7 +267,7 @@ def shorts(rig, m, D):
 	lo = .700 + .006 * np.sin(p['P'][:, 0] * 40)
 	p, d = cut(p, p['P'][:, 1] - .700); p = take(p, (d[p['T']] >= -1e-9).all(1)); p, d = cut(p, .90 - p['P'][:, 1]); p = take(p, (d[p['T']] >= -1e-9).all(1))
 	h = np.clip((p['P'][:, 1] - .700) / .16, 0, 1); p['P'] = p['P'] + p['N'] * (.0060 - .0025 * h - .014 * step(.80, .87, p['P'][:, 1]))[:, None]  # out of sight under the waistband
-	p['uv'][:] = 0; p['ao'] = np.interp(p['P'][:, 1], [.70, .80], [.8, .45]); p['line'][:] = .6; D = rig.split(p['D'])
+	p['uv'][:] = 0; p['ao'] = np.interp(p['P'][:, 1], [.70, .80], [.8, .45]); p['line'][:] = .6; p['tint'] = np.where(p['P'][:, 1:2] > .785, NAVY, p['tint']); D = rig.split(p['D'])
 	q = (.9 * step(.765, .860, p['P'][:, 1]))[:, None]; D = D * (1 - q); D[:, rig.i('hips')] += q[:, 0]; p['D'] = D; return p
 
 

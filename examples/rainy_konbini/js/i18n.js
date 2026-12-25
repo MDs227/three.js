@@ -131,6 +131,10 @@ const STRINGS = {
 	'pause.sure': { ja: 'ここまでのおつかいは、消えてしまいます。', zh: '這一趟跑腿的進度會消失。', en: 'This errand will be forgotten.' },
 	'yes': { ja: 'はい', zh: '好', en: 'Yes' },
 	'no': { ja: 'やめておく', zh: '先不要', en: 'No' },
+	'pr.title': { ja: '写真プリント', zh: '相片列印', en: 'Photo print' },
+	'pr.save': { ja: '保存する', zh: '儲存', en: 'Save' },
+	'pr.hint': { ja: '保存できないときは、写真を長押し（右クリック）', zh: '存不了的話，長按或右鍵點相片', en: 'If saving is blocked, long-press or right-click the photo' },
+	'pr.close': { ja: 'とじる', zh: '關閉', en: 'Close' },
 	'back': { ja: 'もどる', zh: '返回', en: 'Back' },
 
 	// settings

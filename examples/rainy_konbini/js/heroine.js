@@ -56,7 +56,7 @@ export class Heroine {
 		this.light = new ToonLight();
 		this.shared = makeShared( this.light );
 		this._bones( head );
-		this.leg = head.leg; this.gait = head.gait; this.morphs = head.morphs;
+		this.leg = { ...head.leg, reach: head.leg.thigh + head.leg.shank }; this.gait = head.gait; this.morphs = head.morphs;
 		this.hair = new Hair( head.hair, head.bones ); this.skirt = new Skirt( head.skirt, head.bones );
 		this.body = new Body( head.torso );
 		this.skeleton = new FlatSkeleton( head.count ); this.M = this.skeleton.boneMatrices;
@@ -410,7 +410,7 @@ export class Heroine {
 		this._gripReset = true;
 		this.uo = this.oc = this._has ? I.uo : 0;
 		const c = Math.cos( yaw ), n = Math.sin( yaw );
-		for ( const f of this.feet ) { const lx = f.k * 0.07, lz = f.k * 0.02; f.planted = true; f.u = - 1; f.off.set( 0, 0, 0 ); f.x = p.x + lx * c + lz * n; f.z = p.z - lx * n + lz * c; f.yaw = yaw + f.k * 0.14; f.pitch = 0; f.ank.set( lx, this.leg.ankle_h, lz ); if ( st.moving ) f.fresh = true; }
+		for ( const f of this.feet ) { const lx = f.k * 0.07, lz = f.k * 0.02; f.planted = true; f.free = false; f.ez = undefined; f.u = - 1; f.off.set( 0, 0, 0 ); f.x = p.x + lx * c + lz * n; f.z = p.z - lx * n + lz * c; f.yaw = yaw + f.k * 0.14; f.pitch = 0; f.ank.set( lx, this.leg.ankle_h, lz ); if ( st.moving ) f.fresh = true; }
 
 	}
 
@@ -446,8 +446,17 @@ export class Heroine {
 		const yq = this.arr;
 		this._actions( h );
 		// ---- phase and feet
-		if ( ! st.moving && v > 0.16 && O.crouch < 0.3 ) this._start(); else if ( st.moving && v < 0.10 ) this._halt();
-		if ( st.moving ) st.P = ( st.P + Math.min( g.freq, 2.6 ) * h ) % 1;
+		if ( v > 0.30 ) this.stop( 'crouch' ); // she gets up as soon as she has to go somewhere
+		if ( ! st.moving && v > 0.16 ) this._start(); else if ( st.moving && v < 0.10 ) this._halt();
+		if ( st.moving ) {
+
+			// a foot that is further behind ( ahead ) than it should be at this speed hurries ( delays ) the step
+			let e = 0, n = 0; for ( const f of this.feet ) if ( f.planted && f.ez !== undefined ) { e += f.ez; n ++; }
+			const hurry = n ? clamp( - e / n * 9 * g.duty / g.travel, - 0.45 * g.freq, 1.1 * g.freq ) : 0;
+			st.P = ( st.P + Math.min( g.freq + hurry, 3.2 ) * h ) % 1;
+
+		}
+
 		const P = st.P * TAU, d = g.duty, hz = this._mix( 0, 0, 0.01, 0.03 ) * mw;
 		for ( const f of this.feet ) if ( st.moving ) this._walkFoot( f, h, hz, turn, run ); else this._idleFoot( f, h );
 		// ---- pelvis
@@ -516,6 +525,7 @@ export class Heroine {
 	_halt() {
 
 		this.st.moving = false;
+		for ( const f of this.feet ) f.free = false;
 		for ( const f of this.feet ) if ( ! f.planted ) this._stepTo( f, 0.24 );
 
 	}
@@ -530,12 +540,12 @@ export class Heroine {
 		const st = this.st, g = this.g, r = this._root, ph = ( st.P + ( f.k > 0 ? 0 : 0.5 ) ) % 1, d = g.duty, inSt = ph < d, w = inSt ? 0.5 * ph / d : 0.5 + 0.5 * ( ph - d ) / ( 1 - d ), sw = inSt ? 0 : ( w - 0.5 ) * 2;
 		const ah = this.leg.ankle_h, k = g.k, tz = this._tab( 'z', w ) * k + hz, ty = ah + ( this._tab( 'y', w ) - ah ) * k, tp = this._tab( 'p', w ) * k * RAD, m = this._mix( 0.060, 0.054, 0.040, 0.034 );
 		const out = this._mix( 6, 5, 3, 2 ) * RAD * f.k, tx = f.k * ( m + 0.012 * Math.sin( Math.PI * sw ) * ( 1 - run ) ) - turn * 0.30;
-		if ( inSt ) {
+		if ( inSt && ! f.free ) {
 
-			const tf = g.z0 - g.travel * ph / d + hz, roll = tz - tf;
+			const tf = g.z0 - g.travel * ph / d + hz, roll = this._ankleZ( tp );
 			if ( ! f.planted || f.fresh ) { // contact
 
-				this._toWorld( tx + f.off.x * 0, tf, f ); f.yaw = r.yaw + out; f.planted = true;
+				this._toWorld( tx, tf, f ); f.yaw = r.yaw + out; f.planted = true;
 				if ( ! f.fresh ) this._foot( f, clamp( 0.25 + 0.75 * st.v / 5.6, 0, 1 ) );
 				f.fresh = false;
 
@@ -543,24 +553,26 @@ export class Heroine {
 
 			this._toLocal( f.x, f.z, _a );
 			// a foot that is left too far behind or aside slips free early
-			const ex = _a.x - tx, ez = _a.z - tf, e = Math.hypot( ex, ez ); if ( e > 0.20 ) { const c = 0.20 / e; this._toWorld( tx + ex * c, tf + ez * c, f ); this._toLocal( f.x, f.z, _a ); }
+			const ex = _a.x - tx, ez = _a.z - tf, e = Math.hypot( ex, ez ); f.ez = ez; if ( e > 0.20 ) { const c = 0.20 / e; this._toWorld( tx + ex * c, tf + ez * c, f ); this._toLocal( f.x, f.z, _a ); }
 			f.ya = f.yaw - r.yaw;
-			f.ank.set( _a.x + Math.sin( f.ya ) * roll, ty, _a.z + Math.cos( f.ya ) * roll ); f.pitch = tp; f.w = 1 - smooth( 0.80, 1, ph / d ); f.toe = 0;
-			f.lastX = f.ank.x - tx; f.lastZ = f.ank.z - tz;
+			f.ank.set( _a.x + Math.sin( f.ya ) * roll, this._ankleY( tp ), _a.z + Math.cos( f.ya ) * roll ); f.pitch = tp; f.w = 1 - smooth( 0.80, 1, ph / d ); f.toe = 0;
+			// out of reach ( hard braking, sharp turns ): it leaves the ground early instead of sliding
+			if ( ph / d > 0.4 && f.ank.distanceTo( this.B[ 'upperLeg' + f.side ].p ) > this.leg.reach * 1.004 ) { f.free = true; f.t = 0; f.planted = false; this._release( f, 0 ); }
 
 		} else {
 
-			if ( f.planted ) { f.planted = false; this._release( f, sw ); }
+			f.ez = undefined;
+			if ( f.planted || ( f.free && ! inSt ) ) { f.planted = f.free = false; this._release( f, sw ); }
 			if ( f.rel ) { // offsets in world axes
 
 				f.rel = false; const ox = f.ank.x - tx, oz = f.ank.z - tz; f.off.set( ox * r.cy + oz * r.sy, f.ank.y - ty, - ox * r.sy + oz * r.cy ); f.offP = f.pitch - tp; f.offY = wrap( f.ya + r.yaw - ( r.yaw + out ) );
 
 			}
 
-			const e = 1 - smooth( 0, 0.78, ( sw - f.sw0 ) / ( 1 - f.sw0 ) ), q = f.off;
+			const e = f.free ? 1 - smooth( 0, 0.2, f.t += h ) : 1 - smooth( 0, 0.78, ( sw - f.sw0 ) / ( 1 - f.sw0 ) ), q = f.off;
 			f.ank.set( tx + ( q.x * r.cy - q.z * r.sy ) * e, ty + q.y * e, tz + ( q.x * r.sy + q.z * r.cy ) * e ); f.pitch = tp + f.offP * e; f.ya = out + f.offY * e;
 			// the sole must clear the ground
-			{ const L = this.leg, c = 0.013 * Math.sin( Math.PI * sw ), p = f.pitch, low = f.ank.y - L.ankle_h * Math.cos( p ) + Math.min( - L.heel * Math.sin( p ), L.ball * Math.sin( p ) ); if ( low < c ) f.ank.y += c - low; }
+			{ const L = this.leg, c = 0.013 * Math.sin( Math.PI * sw ), p = f.pitch, c1 = f.free ? 0.03 * smooth( 0, 0.1, f.t ) : c, low = f.ank.y - L.ankle_h * Math.cos( p ) + Math.min( - L.heel * Math.sin( p ), L.ball * Math.sin( p ) ); if ( low < c1 ) f.ank.y += c1 - low; }
 			f.w = smooth( 0.75, 1, sw ); f.toe = 0.60 * ( 1 - smooth( 0, 0.34, sw ) ) * smooth( 0.2, 0.8, k ) + 0.10 * smooth( 0.6, 0.95, sw );
 
 		}
@@ -571,7 +583,7 @@ export class Heroine {
 
 		const r = this._root, ah = this.leg.ankle_h, c = this.O.crouch, other = this.feet[ f.k > 0 ? 1 : 0 ];
 		// where she likes to stand: weight on one leg, the other a little aside
-		const lx = lerp( f.k * 0.068, f.k > 0 ? 0.080 : - 0.078, c ), lz = lerp( f.k > 0 ? 0.018 : - 0.022, f.k > 0 ? 0.155 : - 0.165, c ), ly = lerp( f.k > 0 ? 0.13 : - 0.24, f.k > 0 ? 0.05 : - 0.06, c ), lp = f.k < 0 ? - 0.86 * c : 0;
+		const lx = lerp( f.k * 0.068, f.k > 0 ? 0.056 : - 0.060, c ), lz = lerp( f.k > 0 ? 0.018 : - 0.022, f.k > 0 ? 0.135 : - 0.150, c ), ly = lerp( f.k > 0 ? 0.13 : - 0.24, f.k > 0 ? - 0.02 : - 0.10, c ), lp = f.k < 0 ? - 0.86 * c : 0;
 		if ( f.u < 0 ) {
 
 			this._toLocal( f.x, f.z, _a ); f.ya = wrap( f.yaw - r.yaw );
@@ -599,9 +611,19 @@ export class Heroine {
 
 	}
 
-	// ankle of a foot that rolls over its toe joint ( pitch < 0 ) or its heel
-	_ankleY( p ) { const L = this.leg; return p <= 0 ? L.toe_h + ( L.ankle_h - L.toe_h ) * Math.cos( p ) - L.ball * Math.sin( p ) : L.ankle_h * Math.cos( p ) + L.heel * Math.sin( p ); }
-	_ankleZ( p ) { const L = this.leg; return p <= 0 ? L.ball * ( 1 - Math.cos( p ) ) - ( L.ankle_h - L.toe_h ) * Math.sin( p ) : - L.heel * ( 1 - Math.cos( p ) ) - L.ankle_h * Math.sin( p ); }
+	// ankle of a planted foot, relative to its place when flat: rolls over the heel ( pitch > 0 ), the toe joint, and past 48 deg the tip
+	_ankleY( p ) {
+
+		const L = this.leg; if ( p > 0 ) return L.ankle_h * Math.cos( p ) + L.heel * Math.sin( p );
+		const o = Math.max( 0, - p - 0.8378 ); return L.toe_h * Math.cos( o ) + L.toe * Math.sin( o ) + ( L.ankle_h - L.toe_h ) * Math.cos( p ) - L.ball * Math.sin( p );
+
+	}
+	_ankleZ( p ) {
+
+		const L = this.leg; if ( p > 0 ) return - L.heel * ( 1 - Math.cos( p ) ) - L.ankle_h * Math.sin( p );
+		const o = Math.max( 0, - p - 0.8378 ); return L.toe * ( 1 - Math.cos( o ) ) + L.toe_h * Math.sin( o ) + L.ball * ( 1 - Math.cos( p ) ) - ( L.ankle_h - L.toe_h ) * Math.sin( p );
+
+	}
 	/** how far the toes must bend up so that they rest on the ground instead of in it */
 	_toeBend( y, p ) {
 
@@ -623,7 +645,7 @@ export class Heroine {
 		const B = this.B, s = f.side, m = this.limb[ s ], hip = B[ 'upperLeg' + s ], kn = B[ 'lowerLeg' + s ], ft = B[ 'foot' + s ], toe = B[ 'toe' + s ];
 		this._joint( hip ); f.toe = Math.max( f.toe, this._toeBend( f.ank.y, f.pitch ) );
 		// the knee points along the foot, a little inwards of it
-		const c = this.O.crouch, ya = f.ya * 0.65 + f.k * lerp( 0.03, 0.10, c );
+		const c = this.O.crouch, ya = f.ya * 0.65 + lerp( f.k * 0.03, f.k > 0 ? - 0.13 : - 0.02, c ); // knees together when she crouches
 		const t = _a.copy( f.ank ).sub( hip.p ), D = clamp( t.length(), 0.12, ( m.tLen + m.cLen ) * 0.9990 ); t.normalize();
 		const e = _b.set( Math.sin( ya ), 0.12 * f.toe, Math.cos( ya ) ); e.addScaledVector( t, - e.dot( t ) ).normalize();
 		const ca = clamp( ( m.tLen * m.tLen + D * D - m.cLen * m.cLen ) / ( 2 * m.tLen * D ), - 1, 1 ), sa = Math.sqrt( 1 - ca * ca );
@@ -773,7 +795,7 @@ export class Heroine {
 		// orientation: shaft (Y) and the opening of the crook (Z)
 		const basis = ( q, y, z ) => { y.normalize(); z.addScaledVector( y, - z.dot( y ) ).normalize(); _d.crossVectors( y, z ); return q.setFromRotationMatrix( _m.makeBasis( _d, y, z ) ); };
 		basis( _r, _a.set( sp.ux.x, 1, sp.uz.x ), _b.set( 0.42, 0, 1 ) );
-		const tilt = 0.60 + 0.05 * mw * Math.cos( c.P + 0.4 ); basis( _s, _a.set( - 0.06, - Math.cos( tilt ), Math.sin( tilt ) ), _b.set( 0, - Math.sin( tilt ), - Math.cos( tilt ) ) );
+		const tilt = Math.max( 0.60 + 0.05 * mw * Math.cos( c.P + 0.4 ), Math.acos( clamp( ( this.grip.y - 0.05 ) / UMB.tip, 0.05, 1 ) ) ); basis( _s, _a.set( - 0.06, - Math.cos( tilt ), Math.sin( tilt ) ), _b.set( 0, - Math.sin( tilt ), - Math.cos( tilt ) ) );
 		this.uq.slerpQuaternions( _s, _r, e );
 		// the fist: on the straight grip when open, on the crook when closed
 		const be = ( 1 - smooth( 0.0, 0.45, this.uo ) ) * Math.PI / 2, G = HANDS.grip, s = this.umbrella.group;

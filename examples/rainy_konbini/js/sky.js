@@ -1,13 +1,13 @@
 // Night sky full of low cloud that carries the glow of the town, and the light that metal and glass reflect.
 import * as THREE from 'three';
 
-export const HAZE = 0x17222f; // what everything far away fades into
+export const HAZE = 0x1c2733; // what everything far away fades into
 
 export class Sky {
 
 	constructor( scene, { T, flash } ) {
 
-		this.uniforms = { uTime: { value: 0 }, uFlash: flash, tNoise: { value: T.noise }, uHaze: { value: new THREE.Color( HAZE ) }, uTop: { value: new THREE.Color( 0x080c13 ) }, uGlow: { value: new THREE.Color( 0x2c3138 ) } };
+		this.uniforms = { uTime: { value: 0 }, uFlash: flash, tNoise: { value: T.noise }, uHaze: { value: new THREE.Color( HAZE ) }, uTop: { value: new THREE.Color( 0x0e141c ) }, uGlow: { value: new THREE.Color( 0x343a41 ) } };
 		const m = new THREE.ShaderMaterial( {
 			uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
 			vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4( mat3( modelViewMatrix ) ) * vec4( position, 1.0 ); gl_Position = p.xyww; }',
@@ -20,7 +20,7 @@ export class Sky {
 					vec3 c = mix( uHaze, uTop, smoothstep( 0.02, 0.62, h ) );
 					c = mix( c, uGlow, cloud * ( 0.62 - 0.42 * smoothstep( 0.1, 0.8, h ) ) );
 					c = mix( c, uHaze, smoothstep( 0.16, 0.0, h ) * 0.85 );
-					c += uFlash * ( 0.10 + 0.9 * cloud ) * 1.4;
+					c += max( uFlash - 0.0225, 0.0 ) * ( 0.10 + 0.9 * cloud ) * 1.4;
 					gl_FragColor = vec4( c, 1.0 );
 				}` } );
 		this.mesh = new THREE.Mesh( new THREE.SphereGeometry( 1, 32, 20 ), m );

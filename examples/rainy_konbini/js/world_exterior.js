@@ -168,8 +168,8 @@ export function buildExterior( ctx ) {
 	k.sign( X.print, 'st_camera', 4.98, 2.1, - 0.036, 0 );
 	k.sign( X.print, 'st_wifi', 5.24, 2.1, - 0.036, 0 );
 	// posters behind the glass, read from outside
-	k.sign( X.print, 'po_message', 1.46, 1.62, - 0.06 );
-	k.sign( X.print, 'po_coffee', 5.47, 1.52, - 0.06 );
+	k.sign( L.sign, 'po_message', 1.46, 1.62, - 0.06, 0, { col: ctx.hdr( 0.50, 0.44, 0.33 ) } );
+	k.sign( L.sign, 'po_coffee', 5.47, 1.52, - 0.06, 0, { col: ctx.hdr( 0.50, 0.44, 0.33 ) } );
 	k.bx( X.matte, 0xdedcd4, 1.46 - 0.45, 1.46 + 0.45, 0.98, 2.26, - 0.075, - 0.064 );
 	k.bx( X.matte, 0xdedcd4, 5.47 - 0.27, 5.47 + 0.27, 1.13, 1.91, - 0.075, - 0.064 );
 	// switchboard on the pier, meters round the corner
@@ -285,8 +285,8 @@ export function buildExterior( ctx ) {
 
 		for ( const o of [ - 0.52, 0.52 ] ) {
 
-			f.geo( X.concrete, 0xb4b6b5, new THREE.CylinderGeometry( 0.115, 0.15, 0.6, 4, 1 ).applyMatrix4( M( 0, 0, 0, 0, Math.PI / 4 ) ).applyMatrix4( M( 0, 0, 0, 0, 0, Math.PI / 2, 0.75, 1, 1 ) ), M( x + o, 0.05, z ) );
-			f.box( L.small, ctx.hdr( 0.5, 0.3, 0.06 ), 0.07, 0.03, 0.004, x + o, 0.07, z + 0.095 );
+			f.geo( X.concrete, 0xe4e5e2, new THREE.CylinderGeometry( 0.115, 0.15, 0.6, 4, 1 ).applyMatrix4( M( 0, 0, 0, 0, Math.PI / 4 ) ).applyMatrix4( M( 0, 0, 0, 0, 0, Math.PI / 2, 0.75, 1, 1 ) ), M( x + o, 0.05, z ) );
+			f.box( X.gloss, 0xc98a1e, 0.07, 0.03, 0.004, x + o, 0.07, z + 0.095 );
 
 		}
 

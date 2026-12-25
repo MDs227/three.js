@@ -1,0 +1,851 @@
+// The night: what happens, in which order, and what she can do about it.
+import * as THREE from 'three';
+import { WHO, ITEMS, START_MONEY, PHONE, OBJECTIVES, CLERK, CAT, BARKS, LOOK, VENDING, MAGAZINE, ENDINGS, STAMPS, PROMPT } from './script.js';
+import { fill } from './i18n.js';
+import { settings, progress, addStamp } from './store.js';
+import { START, GOAL } from './world.js';
+import { SPEED } from './player.js';
+import { clamp, damp, ease, lerp, pick, smooth, wrap } from './util.js';
+
+const LIST = [ 'onigiri', 'tea', 'pudding' ];
+const PICKUP = { onigiri: 'wrap', tea: 'bottle', pudding: 'cup', catfood: 'can' };
+const V = ( x, y, z ) => new THREE.Vector3( x, y, z );
+const _v = V(), _h = V(), _w = V();
+const AWAY = { x: 3.4, z: 23.0 };
+
+export class Game {
+
+	/** parts: { stage, rig, player, ui, input, sound, girl, cat, clerk, taxi, art } */
+	constructor( parts ) {
+
+		Object.assign( this, parts );
+		this.world = this.stage.world;
+		this.mode = 'title'; this.clock = 0; this.waits = []; this.cut = false; this.busy = 0;
+		this.time = 0; this.near = null; this.barkLeft = 0; this.slow = 1; this.storm = 20; this.run = 0;
+		this.catState = 'loaf'; this.catLook = V( 0, 0, 0 ); this.freeUmbrella = null; this.tin = null;
+		this.dof = null; this.wind = V( - 0.6, 0, 0.3 );
+		this.reset();
+
+	}
+
+	// ------------------------------------------------------------------ time
+
+	/** seconds of game time; a skipped scene does not wait */
+	wait( s ) { return this.cut ? Promise.resolve() : new Promise( done => this.waits.push( { at: this.clock + s, done } ) ); }
+
+	/** call fn( k 0..1 ) over s seconds */
+	async over( s, fn ) {
+
+		const t0 = this.clock;
+		while ( ! this.cut && this.clock < t0 + s ) { fn( ( this.clock - t0 ) / s ); await this.wait( 0 ); }
+		fn( 1 );
+
+	}
+
+	skipScene() { this.cut = true; this.waits.splice( 0 ).forEach( w => w.done() ); }
+
+	/** stops everything a former night still had running */
+	_alive( n ) { if ( n !== this.run ) throw new Gone(); }
+
+	reset() {
+
+		const { world, player, girl, stage } = this;
+		this.run ++;
+		this.waits.splice( 0 ).forEach( w => w.done() );
+		this.money = START_MONEY; this.items = new Set(); this.short = false; this.paid = false; this.total = 0; this.change = 0; this.drinks = [];
+		this.nikuman = false; this.met = false; this.petted = false; this.fed = false; this.left = false; this.entered = false; this.crossed = false; this.lateSent = false; this.taxiSent = false;
+		this.splashes = 0; this.newStamps = []; this.ending = null; this.time = 0; this.busy = 0; this.cut = false; this.said = new Set(); this.goal = null; this.home = false;
+		this.catState = 'loaf'; this.dof = null; this.slow = 1;
+		for ( const k in world.items ) world.items[ k ].visible = true;
+		if ( this.freeUmbrella ) { this.freeUmbrella.removeFromParent(); this.freeUmbrella = null; }
+		if ( this.tin ) { this.tin.removeFromParent(); this.tin = null; }
+		girl.takeUmbrella?.(); girl.carryBag( false ); girl.setExpression( 'neutral' ); girl.lookAt( null );
+		for ( const a of [ 'phone', 'crouch' ] ) girl.stop( a );
+		player.wet = player.wetSum = 0; player.distance = 0; player.umbrella = 1; player.want = true;
+		player.place( START.x, START.z, Math.PI );
+		stage.rainLevel = 1;
+		if ( this.cat ) this.cat.root.visible = true;
+
+	}
+
+	// ------------------------------------------------------------------ words
+
+	bark( text, seconds = 2.8, who = WHO.mio ) { this.ui.subtitle( { who, text } ); this.barkLeft = seconds; }
+
+	once( key, text, seconds ) { if ( this.said.has( key ) ) return; this.said.add( key ); this.bark( text, seconds ); }
+
+	async say( who, text, choices ) {
+
+		this.busy ++;
+		this.barkLeft = 0; this.ui.subtitle( null );
+		try { return await this.ui.say( { who, text, choices } ); } finally { this.busy --; }
+
+	}
+
+	stamp( id ) {
+
+		if ( ! addStamp( id ) ) return;
+		this.newStamps.push( id );
+		const s = STAMPS.find( q => q.id === id );
+		this.ui.toast( s.label, { icon: 'stamp' } );
+		this.sound.ui( 'stamp' );
+
+	}
+
+	objective( key ) { if ( this.goal === key ) return; this.goal = key; this.ui.objective( OBJECTIVES[ key ] ); }
+
+	memo() {
+
+		const item = ( id, optional ) => ( { id, label: ITEMS[ id ].label, price: ITEMS[ id ].price, done: this.items.has( id ), optional } );
+		this.ui.memo( { items: [ ...LIST.map( id => item( id ) ), item( 'catfood', true ) ], money: this.money } );
+
+	}
+
+	get missing() { return LIST.filter( id => ! this.items.has( id ) ); }
+
+	// ------------------------------------------------------------------ title and opening
+
+	title() {
+
+		const { player, girl, ui, sound, rig } = this;
+		this.reset();
+		this.mode = 'title'; this.reel = 0; this.reelTime = 0;
+		ui.hud( false ); ui.letterbox( false ); ui.prompt( null ); ui.marker( null );
+		sound.music( 'title', { fade: 2 } );
+		girl.lookAt( null );
+		player.place( - 6.4, 6.6, 0 );
+		this._reel( 0 );
+		void rig;
+
+	}
+
+	// The title is one endless moment: she runs towards the light, twelve times slower than life.
+	_reel( n ) {
+
+		const p = this.player, calm = settings.reduceMotion;
+		this.reel = n % 3; this.reelTime = 0; this.slow = calm ? 0.05 : 0.11;
+		const R = [
+			{ from: [ - 3.4, 9.0 ], yaw: Math.PI + 0.42, cam: s => ( { pos: [ - 1.1, 0.62, 12.6 ], look: [ - 1.9, 1.45, 3 ], fov: 38, to: { pos: [ - 1.5, 0.56, 11.7 ], look: [ - 2.1, 1.5, 3 ], fov: 38 }, time: s } ) },
+			{ from: [ - 6.6, 7.4 ], yaw: Math.PI / 2 - 0.1, cam: s => ( { pos: [ - 2.6, 1.0, 11.4 ], look: [ - 3.2, 1.25, 4 ], fov: 34, to: { pos: [ - 1.4, 1.0, 11.2 ], look: [ - 1.9, 1.25, 4 ], fov: 34 }, time: s } ) },
+			{ from: [ 1.6, 21.0 ], yaw: Math.PI + 0.1, cam: s => ( { pos: [ 4.6, 0.7, 24.6 ], look: [ 0.6, 1.9, 8 ], fov: 40, to: { pos: [ 4.2, 0.8, 24.0 ], look: [ 0.5, 1.9, 8 ], fov: 40 }, time: s } ) }
+		][ this.reel ];
+		p.place( R.from[ 0 ], R.from[ 1 ], R.yaw );
+		p.umbrella = 1; p.want = true;
+		this.reelLength = calm ? 26 : 15;
+		this.reelDir = [ Math.sin( R.yaw ), Math.cos( R.yaw ) ];
+		this.rig.shot( { ...R.cam( this.reelLength + 2 ), ease: 'linear' } );
+
+	}
+
+	async start( { skip = false } = {} ) {
+
+		const { ui, player, girl, sound, rig } = this;
+		this.reset();
+		const n = this.run;
+		progress.runs = ( progress.runs || 0 ) + 1;
+		ui.hideTitle();
+		this.mode = 'film'; this.busy ++;
+		try {
+
+			if ( ! skip ) await this._opening( n );
+			this._alive( n );
+
+		} catch ( e ) { if ( e instanceof Gone ) return; throw e; } finally { if ( n === this.run ) this.busy --; }
+
+		this.cut = false;
+		ui.letterbox( false ); ui.skip( false );
+		girl.stop( 'phone' );
+		player.stop();
+		player.place( AWAY.x, AWAY.z, Math.PI ); player.want = true; player.umbrella = 1;
+		this.dof = null; this.slow = 1;
+		if ( skip ) rig.snap( player ); else rig.release( player, 1.4 );
+		this.mode = 'play';
+		ui.hud( true );
+		this.objective( 'go' );
+		this.memo();
+		sound.music( 'street' );
+		await ui.fade( 0, skip ? 0 : 500 );
+
+	}
+
+	async _opening( n ) {
+
+		const { ui, player, girl, sound, rig, taxi } = this, W = this.world;
+		await ui.fade( 1, 700 ); this._alive( n );
+		ui.letterbox( true );
+		ui.skip( true, () => this.skipScene() );
+		sound.music( 'street', { fade: 3 } );
+
+		// 1. the street from above, a taxi goes by
+		player.place( 9.2, 23.6, - Math.PI / 2 );
+		rig.shot( { pos: [ - 13.5, 6.4, 20.5 ], look: [ 6, 1.2, 12 ], fov: 36, to: { pos: [ - 11.8, 5.6, 20.6 ], look: [ 5, 1.3, 11.5 ], fov: 36 }, time: 6.5, ease: 'linear' } );
+		taxi?.call( 1 );
+		await this.wait( 0.1 );
+		ui.fade( 0, 1400 );
+		player.walkTo( AWAY.x, AWAY.z, { speed: SPEED.walk, yaw: Math.PI, limit: 12 } );
+		await this.wait( 4.6 ); this._alive( n );
+
+		// 2. low over a puddle: feet, and the sign upside down in the water
+		player.place( 5.6, 23.05, - Math.PI / 2 );
+		player.walkTo( AWAY.x, AWAY.z, { speed: SPEED.walk, yaw: Math.PI, limit: 9 } );
+		rig.shot( { pos: [ 1.7, 0.42, 25.1 ], look: [ 4.4, 0.55, 20 ], fov: 38, to: { pos: [ 1.9, 0.5, 25.0 ], look: [ 3.6, 1.0, 19 ], fov: 38 }, time: 3.6, ease: 'inout' } );
+		await this.wait( 3.0 ); this._alive( n );
+
+		// 3. the phone
+		player.stop(); player.place( AWAY.x, AWAY.z, Math.PI - 0.35 );
+		girl.play( 'phone' );
+		sound.phone( true );
+		rig.shot( { pos: [ 1.75, 1.42, 21.3 ], look: [ 3.35, 1.34, 23.1 ], fov: 30, to: { pos: [ 1.95, 1.40, 21.35 ], look: [ 3.35, 1.32, 23.1 ], fov: 29 }, time: 14, ease: 'out' } );
+		this.dof = { focus: 2.3, strength: 1.4 };
+		await this.wait( 1.5 ); this._alive( n );
+		sound.phone( false );
+		if ( ! this.cut ) { ui.skip( false ); await ui.phone( PHONE.opening ); this._alive( n ); }
+		girl.stop( 'phone' );
+		void W;
+
+	}
+
+	// ------------------------------------------------------------------ things she can use
+
+	/** what the prompt would say, or null when there is nothing to do here now */
+	_offer( id ) {
+
+		if ( id in ITEMS ) {
+
+			if ( this.items.has( id ) || this.paid ) return null;
+			return { label: ITEMS[ id ].label, sub: yen( ITEMS[ id ].price ) };
+
+		}
+
+		if ( id === 'cat' ) return this.left || ! this.cat ? null : PROMPT.cat;
+		if ( id === 'umbrella_stand' || id === 'bikes' || LOOK[ id ] ) return PROMPT[ id ];
+		return PROMPT[ id ] || null;
+
+	}
+
+	interact() {
+
+		if ( this.mode !== 'play' || this.busy || ! this.near || this.ui.blocking ) return;
+		const id = this.near.id;
+		this.ui.prompt( null );
+		this._use( id ).catch( e => { if ( ! ( e instanceof Gone ) ) console.error( e ); } );
+
+	}
+
+	async _use( id ) {
+
+		const n = this.run;
+		this.busy ++;
+		try {
+
+			if ( id in ITEMS ) await this._take( id );
+			else if ( id === 'register' ) await this._register();
+			else if ( id === 'atm' ) await this._atm();
+			else if ( id === 'vending_white' || id === 'vending_red' ) await this._vending( id );
+			else if ( id === 'magazine' ) await this._magazine();
+			else if ( id === 'cat' ) await this._cat();
+			else await this._look( id );
+
+		} finally { if ( n === this.run ) this.busy = Math.max( 0, this.busy - 1 ); }
+
+	}
+
+	_face( x, z ) { this.player.stop(); this.player.face = Math.atan2( x - this.player.x, z - this.player.z ); }
+
+	async _take( id ) {
+
+		const n = this.run, { girl, world, sound } = this, mesh = world.items[ id ];
+		mesh.getWorldPosition( _v );
+		const target = _v.clone(); target.y += id === 'tea' ? 0.1 : 0.03;
+		this._face( target.x, target.z );
+		if ( id === 'tea' ) { world.fridge.want = 1; sound.fridge?.( true ); await this.wait( 0.55 ); }
+		else await this.wait( 0.18 );
+		this._alive( n );
+		const done = girl.play( 'reach', { target } );
+		await this.wait( 0.62 ); this._alive( n );
+		mesh.visible = false;
+		sound.pickup( PICKUP[ id ] );
+		this.items.add( id );
+		this.memo();
+		this.ui.toast( ITEMS[ id ].label, { icon: 'bag' } );
+		await Promise.race( [ done, this.wait( 1.2 ) ] ); this._alive( n );
+		if ( id === 'tea' ) { world.fridge.want = 0; sound.fridge?.( false ); }
+		if ( ! this.missing.length && ! this.paid ) this.objective( this.short && this.money < this._sum() ? 'money' : 'pay' );
+
+	}
+
+	_sum() { let s = 0; for ( const id of this.items ) s += ITEMS[ id ].price; return s; }
+
+	/** she and the clerk, over the counter */
+	_counterShot( close = false ) {
+
+		const c = this.world.clerkPosition;
+		this.rig.shot( close
+			? { pos: [ 3.35, 1.52, c.z + 1.35 ], look: [ c.x, 1.36, c.z - 0.05 ], fov: 34, blend: 0.9, time: 20, to: { pos: [ 3.5, 1.5, c.z + 1.2 ] }, ease: 'out' }
+			: { pos: [ 2.55, 1.56, c.z + 1.9 ], look: [ 5.3, 1.22, c.z - 0.1 ], fov: 40, blend: 1.0, time: 20, to: { pos: [ 2.75, 1.52, c.z + 1.7 ] }, ease: 'out' } );
+		this.mode = 'film';
+
+	}
+
+	_play( blend = 0.9 ) { this.rig.release( this.player, blend, { yaw: this.player.yaw } ); this.dof = null; this.mode = 'play'; }
+
+	async _register() {
+
+		const n = this.run, { ui, sound, girl, clerk, player } = this, c = this.world.clerkPosition;
+		if ( this.paid ) { clerk?.play( 'nod' ); this.bark( CLERK.again, 2.4, WHO.clerk ); return; }
+		if ( this.missing.length ) { clerk?.play( 'nod' ); this._face( c.x, c.z ); this.bark( this.items.size ? CLERK.missing : CLERK.browse, 2.8, WHO.clerk ); return; }
+		await player.walkTo( 4.33, c.z, { speed: 1.1, yaw: Math.PI / 2, limit: 2.2 } ); this._alive( n );
+		girl.lookAt( clerk ? clerk.getHeadPosition( _h ) : null );
+		this._counterShot();
+		await this.wait( 0.7 ); this._alive( n );
+		girl.play( 'offer' );
+		const total = this._sum(), lines = [ ...this.items ].map( id => ( { id, label: ITEMS[ id ].label, price: ITEMS[ id ].price } ) );
+		for ( let i = 0; i < lines.length; i ++ ) { sound.beep(); clerk?.play( 'tap' ); await this.wait( 0.42 ); this._alive( n ); }
+		if ( this.money < total ) {
+
+			this.short = true;
+			girl.setExpression( 'troubled', 0.8 );
+			await this.say( WHO.clerk, fill( CLERK.short, { total } ) ); this._alive( n );
+			girl.setExpression( 'neutral' ); girl.lookAt( null );
+			this.objective( 'money' );
+			this._play();
+			return;
+
+		}
+
+		this._counterShot( true );
+		await this.say( WHO.clerk, CLERK.nikuman ); this._alive( n );
+		const r = await ui.register( { lines, total, money: this.money, nikuman: { price: ITEMS.nikuman.price }, onPay: async ( { nikuman } ) => {
+
+			const due = total + ( nikuman ? ITEMS.nikuman.price : 0 );
+			if ( nikuman ) { this.nikuman = true; this.items.add( 'nikuman' ); }
+			this.total = due; this.change = this.money - due; this.money = this.change; this.paid = true;
+			sound.cash(); setTimeout( () => sound.printer( 1.6 ), 500 );
+			return this.change;
+
+		} } );
+		this._alive( n );
+		if ( r !== 'paid' ) { girl.lookAt( null ); this._play(); return; }
+		this.memo();
+		girl.carryBag( true ); sound.paper();
+		if ( this.nikuman ) this.stamp( 'nikuman' );
+		girl.setExpression( 'smile', 0.8 );
+		clerk?.play( 'bow' );
+		await this.say( WHO.clerk, CLERK.thanks ); this._alive( n );
+		girl.play( 'bow' );
+		await this.wait( 0.9 ); this._alive( n );
+		girl.setExpression( 'neutral' ); girl.lookAt( null );
+		this.objective( 'out' );
+		this._play();
+
+	}
+
+	async _atm() {
+
+		const n = this.run, { ui, sound, girl, player } = this, a = this.world.interactables.find( i => i.id === 'atm' ).position;
+		await player.walkTo( 6.62, a.z, { speed: 1.1, yaw: Math.PI / 2, limit: 2 } ); this._alive( n );
+		girl.play( 'tap', { target: V( 7.18, 1.08, a.z ) } );
+		await this.wait( 0.5 ); this._alive( n );
+		const got = await ui.atm( { balance: 12480 - ( this.drawn || 0 ), onWithdraw: async amount => {
+
+			sound.atmKeys( 4 );
+			await new Promise( r => setTimeout( r, 1500 ) );
+			sound.cash();
+			this.money += amount; this.drawn = ( this.drawn || 0 ) + amount;
+
+		} } );
+		this._alive( n );
+		if ( got ) { this.memo(); this.ui.toast( yen( this.money ), { icon: 'coin' } ); }
+		if ( ! this.paid && ! this.missing.length && this.money >= this._sum() ) this.objective( 'pay' );
+
+	}
+
+	async _vending( id ) {
+
+		const n = this.run, { ui, sound, girl } = this, p = this.near.position, list = VENDING[ id.slice( 8 ) ];
+		this._face( p.x, 0.6 );
+		await this.wait( 0.3 ); this._alive( n );
+		const got = await ui.vending( { items: list, money: this.money, onBuy: async b => {
+
+			const it = list.find( q => q.id === b );
+			this.money -= it.price; this.drinks.push( it );
+			sound.coins( 3 ); await new Promise( r => setTimeout( r, 650 ) ); sound.vendingBuy();
+
+		} } );
+		this._alive( n );
+		if ( ! got ) return;
+		this.memo();
+		const it = list.find( q => q.id === got );
+		girl.play( 'reach', { target: V( p.x, 0.42, 0.72 ) } );
+		await this.wait( 1.1 ); this._alive( n );
+		if ( it?.hot ) { girl.setExpression( 'smile', 0.9 ); this.bark( BARKS.cocoa ); this.stamp( 'hot' ); this.wait( 3 ).then( () => girl.setExpression( 'neutral' ) ); }
+		if ( ! this.paid && ! this.missing.length && this.money < this._sum() ) this.objective( 'money' );
+
+	}
+
+	async _magazine() {
+
+		const n = this.run;
+		this._face( this.player.x, 0 );
+		await this.wait( 0.35 ); this._alive( n );
+		this.sound.page();
+		await this.ui.magazine( { covers: this.art.covers, title: MAGAZINE.title, text: MAGAZINE.text } ); this._alive( n );
+		this.stamp( 'read' );
+
+	}
+
+	async _look( id ) {
+
+		const n = this.run, p = this.near.position;
+		this._face( p.x, p.z );
+		if ( id === 'toilet' ) { this.girl.play( 'tap', { target: V( 1.15, 1.25, - 11.78 ) } ); await this.wait( 0.45 ); this._alive( n ); this.sound.knock?.(); await this.wait( 0.6 ); this._alive( n ); }
+		this.bark( LOOK[ id ], 3.4 );
+		await this.wait( 0.5 );
+
+	}
+
+	// ------------------------------------------------------------------ the cat
+
+	_catHead( out = _h ) { return this.cat.getHeadPosition( out ); }
+
+	async _cat() {
+
+		const n = this.run, { girl, player, rig, sound, cat, ui } = this, s = this.world.catSpot;
+		const first = ! this.met;
+		this.met = true;
+		ui.marker( null );
+		player.want = false;
+		await player.walkTo( s.x + 0.12, s.z + 0.72, { speed: 1.0, yaw: Math.PI, near: 0.05, limit: 3 } ); this._alive( n );
+		this.mode = 'film';
+		ui.letterbox( true );
+		rig.shot( { pos: [ s.x + 1.42, 0.62, s.z + 1.08 ], look: [ s.x + 0.12, 0.42, s.z + 0.16 ], fov: 38, blend: 1.3, to: { pos: [ s.x + 1.24, 0.56, s.z + 0.96 ], fov: 36 }, time: 24, ease: 'out' } );
+		this.dof = { focus: 1.75, strength: 1.2 };
+		girl.play( 'crouch' );
+		girl.lookAt( this._catHead().clone() );
+		sound.music( 'cat', { fade: 2 } );
+		this.catState = 'sit';
+		await this.wait( 1.3 ); this._alive( n );
+		cat.meow(); sound.meow( first ? 'call' : 'short' );
+		await this.wait( 0.9 ); this._alive( n );
+		await this.say( WHO.mio, first ? CAT.meet : CAT.again ); this._alive( n );
+		const C = CAT.choices, opt = ( id, o ) => ( { id, label: o.label, hint: o.hint } );
+		for ( let open = true; open; ) {
+
+			const bond = this.petted || this.fed, list = [];
+			if ( this.items.has( 'catfood' ) && this.paid && ! this.fed ) list.push( opt( 'feed', C.feed ) );
+			if ( this.paid && bond ) {
+
+				list.push( opt( 'umbrella', C.umbrella ), opt( 'together', C.together ), opt( 'later', C.later ) );
+
+			} else list.push( opt( 'pet', C.pet ), opt( 'leave', C.leave ) );
+
+			const c = await this.say( WHO.mio, this.paid && bond ? CAT.stay : this.items.has( 'catfood' ) && this.paid && ! this.fed ? CAT.hungry : first && ! this.petted ? CAT.call : CAT.again, list );
+			this._alive( n );
+			if ( c === 'pet' ) { await this._pet( n ); if ( ! this.paid ) open = false; }
+			else if ( c === 'feed' ) await this._feed( n );
+			else if ( c === 'umbrella' ) { await this._giveUmbrella( n ); return; }
+			else if ( c === 'together' ) { await this._together( n ); return; }
+			else open = false;
+
+		}
+
+		this.catState = 'loaf';
+		girl.stop( 'crouch' ); girl.lookAt( null );
+		this.dof = null;
+		await this.wait( 0.6 ); this._alive( n );
+		ui.letterbox( false );
+		player.want = true;
+		sound.music( this.paid ? 'street' : 'street' );
+		if ( this.paid ) this.objective( 'home' );
+		this._play( 1.1 );
+
+	}
+
+	async _pet( n ) {
+
+		const { girl, cat, sound } = this;
+		const crown = cat.getCrownPosition ? cat.getCrownPosition( V() ) : this._catHead( V() );
+		girl.setExpression( 'smile', 0.9 );
+		girl.play( 'reach', { target: crown, hold: 3.2 } );
+		await this.wait( 0.55 ); this._alive( n );
+		this.catState = 'petted';
+		sound.purr( true );
+		await this.wait( 1.6 ); this._alive( n );
+		this.petted = true;
+		await this.say( WHO.mio, CAT.petted ); this._alive( n );
+		this.stamp( 'pet' );
+		this.catState = 'sit';
+		sound.purr( false );
+		girl.setExpression( 'neutral' );
+
+	}
+
+	async _feed( n ) {
+
+		const { girl, sound, art, stage } = this, s = this.world.catSpot;
+		sound.canOpen();
+		girl.play( 'reach', { target: V( s.x + 0.12, 0.10, s.z + 0.36 ) } );
+		await this.wait( 0.6 ); this._alive( n );
+		this.tin = art.tin(); this.tin.position.set( s.x + 0.10, 0.045, s.z + 0.30 ); stage.scene.add( this.tin );
+		this.fed = true;
+		await this.wait( 0.7 ); this._alive( n );
+		this.catState = 'eat';
+		sound.eat( true );
+		girl.setExpression( 'smile', 1 );
+		await this.say( WHO.mio, CAT.feed ); this._alive( n );
+		await this.wait( 1.4 ); this._alive( n );
+		sound.eat( false );
+		this.catState = 'sit';
+		this.stamp( 'feed' );
+		girl.setExpression( 'neutral' );
+
+	}
+
+	async _giveUmbrella( n ) {
+
+		const { girl, player, rig, stage, sound, ui } = this, s = this.world.catSpot;
+		girl.stop( 'crouch' );
+		await this.wait( 0.5 ); this._alive( n );
+		player.want = true; this.forceOpen = true;
+		sound.umbrella( true );
+		await this.wait( 0.8 ); this._alive( n );
+		rig.shot( { pos: [ s.x + 2.0, 0.7, s.z + 1.9 ], look: [ s.x + 0.1, 0.55, s.z + 0.3 ], fov: 38, blend: 1.4, to: { pos: [ s.x + 1.7, 0.42, s.z + 1.75 ], look: [ s.x + 0.05, 0.4, s.z + 0.3 ], fov: 34 }, time: 9, ease: 'inout' } );
+		this.dof = { focus: 2.3, strength: 1.0 };
+		const u = this.freeUmbrella = girl.leaveUmbrella();
+		stage.scene.add( u );
+		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x + 0.20, 0.30, s.z + 0.16 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.98, 0.10, - 0.22, 'YXZ' ) );
+		girl.play( 'reach', { target: V( s.x + 0.2, 0.55, s.z + 0.35 ) } );
+		await this.over( 1.5, k => { const e = ease( k ); u.position.lerpVectors( p0, p1, e ); u.position.y += Math.sin( Math.PI * e ) * 0.10; u.quaternion.slerpQuaternions( q0, q1, e ); } );
+		this._alive( n );
+		this.forceOpen = false; player.want = false;
+		this.left = true; this.ending = 'umbrella';
+		this.catState = 'loaf';
+		await this.wait( 0.6 ); this._alive( n );
+		await this.say( WHO.mio, CAT.give ); this._alive( n );
+		this.stamp( 'umbrella' );
+		await this.wait( 0.7 ); this._alive( n );
+		ui.letterbox( false );
+		player.yaw = player.yaw;
+		sound.music( 'run', { fade: 1.2 } );
+		this.objective( 'run' );
+		this._play( 1.3 );
+
+	}
+
+	async _together( n ) {
+
+		const { girl, sound, ui } = this;
+		this.ending = 'together'; this.left = true;
+		girl.setExpression( 'happy', 0.8 );
+		sound.meow( 'short' ); this.cat.meow();
+		this.stamp( 'together' );
+		await this.wait( 1.4 ); this._alive( n );
+		ui.letterbox( false );
+		await this._end( n );
+
+	}
+
+	// ------------------------------------------------------------------ home
+
+	async _end( n ) {
+
+		const { ui, sound, player, girl } = this, id = this.ending || 'plain';
+		if ( this.home ) return;
+		this.home = true; this.ending = id; this.busy ++;
+		ui.prompt( null ); ui.marker( null ); this.barkLeft = 0; ui.subtitle( null );
+		sound.music( 'ending', { fade: 2 } );
+		await ui.fade( 1, 1300 ); this._alive( n );
+		ui.hud( false );
+		this.mode = 'end';
+		girl.stop( 'crouch' );
+		this.stamp( 'errand' );
+		if ( player.wetSum < 0.08 && id !== 'umbrella' ) this.stamp( 'dry' );
+		const best = progress.best || ( progress.best = {} );
+		if ( ! best.time || this.time < best.time ) best.time = Math.round( this.time );
+		progress.lastEnding = id;
+		await ui.ending( { id, image: this.art.ending( id ), title: ENDINGS[ id ].title, text: ENDINGS[ id ].text } ); this._alive( n );
+		this._afterglow();
+		ui.fade( 0, 900 );
+		this.receipt = { ending: id, time: this.time, wet: player.wetSum, distance: player.distance, splashes: this.splashes, items: [ ...this.items ], total: this.total };
+		ui.receipt( {
+			ending: id, time: this.time, wet: player.wetSum, distance: player.distance, splashes: this.splashes,
+			items: [ ...this.items ], total: this.total, change: this.change, newStamps: this.newStamps,
+			onRetry: () => this.start( { skip: true } ), onWalk: () => this.walkOn(), onShare: this.onShare ? () => this.onShare( id ) : undefined
+		} );
+
+	}
+
+	/** the street behind the receipt: quiet, the rain nearly over */
+	_afterglow() {
+
+		this.stage.rainLevel = 0.28;
+		this.player.place( 30, 24, 0 );
+		this.girl.root.visible = false;
+		this.rig.shot( { pos: [ - 1.7, 0.75, 6.4 ], look: [ - 4.0, 1.15, 0.2 ], fov: 36, to: { pos: [ - 2.1, 0.7, 5.6 ] }, time: 60, ease: 'out' } );
+
+	}
+
+	/** no errand, no clock: just the night */
+	walkOn() {
+
+		const { ui, girl, player, rig, sound } = this;
+		this.home = false; this.free = true; this.mode = 'play'; this.busy = 0;
+		girl.root.visible = true;
+		if ( this.freeUmbrella ) { this.freeUmbrella.removeFromParent(); this.freeUmbrella = null; }
+		girl.takeUmbrella?.();
+		player.umbrella = 1; player.want = true;
+		player.place( AWAY.x, AWAY.z, Math.PI );
+		rig.snap( player );
+		this.stage.rainLevel = 0.7;
+		ui.hud( true ); ui.objective( null ); this.goal = null;
+		sound.music( 'street' );
+
+	}
+
+	// ------------------------------------------------------------------ every frame
+
+	update( dt ) {
+
+		const { ui, input, player, world, girl, rig, stage, sound, cat, taxi, clerk } = this;
+		const gdt = dt * ( this.mode === 'title' ? this.slow : 1 );
+		this.clock += dt;
+		for ( let i = 0; i < this.waits.length; ) if ( this.waits[ i ].at <= this.clock ) this.waits.splice( i, 1 )[ 0 ].done(); else i ++;
+		if ( this.mode === 'play' && ! ui.blocking && ! this.free ) this.time += dt;
+
+		// ---- her
+		const wish = { x: 0, z: 0 }, look = input.consumeLook();
+		let moving = false;
+		if ( this.mode === 'play' && ! this.busy ) {
+
+			const m = input.move, s = Math.sin( rig.yaw ), c = Math.cos( rig.yaw );
+			wish.x = s * m.y - c * m.x; wish.z = c * m.y + s * m.x;
+			moving = Math.hypot( m.x, m.y ) > 0.05;
+
+		} else if ( this.mode === 'title' ) {
+
+			wish.x = this.reelDir[ 0 ]; wish.z = this.reelDir[ 1 ];
+
+		}
+
+		player.update( gdt, wish, input.sprint, girl.hasUmbrella, stage.rainLevel );
+		const inside = player.inside, eave = player.covered && ! inside;
+		// under a roof the umbrella folds by itself
+		const open = girl.hasUmbrella && ( this.forceOpen || player.want && ! player.covered && ! this._doorway( player ) );
+		if ( open !== this._open ) { if ( this._open !== undefined && girl.hasUmbrella && this.mode === 'play' ) sound.umbrella( open ); this._open = open; }
+		player.umbrella = damp( player.umbrella, open ? 1 : 0, open ? 5 : 6.5, gdt );
+		girl.root.position.set( player.x, player.y, player.z ); girl.root.rotation.y = player.yaw;
+		const { footsteps } = girl.update( gdt, { speed: player.speed, sprint: input.sprint, turnRate: player.turn, umbrellaOpen: player.umbrella, inside, time: this.clock, wetness: player.wet, wind: inside ? null : this.wind } );
+		for ( const f of footsteps ) this._step( f, inside, eave );
+
+		// ---- the others
+		if ( cat ) {
+
+			const near = this.mode !== 'title' && Math.hypot( player.x - world.catSpot.x, player.z - world.catSpot.z ) < 4.5;
+			cat.update( gdt, { time: this.clock, state: this.catState === 'eat' ? 'petted' : near && this.catState === 'loaf' && ! this.left && this.mode === 'play' ? 'sit' : this.catState, lookTarget: near ? girl.getHeadPosition( this.catLook ) : null } );
+
+		}
+
+		if ( clerk ) {
+
+			const d = Math.hypot( player.x - world.clerkPosition.x, player.z - world.clerkPosition.z );
+			clerk.lookAt( inside && d < 7 ? girl.getHeadPosition( _w ) : null );
+			clerk.update( gdt, { speed: 0, umbrellaOpen: 0, inside: true, time: this.clock } );
+
+		}
+
+		taxi?.update( gdt, this.clock, { x: player.x, y: player.y, z: player.z }, rig.camera );
+
+		// ---- camera
+		if ( this.mode === 'play' ) rig.follow( dt, player, look, moving ); else if ( this.mode === 'photo' ) rig.photo( dt, player, look ); else rig.film( dt );
+		if ( this.mode === 'title' ) { this.reelTime += dt; if ( this.reelTime > this.reelLength ) this._cutReel(); }
+
+		// ---- story
+		if ( this.mode === 'play' ) this._story( dt, inside );
+		if ( this.barkLeft > 0 && ( this.barkLeft -= dt ) <= 0 ) ui.subtitle( null );
+		this._prompt();
+		this._weather( dt );
+		ui.wet( player.wet );
+		sound.update( dt, { x: rig.camera.position.x, z: rig.camera.position.z, yaw: Math.atan2( rig.look.x - rig.pos.x, rig.look.z - rig.pos.z ) + Math.PI, inside: world.isInside( rig.camera.position.x, rig.camera.position.z ), doorOpen: world.door.open, underEave: eave, umbrellaOpen: girl.hasUmbrella ? player.umbrella : 0, speed: player.speed, rainLevel: stage.rainLevel } );
+		return { dt: gdt, player: { x: player.x, z: player.z }, cover: girl.getUmbrellaCover(), points: girl.getUmbrellaDripPoints( this._tips || ( this._tips = [] ) ) };
+
+	}
+
+	_cutReel() { if ( this._cutting ) return; this._cutting = true; this.ui.fade( 1, 900 ).then( () => { this._cutting = false; if ( this.mode !== 'title' ) return; this._reel( this.reel + 1 ); this.ui.fade( 0, 1100 ); } ); }
+
+	_doorway( p ) { return p.x > 2 && p.x < 5 && p.z < 1.9 && p.z > - 0.4; }
+
+	_step( f, inside, eave ) {
+
+		const { stage, sound, player } = this, run = smooth( 1.6, 4.6, player.speed );
+		let surface = inside ? 'floor' : eave ? 'mat' : 'wet';
+		if ( surface === 'wet' ) {
+
+			const pud = stage.wet.puddle( f.position.x, f.position.z );
+			if ( stage.rainLevel > 0.05 ) stage.splash.burst( f.position.x, player.y, f.position.z, ( 0.12 + 0.55 * run ) * ( 0.45 + 0.55 * pud ) * f.strength, Math.sin( player.yaw ) * player.speed * 0.3, Math.cos( player.yaw ) * player.speed * 0.3 );
+			stage.wet.addRipple( f.position.x, f.position.z, 0.08 + 0.2 * pud * f.strength );
+			if ( pud > 0.5 && this.mode === 'play' ) {
+
+				surface = 'puddle';
+				if ( player.speed > 2.4 ) {
+
+					sound.splash( run );
+					this.splashes ++;
+					if ( this.splashes === 3 ) this.once( 'puddle', BARKS.puddle );
+					if ( this.splashes === 20 ) this.stamp( 'puddle' );
+					if ( ! this.girl.hasUmbrella ) player.wet = Math.min( 1, player.wet + 0.004 );
+
+				}
+
+			}
+
+		}
+
+		if ( this.mode !== 'title' && this.girl.root.visible ) sound.footstep( { side: f.side, surface, strength: f.strength, wetness: Math.max( player.wet, inside ? 0.3 : 0.8 ) } );
+
+	}
+
+	_story( dt, inside ) {
+
+		const { player, ui, sound, stage, world, cat } = this;
+		if ( this.free ) return;
+		// the door
+		if ( inside && ! this.wasIn ) { sound.chime(); sound.music( 'shop', { fade: 1.6 } ); if ( ! this.entered ) { this.entered = true; this.objective( 'shop' ); this.clerk?.play( 'nod' ); this.wait( 0.7 ).then( () => { if ( this.mode === 'play' ) this.bark( player.wet > 0.35 ? CLERK.wet : CLERK.welcome, 3.2, WHO.clerk ); } ); } }
+		if ( ! inside && this.wasIn ) {
+
+			sound.music( 'street', { fade: 1.6 } );
+			if ( this.paid && ! this.left ) { this.objective( this.met ? 'home' : 'cat' ); if ( cat && ! this.met ) this.wait( 0.9 ).then( () => { sound.meow( 'call' ); cat.meow(); this.once( 'call', CAT.call ); } ); }
+
+		}
+
+		this.wasIn = inside;
+		const od = world.door.target;
+		if ( od !== this._door ) { if ( this._door !== undefined ) sound.doorSlide( od ); this._door = od; }
+
+		// first time at the kerb: a taxi
+		if ( ! this.taxiSent && this.taxi && player.z < 22.6 && player.z > 20.5 ) { this.taxiSent = true; this.taxi.call( 1 ); }
+		if ( ! this.lateSent && this.time > 330 && ! this.paid && ! this.busy ) { this.lateSent = true; sound.phone( true ); this.busy ++; const n = this.run; ui.phone( PHONE.late ).finally( () => { sound.phone( false ); if ( n === this.run ) this.busy = Math.max( 0, this.busy - 1 ); } ); }
+
+		// without umbrella
+		if ( ! this.girl.hasUmbrella && this.left ) {
+
+			const k = smooth( 10, 19, player.z );
+			stage.rainLevel = Math.min( stage.rainLevel, lerp( 1, 0.34, k ) );
+			if ( player.z > 6.5 ) this.once( 'runHome', BARKS.runHome, 3.2 );
+			if ( player.z > 17.5 ) this.once( 'easing', BARKS.easing, 3.2 );
+
+		} else if ( ! player.want && ! player.covered && ! this.busy ) this.once( 'cold', BARKS.noUmbrella );
+
+		// home
+		const g = GOAL;
+		if ( player.x > g.minX - 1.5 && player.x < g.maxX + 1.5 && player.z > g.minZ - 0.6 && ! this.busy ) {
+
+			if ( this.paid && ! this.home ) this._end( this.run ).catch( e => { if ( ! ( e instanceof Gone ) ) console.error( e ); } );
+
+		}
+
+		if ( this.paid && this.goal === 'cat' && player.z > 13 ) this.objective( 'home' );
+		void dt;
+
+	}
+
+	/** nearest useful thing in reach, and where on the screen its label goes */
+	_prompt() {
+
+		const { ui, player, world, rig } = this;
+		let best = null, score = 1e9, offer = null;
+		if ( this.mode === 'play' && ! this.busy && ! ui.blocking ) for ( const it of world.interactables ) {
+
+			const dx = it.position.x - player.x, dz = it.position.z - player.z, d = Math.hypot( dx, dz );
+			if ( d > it.radius + 0.35 ) continue;
+			const o = this._offer( it.id );
+			if ( ! o ) continue;
+			const a = Math.abs( wrap( Math.atan2( dx, dz ) - player.yaw ) ), s = d + a * 0.35;
+			if ( s < score ) { score = s; best = it; offer = o; }
+
+		}
+
+		this.near = best;
+		if ( best ) {
+
+			const p = this._screen( best.position );
+			ui.prompt( { label: offer.label, sub: offer.sub, x: p.x, y: p.y } );
+
+		} else ui.prompt( null );
+
+		// the way
+		let to = null;
+		if ( this.mode === 'play' && ! this.busy && settings.hints && ! this.free ) {
+
+			if ( this.goal === 'go' ) to = _v.set( 3.5, 1.4, 0.4 );
+			else if ( this.goal === 'shop' ) to = this._itemPos( this.missing );
+			else if ( this.goal === 'money' ) to = player.inside ? this._pos( 'atm' ) : _v.set( 3.5, 1.4, 0.4 );
+			else if ( this.goal === 'pay' ) to = player.inside ? this._pos( 'register' ) : _v.set( 3.5, 1.4, 0.4 );
+			else if ( this.goal === 'out' ) to = _v.set( 3.5, 1.4, 0.2 );
+			else if ( this.goal === 'cat' ) to = _v.copy( world.catSpot ).setY( 0.6 );
+			else if ( this.goal === 'home' || this.goal === 'run' ) to = _v.set( 3.6, 1.2, 24 );
+
+		}
+
+		if ( to && ! best ) {
+
+			const p = this._screen( to ), d = Math.hypot( to.x - player.x, to.z - player.z );
+			ui.marker( d < 1.6 ? null : { x: p.x, y: p.y, on: p.on, angle: p.angle, dist: d } );
+
+		} else ui.marker( null );
+		void rig;
+
+	}
+
+	_pos( id ) { return _v.copy( this.world.interactables.find( i => i.id === id ).position ).setY( 1.35 ); }
+
+	_itemPos( ids ) {
+
+		let best = null, bd = 1e9;
+		if ( ! this.player.inside ) return _v.set( 3.5, 1.4, 0.4 );
+		for ( const id of ids ) { const p = this.world.interactables.find( i => i.id === id ).position, d = Math.hypot( p.x - this.player.x, p.z - this.player.z ); if ( d < bd ) { bd = d; best = p; } }
+		return best ? _v.copy( best ).setY( 1.3 ) : null;
+
+	}
+
+	_screen( p ) {
+
+		const c = this.rig.camera, w = this.width, h = this.height;
+		_w.copy( p ).project( c );
+		const behind = _h.copy( p ).applyMatrix4( c.matrixWorldInverse ).z > 0;
+		const x = behind ? - _w.x : _w.x, y = behind ? - _w.y : _w.y;
+		return { x: ( x * 0.5 + 0.5 ) * w, y: ( 0.5 - y * 0.5 ) * h, on: ! behind && Math.abs( x ) < 0.94 && Math.abs( y ) < 0.9, angle: Math.atan2( - y * h, x * w ) };
+
+	}
+
+	_weather( dt ) {
+
+		const t = this.clock;
+		this.wind.set( - 0.55 + 0.35 * Math.sin( t * 0.23 ) + 0.2 * Math.sin( t * 0.71 + 1 ), 0, 0.25 + 0.25 * Math.sin( t * 0.31 + 2 ) );
+		if ( this.stage.rainLevel < 0.5 || this.mode === 'photo' ) return;
+		this.storm -= dt;
+		if ( this.storm < 0 ) {
+
+			this.storm = 48 + Math.random() * 50;
+			const near = 0.35 + Math.random() * 0.5;
+			this.stage.lightning( near );
+			if ( ! settings.reduceFlash ) setTimeout( () => this.stage.lightning( near * 0.7 ), 130 );
+			this.sound.thunder( 1.2 + ( 1 - near ) * 4, 1 - near );
+
+		}
+
+	}
+
+	toggleUmbrella() {
+
+		if ( this.mode !== 'play' || this.busy || ! this.girl.hasUmbrella ) return;
+		this.player.want = ! this.player.want;
+
+	}
+
+}
+
+class Gone extends Error {}
+
+const yen = v => { const s = `¥${ v.toLocaleString( 'en-US' ) }`; return { ja: s, zh: s, en: s }; };
+
+export { LIST, clamp, pick };

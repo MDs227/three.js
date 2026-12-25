@@ -107,7 +107,7 @@ export function makeMaterials( T, A, gi, U ) {
 				.replace( '#include <opaque_fragment>', `
 					float fl = dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) );
 					outgoingLight = mix( outgoingLight, fl * vec3( 0.90, 1.0, 1.16 ), 0.72 * smoothstep( 0.0, 0.35, ( outgoingLight.b - outgoingLight.r ) / max( outgoingLight.b, 1e-4 ) ) );
-					outgoingLight *= 1.0 + uFlash * 5.0;
+					outgoingLight *= 1.0 + max( uFlash - 0.0225, 0.0 ) * 5.0;
 					#include <opaque_fragment>` );
 
 		};
@@ -120,7 +120,7 @@ export function makeMaterials( T, A, gi, U ) {
 	const F = {
 		a: far( 'a', A.facadea ), b: far( 'b', A.facadeb ), c: far( 'c', A.facadec ),
 		danchi: far( 'danchi', A.danchi, { alphaTest: 0.5 } ),
-		trees: far( 'trees', A.trees, { alphaTest: 0.42, side: THREE.DoubleSide } ),
+		trees: far( 'trees', A.trees, { alphaTest: 0.42, side: THREE.DoubleSide, color: new THREE.Color( 0.27, 0.34, 0.30 ) } ),
 		plain: far( 'plain', null )
 	};
 	F.trees.userData.bake = { skip: true };

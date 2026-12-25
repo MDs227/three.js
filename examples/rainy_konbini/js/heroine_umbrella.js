@@ -136,7 +136,10 @@ export class Umbrella {
 			const a = ( i < nS - 1 ? v + 1 : v ) * 3, b = ( i > 0 ? v - 1 : v ) * 3, c = ( j < nT - 1 ? v + nS : v ) * 3, d = ( j > 0 ? v - nS : v ) * 3;
 			const ux = P[ a ] - P[ b ], uy = P[ a + 1 ] - P[ b + 1 ], uz = P[ a + 2 ] - P[ b + 2 ], wx = P[ c ] - P[ d ], wy = P[ c + 1 ] - P[ d + 1 ], wz = P[ c + 2 ] - P[ d + 2 ];
 			const x = uy * wz - uz * wy, y = uz * wx - ux * wz, z = ux * wy - uy * wx, l = 1 / Math.max( 1e-9, Math.hypot( x, y, z ) );
-			N[ v * 3 ] = x * l; N[ v * 3 + 1 ] = y * l; N[ v * 3 + 2 ] = z * l;
+			// the open canopy is lit as one dome, the panels only modulate it
+			const dx = P[ v * 3 ], dy = P[ v * 3 + 1 ] - 0.04, dz = P[ v * 3 + 2 ], w = 0.62 * Math.min( 1, Math.max( 0, ( o - 0.5 ) / 0.4 ) ) / Math.hypot( dx, dy, dz ), m = ( x * dx + y * dy + z * dz < 0 ? - l : l ) * ( w > 0 ? 0.38 : 1 );
+			const nx = x * m + dx * w, ny = y * m + dy * w, nz = z * m + dz * w, e = 1 / Math.max( 1e-9, Math.hypot( nx, ny, nz ) );
+			N[ v * 3 ] = nx * e; N[ v * 3 + 1 ] = ny * e; N[ v * 3 + 2 ] = nz * e;
 
 		}
 

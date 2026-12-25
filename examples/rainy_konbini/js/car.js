@@ -1,183 +1,415 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadBytes } from './assets.js';
 
-// A Japanese-style taxi that periodically drives past on the wet road.
-// Brakes (and honks) when the player stands in its lane.
+// The taxi of 月見交通 that drives past in the rain, and the kei wagon parked in the lot.
+// Models: tools/build_props.py → assets/taxi.glb, assets/kei.glb. +x is forward, the origin is on the ground.
 
-function canvasTex( w, h, draw ) {
+const LANE = { near: 14.6, far: 19.4 }; // keep left: heading +x the left-hand side is −z
+const CRUISE = 11, PASSING = 7.6; // m/s on the open road and next to somebody at the kerb
+const NOSE = 2.4, WHEEL_R = 0.312, REAR = 1.27, TRACK = 0.73;
+const START = 74, END = 80;
 
-	const c = document.createElement( 'canvas' );
-	c.width = w; c.height = h;
-	draw( c.getContext( '2d' ), w, h );
-	const t = new THREE.CanvasTexture( c );
-	t.colorSpace = THREE.SRGBColorSpace;
-	t.anisotropy = 4;
+const RUNNING = 0.30, BRAKING = 1.25; // tail lamp emissive strength
+const SPOT = 220;
+
+const clamp = ( x, a, b ) => Math.min( b, Math.max( a, x ) );
+const approach = ( a, b, rate, dt ) => a + ( b - a ) * ( 1 - Math.exp( - rate * dt ) );
+
+/** Things that only add light or shade: not mirrored, not baked. */
+function effect( o, order = 5 ) {
+
+	o.layers.set( 2 );
+	o.userData.bake = { skip: true };
+	o.renderOrder = order;
+	return o;
+
+}
+
+// ---------------------------------------------------------------- models
+
+// Pictures are decoded straight from the file: a sandboxed page may not fetch the blob URLs GLTFLoader would make.
+const inlineImages = parser => ( {
+	name: 'EXT_texture_webp',
+	async loadTexture( index ) {
+
+		const def = parser.json.textures[ index ];
+		const image = parser.json.images[ def.extensions ? def.extensions.EXT_texture_webp.source : def.source ];
+		const data = await parser.getDependency( 'bufferView', image.bufferView );
+		const bitmap = await createImageBitmap( new Blob( [ data ], { type: image.mimeType } ), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } );
+		const t = new THREE.Texture( bitmap );
+		t.flipY = false;
+		t.anisotropy = 8;
+		t.needsUpdate = true;
+		return t;
+
+	}
+} );
+
+async function parse( bytes ) {
+
+	const buffer = ArrayBuffer.isView( bytes ) ? bytes.buffer.slice( bytes.byteOffset, bytes.byteOffset + bytes.byteLength ) : bytes;
+	const root = ( await new GLTFLoader().register( inlineImages ).parseAsync( buffer, '' ) ).scene;
+	const materials = new Set();
+	root.traverse( o => {
+
+		if ( ! o.isMesh ) return;
+		materials.add( o.material );
+		o.castShadow = o.material.name !== 'glass';
+		if ( o.material.name === 'glass' ) {
+
+			o.material.depthWrite = false;
+			o.renderOrder = 2;
+
+		}
+
+	} );
+	return { root, materials: [ ...materials ] };
+
+}
+
+/** One mesh per material, in the space of root. A car that never moves needs no separate wheels. */
+function mergeStatic( root ) {
+
+	const sets = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3();
+	root.updateMatrixWorld( true );
+	const inverse = root.matrixWorld.clone().invert(), m = new THREE.Matrix4();
+	root.traverse( o => {
+
+		if ( o.isMesh ) sets.set( o.material, [ ...( sets.get( o.material ) || [] ), o ] );
+
+	} );
+	const group = new THREE.Group();
+	for ( const [ material, meshes ] of sets ) {
+
+		const n = meshes.reduce( ( s, o ) => s + o.geometry.attributes.position.count, 0 );
+		const size = { position: 3, normal: 3, color: 3, uv: 2 }, out = {}, index = [];
+		for ( const k in size ) if ( meshes[ 0 ].geometry.attributes[ k ] ) out[ k ] = new Float32Array( n * size[ k ] );
+		let base = 0;
+		for ( const o of meshes ) {
+
+			const g = o.geometry;
+			m.multiplyMatrices( inverse, o.matrixWorld );
+			nm.getNormalMatrix( m );
+			for ( const k in out ) {
+
+				const a = g.attributes[ k ];
+				for ( let i = 0; i < a.count; i ++ ) {
+
+					v.set( a.getX( i ), a.getY( i ), size[ k ] > 2 ? a.getZ( i ) : 0 );
+					if ( k === 'position' ) v.applyMatrix4( m );
+					if ( k === 'normal' ) v.applyMatrix3( nm ).normalize();
+					const j = ( base + i ) * size[ k ];
+					out[ k ][ j ] = v.x;
+					out[ k ][ j + 1 ] = v.y;
+					if ( size[ k ] > 2 ) out[ k ][ j + 2 ] = v.z;
+
+				}
+
+			}
+
+			for ( let i = 0; i < g.index.count; i ++ ) index.push( base + g.index.getX( i ) );
+			base += g.attributes.position.count;
+
+		}
+
+		const g = new THREE.BufferGeometry();
+		for ( const k in out ) g.setAttribute( k, new THREE.BufferAttribute( out[ k ], size[ k ] ) );
+		g.setIndex( index );
+		const mesh = new THREE.Mesh( g, material );
+		mesh.name = material.name;
+		mesh.castShadow = meshes[ 0 ].castShadow;
+		mesh.renderOrder = meshes[ 0 ].renderOrder;
+		group.add( mesh );
+
+	}
+
+	return group;
+
+}
+
+// ---------------------------------------------------------------- light and shade that is only painted
+
+function picture( w, h, alpha ) {
+
+	const d = new Uint8Array( w * h * 4 ).fill( 255 );
+	for ( let y = 0; y < h; y ++ ) for ( let x = 0; x < w; x ++ ) d[ ( y * w + x ) * 4 + 3 ] = 255 * clamp( alpha( ( x + 0.5 ) / w * 2 - 1, ( y + 0.5 ) / h * 2 - 1 ), 0, 1 );
+	const t = new THREE.DataTexture( d, w, h );
+	t.minFilter = t.magFilter = THREE.LinearFilter;
+	t.needsUpdate = true;
 	return t;
 
 }
 
-const JP = '"Hiragino Kaku Gothic ProN","Noto Sans JP","Noto Sans CJK JP","Yu Gothic","Meiryo",sans-serif';
+const glowPicture = () => picture( 64, 64, ( x, y ) => {
 
-function buildTaxi() {
+	const r = Math.hypot( x, y );
+	return Math.max( 0, Math.exp( - r * r * 5 ) * 0.6 + 0.4 / ( 1 + 60 * r * r ) - 0.0105 );
 
-	const g = new THREE.Group();
+} );
 
-	// body profile (side view, x = length, y = height), extruded across width
-	const L = 4.4, W = 1.7;
-	const s = new THREE.Shape();
-	s.moveTo( - L / 2, 0.32 );
-	s.lineTo( - L / 2, 0.78 );
-	s.quadraticCurveTo( - L / 2 + 0.05, 0.92, - L / 2 + 0.35, 0.94 );
-	s.lineTo( - 1.25, 0.98 );
-	s.lineTo( - 0.95, 1.42 );
-	s.quadraticCurveTo( - 0.9, 1.47, - 0.75, 1.47 );
-	s.lineTo( 0.55, 1.47 );
-	s.quadraticCurveTo( 0.68, 1.47, 0.75, 1.40 );
-	s.lineTo( 1.15, 0.98 );
-	s.lineTo( L / 2 - 0.3, 0.92 );
-	s.quadraticCurveTo( L / 2, 0.9, L / 2, 0.72 );
-	s.lineTo( L / 2, 0.32 );
-	s.lineTo( - L / 2, 0.32 );
-	const bodyGeo = new THREE.ExtrudeGeometry( s, { depth: W, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 3, curveSegments: 8 } );
-	bodyGeo.translate( 0, 0, - W / 2 );
+/** Soft dark patch that ties a car to the ground. */
+function contactShadow( length, width, opacity ) {
 
-	const paint = new THREE.MeshPhysicalMaterial( { color: 0x1a1d24, metalness: 0.6, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.08 } );
-	const body = new THREE.Mesh( bodyGeo, paint );
-	body.castShadow = true;
-	g.add( body );
+	const L = length + 0.9, W = width + 0.9;
+	const map = picture( 96, 48, ( x, y ) => {
 
-	// yellow lower band (classic two-tone taxi)
-	const band = new THREE.Mesh( new THREE.BoxGeometry( L + 0.1, 0.16, W + 0.13 ), new THREE.MeshPhysicalMaterial( { color: 0xd9a51c, roughness: 0.3, clearcoat: 1 } ) );
-	band.position.y = 0.62;
-	g.add( band );
-
-	// glass
-	const glass = new THREE.MeshPhysicalMaterial( { color: 0x0c1118, metalness: 0.2, roughness: 0.05, transparent: true, opacity: 0.82 } );
-	const cabin = new THREE.Shape();
-	cabin.moveTo( - 1.18, 1.0 ); cabin.lineTo( - 0.92, 1.38 ); cabin.lineTo( 0.6, 1.38 ); cabin.lineTo( 1.06, 1.0 ); cabin.lineTo( - 1.18, 1.0 );
-	const cabGeo = new THREE.ExtrudeGeometry( cabin, { depth: W + 0.1, bevelEnabled: false } );
-	cabGeo.translate( 0, 0, - ( W + 0.1 ) / 2 );
-	g.add( new THREE.Mesh( cabGeo, glass ) );
-	// pillars
-	const pil = new THREE.Mesh( new THREE.BoxGeometry( 0.08, 0.42, W + 0.14 ), paint );
-	pil.position.set( - 0.15, 1.19, 0 );
-	g.add( pil );
-
-	// roof lamp (andon)
-	const andonTex = canvasTex( 256, 96, ( c, w, h ) => {
-
-		const gr = c.createLinearGradient( 0, 0, 0, h ); gr.addColorStop( 0, '#fff3c4' ); gr.addColorStop( 1, '#ffc94a' );
-		c.fillStyle = gr; c.fillRect( 0, 0, w, h );
-		c.fillStyle = '#7a1d10'; c.font = `bold 56px ${JP}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-		c.fillText( '個人タクシー', w / 2, h / 2 + 2 );
+		const dx = Math.max( 0, Math.abs( x ) * L / 2 - length / 2 + 0.30 ), dy = Math.max( 0, Math.abs( y ) * W / 2 - width / 2 + 0.26 );
+		const e = clamp( 1 - Math.hypot( dx, dy ) / 0.72, 0, 1 );
+		return e * e * ( 3 - 2 * e );
 
 	} );
-	const andon = new THREE.Mesh( new THREE.BoxGeometry( 0.62, 0.16, 0.22 ), [
-		new THREE.MeshStandardMaterial( { color: 0xffd36a, emissive: 0xffb43a, emissiveIntensity: 1.5 } ),
-		new THREE.MeshStandardMaterial( { color: 0xffd36a, emissive: 0xffb43a, emissiveIntensity: 1.5 } ),
-		new THREE.MeshStandardMaterial( { color: 0xffd36a, emissive: 0xffb43a, emissiveIntensity: 1.5 } ),
-		new THREE.MeshStandardMaterial( { color: 0xffd36a, emissive: 0xffb43a, emissiveIntensity: 1.5 } ),
-		new THREE.MeshStandardMaterial( { map: andonTex, emissiveMap: andonTex, emissive: 0xffffff, emissiveIntensity: 2.2 } ),
-		new THREE.MeshStandardMaterial( { map: andonTex, emissiveMap: andonTex, emissive: 0xffffff, emissiveIntensity: 2.2 } )
-	] );
-	andon.rotation.y = Math.PI / 2;
-	andon.position.set( - 0.15, 1.6, 0 );
-	g.add( andon );
-
-	// 空車 sign in windscreen (red, glowing)
-	const kusha = canvasTex( 128, 64, ( c, w, h ) => {
-
-		c.fillStyle = '#100'; c.fillRect( 0, 0, w, h );
-		c.fillStyle = '#ff3b2f'; c.font = `bold 44px ${JP}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText( '空車', w / 2, h / 2 );
-
-	} );
-	const sign = new THREE.Mesh( new THREE.PlaneGeometry( 0.28, 0.14 ), new THREE.MeshBasicMaterial( { map: kusha, toneMapped: false } ) );
-	sign.position.set( 0.92, 1.08, 0.45 );
-	sign.rotation.y = Math.PI / 2;
-	sign.rotation.x = - 0.2;
-	g.add( sign );
-
-	// wheels
-	const tyreGeo = new THREE.CylinderGeometry( 0.31, 0.31, 0.2, 24 );
-	tyreGeo.rotateX( Math.PI / 2 );
-	const hubGeo = new THREE.CylinderGeometry( 0.19, 0.19, 0.21, 16 );
-	hubGeo.rotateX( Math.PI / 2 );
-	const tyreMat = new THREE.MeshStandardMaterial( { color: 0x0c0c0d, roughness: 0.6 } );
-	const hubMat = new THREE.MeshStandardMaterial( { color: 0xb8bcc4, metalness: 1, roughness: 0.3 } );
-	g.wheels = [];
-	for ( const [ x, z ] of [ [ - 1.35, 0.78 ], [ - 1.35, - 0.78 ], [ 1.4, 0.78 ], [ 1.4, - 0.78 ] ] ) {
-
-		const w = new THREE.Group();
-		w.add( new THREE.Mesh( tyreGeo, tyreMat ), new THREE.Mesh( hubGeo, hubMat ) );
-		w.position.set( x, 0.31, z );
-		g.add( w );
-		g.wheels.push( w );
-
-	}
-
-	// lights
-	const headMat = new THREE.MeshStandardMaterial( { color: 0xffffff, emissive: 0xfff1d6, emissiveIntensity: 9 } );
-	const tailMat = new THREE.MeshStandardMaterial( { color: 0x550000, emissive: 0xff1a12, emissiveIntensity: 3 } );
-	g.tailMat = tailMat;
-	const headGeo = mergeGeometries( [ - 0.6, 0.6 ].map( z => new THREE.BoxGeometry( 0.06, 0.12, 0.32 ).translate( L / 2 + 0.03, 0.78, z ) ) );
-	const tailGeo = mergeGeometries( [ - 0.66, 0.66 ].map( z => new THREE.BoxGeometry( 0.06, 0.1, 0.26 ).translate( - L / 2 - 0.03, 0.8, z ) ) );
-	g.add( new THREE.Mesh( headGeo, headMat ), new THREE.Mesh( tailGeo, tailMat ) );
-
-	// front grille + bumpers + plates
-	const dark = new THREE.MeshStandardMaterial( { color: 0x0a0a0c, roughness: 0.5, metalness: 0.4 } );
-	const chrome = new THREE.MeshStandardMaterial( { color: 0xcfd3da, metalness: 1, roughness: 0.18 } );
-	const grille = new THREE.Mesh( new THREE.BoxGeometry( 0.05, 0.2, 0.75 ), chrome );
-	grille.position.set( L / 2 + 0.04, 0.6, 0 );
-	g.add( grille );
-	for ( const x of [ L / 2 + 0.05, - L / 2 - 0.05 ] ) {
-
-		const bump = new THREE.Mesh( new THREE.BoxGeometry( 0.12, 0.14, W + 0.05 ), dark );
-		bump.position.set( x, 0.4, 0 );
-		g.add( bump );
-		const plate = new THREE.Mesh( new THREE.BoxGeometry( 0.02, 0.17, 0.33 ), new THREE.MeshStandardMaterial( { color: 0xeef2e8, roughness: 0.5 } ) );
-		plate.position.set( x + Math.sign( x ) * 0.07, 0.42, 0 );
-		g.add( plate );
-
-	}
-
-	// mirrors (fender mirrors, very JP-taxi)
-	for ( const z of [ - 0.72, 0.72 ] ) {
-
-		const m = new THREE.Mesh( new THREE.BoxGeometry( 0.06, 0.1, 0.1 ), dark );
-		m.position.set( 1.75, 1.02, z );
-		g.add( m );
-
-	}
-
-	return g;
+	const m = new THREE.Mesh( new THREE.PlaneGeometry( L, W ).rotateX( - Math.PI / 2 ), new THREE.MeshBasicMaterial( { color: 0x000000, map, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 } ) );
+	m.name = 'contact shadow';
+	m.position.y = 0.008;
+	return effect( m, 1 );
 
 }
 
-export class Taxi {
+/** The two head lamp beams, visible in the rain: open cones that are brightest where one looks along the light. */
+function beams() {
 
-	constructor( scene, sound ) {
+	const parts = [];
+	for ( const z of [ - 0.6, 0.6 ] ) parts.push( new THREE.CylinderGeometry( 1.25, 0.075, 9, 20, 6, true ).rotateZ( - Math.PI / 2 ).translate( 4.5, 0, 0 ).rotateZ( - 0.045 ).translate( 2.26, 0.71, z ) );
+	const pos = parts.flatMap( g => [ ...g.attributes.position.array ] ), nor = parts.flatMap( g => [ ...g.attributes.normal.array ] );
+	const n = parts[ 0 ].attributes.position.count, idx = parts.flatMap( ( g, k ) => [ ...g.index.array ].map( i => i + k * n ) );
+	const g = new THREE.BufferGeometry();
+	g.setAttribute( 'position', new THREE.Float32BufferAttribute( pos, 3 ) );
+	g.setAttribute( 'normal', new THREE.Float32BufferAttribute( nor, 3 ) );
+	g.setIndex( idx );
+	const material = new THREE.ShaderMaterial( {
+		name: 'beams', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+		uniforms: { uColor: { value: new THREE.Color( 1.0, 0.88, 0.68 ) }, uGain: { value: 0 } },
+		vertexShader: /* glsl */`
+			varying float vU;
+			varying vec3 vN, vV;
+			void main() {
+				vU = clamp( ( position.x - 2.26 ) / 9.0, 0.0, 1.0 );
+				vec4 mv = modelViewMatrix * vec4( position, 1.0 );
+				vN = normalMatrix * normal;
+				vV = - mv.xyz;
+				gl_Position = projectionMatrix * mv;
+			}`,
+		fragmentShader: /* glsl */`
+			uniform vec3 uColor;
+			uniform float uGain;
+			varying float vU;
+			varying vec3 vN, vV;
+			void main() {
+				float d = length( vV ), k = abs( dot( normalize( vN ), vV / d ) );
+				float a = k * k * pow( 1.0 - vU, 2.2 ) * smoothstep( 0.4, 1.8, d );
+				gl_FragColor = vec4( uColor, a * uGain );
+				#include <tonemapping_fragment>
+				#include <colorspace_fragment>
+			}`
+	} );
+	const mesh = new THREE.Mesh( g, material );
+	mesh.name = 'beams';
+	return effect( mesh, 7 );
 
-		this.mesh = buildTaxi();
+}
+
+/** Water thrown up by the rear tyres: one draw call of camera-facing quads, lit red by the tail lamps. */
+class Spray {
+
+	constructor( scene, count = 110 ) {
+
+		this.n = count;
+		this.p = Array.from( { length: count }, () => ( { life: 0, span: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, a: 0 } ) );
+		this.next = 0;
+		this.debt = 0;
+		const g = new THREE.InstancedBufferGeometry();
+		g.setAttribute( 'position', new THREE.Float32BufferAttribute( [ - 1, - 1, 0, 1, - 1, 0, 1, 1, 0, - 1, 1, 0 ], 3 ) );
+		g.setIndex( [ 0, 1, 2, 0, 2, 3 ] );
+		this.at = new THREE.InstancedBufferAttribute( new Float32Array( count * 4 ), 4 ).setUsage( THREE.DynamicDrawUsage );
+		this.tint = new THREE.InstancedBufferAttribute( new Float32Array( count * 4 ), 4 ).setUsage( THREE.DynamicDrawUsage );
+		g.setAttribute( 'at', this.at );
+		g.setAttribute( 'tint', this.tint );
+		g.instanceCount = 0;
+		this.mesh = effect( new THREE.Mesh( g, new THREE.ShaderMaterial( {
+			name: 'spray', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+			vertexShader: /* glsl */`
+				attribute vec4 at, tint;
+				varying vec2 p;
+				varying vec4 c;
+				void main() {
+					p = position.xy;
+					c = tint;
+					vec4 mv = modelViewMatrix * vec4( at.xyz, 1.0 );
+					c.a *= smoothstep( 0.3, 1.2, - mv.z );
+					mv.xy += position.xy * at.w;
+					gl_Position = projectionMatrix * mv;
+				}`,
+			fragmentShader: /* glsl */`
+				varying vec2 p;
+				varying vec4 c;
+				void main() {
+					float r = dot( p, p );
+					if ( r > 1.0 ) discard;
+					gl_FragColor = vec4( c.rgb, c.a * ( 1.0 - r ) * ( 1.0 - r ) );
+					#include <tonemapping_fragment>
+					#include <colorspace_fragment>
+				}`
+		} ) ), 8 );
+		this.mesh.name = 'spray';
+		this.mesh.frustumCulled = false;
 		this.mesh.visible = false;
 		scene.add( this.mesh );
+
+	}
+
+	/** car: position, dir; v: speed; brake: 0…1 */
+	update( dt, x, z, dir, v, brake ) {
+
+		this.debt += v > 2.5 ? dt * Math.min( 1, v / 9 ) * 150 : 0;
+		while ( this.debt >= 1 ) {
+
+			this.debt --;
+			const q = this.p[ this.next = ( this.next + 1 ) % this.n ], side = Math.random() < 0.5 ? - 1 : 1, mist = Math.random() < 0.42;
+			q.x = x - dir * ( REAR + 0.18 + Math.random() * 0.12 );
+			q.z = z + side * ( TRACK + ( Math.random() - 0.5 ) * 0.2 );
+			q.y = 0.05 + Math.random() * 0.10;
+			// thrown backwards by the tyre, but still carried along by the car
+			q.vx = dir * v * ( mist ? 0.45 : 0.30 - Math.random() * 0.30 );
+			q.vz = side * ( 0.2 + Math.random() * ( mist ? 0.7 : 1.5 ) );
+			q.vy = ( mist ? 0.5 : 0.9 ) + Math.random() * ( mist ? 0.6 : 1.7 );
+			q.span = q.life = mist ? 0.55 + Math.random() * 0.5 : 0.22 + Math.random() * 0.28;
+			q.size = mist ? 0.09 : 0.012 + Math.random() * 0.014;
+			q.grow = mist ? 0.62 : 0;
+			q.a = mist ? 0.075 : 0.42;
+
+		}
+
+		let k = 0;
+		const A = this.at.array, C = this.tint.array;
+		for ( const q of this.p ) {
+
+			if ( q.life <= 0 ) continue;
+			q.life -= dt;
+			const drag = Math.exp( - ( q.grow ? 2.2 : 0.6 ) * dt );
+			q.vx *= drag;
+			q.vz *= drag;
+			q.vy = q.vy * drag - ( q.grow ? 0.8 : 9.8 ) * dt;
+			q.x += q.vx * dt;
+			q.y = Math.max( 0.01, q.y + q.vy * dt );
+			q.z += q.vz * dt;
+			q.size += q.grow * dt;
+			const u = clamp( q.life / q.span, 0, 1 ), behind = ( x - q.x ) * dir - 2.3;
+			const red = ( 0.35 + 0.65 * brake ) * Math.exp( - Math.max( 0, behind ) * 0.55 ) * ( behind > - 0.25 ? 1 : 0.2 );
+			A[ k * 4 ] = q.x; A[ k * 4 + 1 ] = q.y; A[ k * 4 + 2 ] = q.z; A[ k * 4 + 3 ] = q.size;
+			C[ k * 4 ] = 0.42 + red * 1.5; C[ k * 4 + 1 ] = 0.50 + red * 0.05; C[ k * 4 + 2 ] = 0.62; C[ k * 4 + 3 ] = q.a * u * Math.min( 1, ( 1 - u ) * 8 );
+			k ++;
+
+		}
+
+		this.mesh.geometry.instanceCount = k;
+		this.mesh.visible = k > 0;
+		this.at.needsUpdate = this.tint.needsUpdate = true;
+
+	}
+
+	clear() {
+
+		for ( const q of this.p ) q.life = 0;
+		this.mesh.visible = false;
+
+	}
+
+}
+
+// ---------------------------------------------------------------- taxi
+
+export class Taxi {
+
+	/** Resolves when the car can drive. bytes: taxi.glb as ArrayBuffer or Uint8Array. */
+	static async load( scene, sound, { bytes } = {} ) {
+
+		const taxi = new Taxi( scene, sound, { taxi: bytes } );
+		await taxi.ready;
+		return taxi;
+
+	}
+
+	/** The model is parsed in the background ( `ready` ); until then no car comes. Without assets.taxi the file is fetched. */
+	constructor( scene, sound, assets = {} ) {
+
 		this.sound = sound;
+		this.enabled = true; // false: no car comes by itself; call() still works
+		this.onPass = null; // ( { direction, distance, speed } ) => {}, when it draws level with the player
+		this.materials = []; // every MeshStandardMaterial of the car
+		this.lamps = {}; // head, tail, roof: materials
+		this.wheels = [];
 
-		this.spot = new THREE.SpotLight( 0xfff0d8, 220, 40, 0.42, 0.45, 1.5 );
-		this.spot.position.set( 2.1, 0.8, 0 );
-		this.spot.target.position.set( 14, - 0.5, 0 );
-		this.mesh.add( this.spot, this.spot.target );
+		this.mesh = new THREE.Group();
+		this.mesh.name = 'taxi';
+		this.mesh.visible = false;
+		this.chassis = new THREE.Group(); // everything that rides on the springs
+		this.mesh.add( this.chassis );
+		scene.add( this.mesh );
 
-		this.tailGlow = new THREE.PointLight( 0xff2010, 3, 6, 2 );
-		this.tailGlow.position.set( - 2.5, 0.8, 0 );
-		this.mesh.add( this.tailGlow );
+		// The only real light. It always stays in the scene, dark while no car is there: a changing number of lights
+		// would make three.js compile every material again.
+		this.spot = new THREE.SpotLight( 0xfff0d8, 0, 40, 0.42, 0.45, 1.5 );
+		this.spot.name = 'taxi head lamps';
+		scene.add( this.spot, this.spot.target );
 
-		this.timer = 6;
+		const glow = glowPicture();
+		this.shadow = contactShadow( 4.7, 1.7, 0.72 );
+		this.tailGlow = effect( new THREE.Mesh( new THREE.PlaneGeometry( 4.2, 3.4 ).rotateX( - Math.PI / 2 ), new THREE.MeshBasicMaterial( { map: glow, color: new THREE.Color( 1, 0.045, 0.02 ), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false } ) ), 3 );
+		this.tailGlow.name = 'tail glow';
+		this.tailGlow.position.set( - 3.25, 0.014, 0 );
+		this.mesh.add( this.shadow, this.tailGlow );
+		this.beams = beams();
+		this.chassis.add( this.beams );
+		this.halos = [ - 0.592, 0.592 ].map( z => {
+
+			const s = effect( new THREE.Sprite( new THREE.SpriteMaterial( { map: glow, color: new THREE.Color( 1, 0.9, 0.72 ), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false } ) ), 9 );
+			s.position.set( 2.42, 0.714, z );
+			this.chassis.add( s );
+			return s;
+
+		} );
+		this.spray = new Spray( scene );
+
 		this.active = false;
+		this.timer = 6;
+		this.queued = 0;
 		this.dir = 1;
 		this.x = 0;
+		this.z = LANE.near;
 		this.v = 0;
-		this.cruise = 11;
+		this.a = 0;
+		this.travelled = 0;
+		this.pitch = 0;
+		this.pitchV = 0;
+		this.brake = 0;
 		this.honked = false;
+		this.passed = false;
+		this._light = { position: new THREE.Vector3(), color: new THREE.Color( 1, 0.94, 0.82 ), intensity: 1.4, radius: 7 };
+		this._right = new THREE.Vector3();
+		this._q = new THREE.Quaternion();
+		this._up = new THREE.Vector3( 0, 0, 1 );
+		this.isReady = false;
+		this.ready = this._build( assets.taxi );
+
+	}
+
+	async _build( bytes ) {
+
+		const { root, materials } = await parse( bytes || await loadBytes( 'taxi.glb' ) );
+		this.materials.push( ...materials );
+		for ( const m of materials ) if ( m.name.startsWith( 'lamp_' ) ) this.lamps[ m.name.slice( 5 ) ] = m;
+		for ( const k of [ 'wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR' ] ) {
+
+			const w = root.getObjectByName( k );
+			w.userData.rest = w.quaternion.clone();
+			this.wheels.push( w );
+			this.mesh.add( w );
+
+		}
+
+		this.chassis.add( root );
+		this.isReady = true;
 
 	}
 
@@ -187,92 +419,190 @@ export class Taxi {
 
 	}
 
+	/** Sends one car right now, even while `enabled` is false. direction: 1 → +x in the near lane, − 1 → −x in the far
+	 * lane. from: metres before x = 0 where it starts. If one is on the road already, the next follows after it (→ false). */
+	call( direction = Math.random() < 0.5 ? 1 : - 1, { from = START } = {} ) {
+
+		if ( this.active || ! this.isReady ) {
+
+			this.queued = Math.sign( direction ) || 1;
+			return false;
+
+		}
+
+		this.queued = 0;
+		this.active = true;
+		this.dir = direction < 0 ? - 1 : 1;
+		this.z = this.dir > 0 ? LANE.near : LANE.far;
+		this.x = - from * this.dir;
+		this.v = CRUISE;
+		this.a = this.pitch = this.pitchV = this.brake = 0;
+		this.honked = this.passed = false;
+		this.mesh.visible = true;
+		this.mesh.rotation.y = this.dir > 0 ? 0 : Math.PI;
+		return true;
+
+	}
+
+	/** Light that travels with the car, for things that are lit by hand (rain). null while the road is empty. */
 	lightInfo() {
 
 		if ( ! this.active ) return null;
-		const p = this.mesh.position;
-		return { position: new THREE.Vector3( p.x + this.dir * 4, 1.0, p.z ), color: new THREE.Color( 1, 0.94, 0.82 ), intensity: 1.4, radius: 7 };
+		this._light.position.set( this.x + this.dir * 4, 1, this.z );
+		return this._light;
 
 	}
 
-	update( dt, playerPos, camera, rain ) {
+	/** ( dt, t, playerPos, camera ); the older order ( dt, playerPos, camera ) works as well. */
+	update( dt, t, playerPos, camera ) {
 
+		if ( typeof t !== 'number' ) [ playerPos, camera ] = [ t, playerPos ];
 		if ( ! this.active ) {
 
-			this.timer -= dt;
-			if ( this.timer <= 0 ) {
+			if ( this.enabled ) this.timer -= dt;
+			if ( this.queued ) this.call( this.queued );
+			else if ( this.timer <= 0 ) this.call();
+			if ( ! this.active ) {
 
-				this.active = true;
-				this.dir = Math.random() < 0.5 ? 1 : - 1;
-				this.z = this.dir > 0 ? 14.6 : 19.4; // keep-left traffic (Japan): heading +x, the left side is -z
-				this.x = - 60 * this.dir;
-				this.v = this.cruise;
-				this.honked = false;
-				this.mesh.visible = true;
-				this.mesh.rotation.y = this.dir > 0 ? 0 : Math.PI;
+				if ( this.spray.mesh.visible ) this.spray.update( dt, this.x, this.z, this.dir, 0, 0 );
+				if ( this.sound ) this.sound.carPass( 0, 1e3, 0 );
+				return;
 
 			}
 
-			if ( this.sound ) this.sound.carPass( 0, 1e3, 0 );
-			return;
-
 		}
 
-		// player in our lane ahead?
-		const ahead = ( playerPos.x - this.x ) * this.dir;
-		const inLane = Math.abs( playerPos.z - this.z ) < 1.8 && playerPos.y < 0.5;
-		let target = this.cruise;
-		if ( inLane && ahead > 0 && ahead < 16 ) {
+		dt = Math.min( dt, 0.1 );
 
-			target = ahead < 6 ? 0 : this.cruise * ( ahead - 6 ) / 10;
-			if ( ! this.honked && ahead < 11 ) {
+		// ---- driver: how fast may I go?
+		const ahead = ( playerPos.x - this.x ) * this.dir, aside = Math.abs( playerPos.z - this.z ), street = playerPos.y < 0.5;
+		let target = CRUISE;
+		if ( street && aside < 4.6 && ahead > - 4 && ahead < 30 ) target = PASSING; // somebody at the kerb: ease off
+		const inLane = street && aside < 1.8 && ahead > 0 && ahead < 26;
+		if ( inLane ) {
+
+			target = Math.min( target, Math.sqrt( 2 * 5 * Math.max( 0, ahead - NOSE - 1.7 ) ) );
+			if ( ! this.honked && ahead < 15 ) {
 
 				this.honked = true;
-				if ( this.sound ) this.sound.horn();
+				if ( this.sound ) this.sound.horn( this._pan( camera ).pan );
 
 			}
 
 		}
 
-		const accel = target < this.v ? 9 : 3;
-		this.v += Math.sign( target - this.v ) * Math.min( Math.abs( target - this.v ), accel * dt );
+		const want = clamp( ( target - this.v ) * ( target < this.v ? 5 : 1.2 ), inLane ? - 9.5 : - 2.4, 2.2 );
+		this.a = approach( this.a, want, want < this.a ? 14 : 3.5, dt );
+		this.v = Math.max( 0, this.v + this.a * dt );
+		if ( this.v < 0.12 && target < 0.15 ) this.v = 0;
+		if ( this.v === 0 && this.a < 0 ) this.a = approach( this.a, 0, 20, dt );
+		// whoever jumps in front of the bumper is not run over
+		if ( inLane && ahead - NOSE < 0.45 ) this.v = 0;
 		this.x += this.v * this.dir * dt;
-		this.mesh.position.set( this.x, 0, this.z );
-		const braking = target < this.v - 0.5 || this.v < 0.5;
-		this.mesh.tailMat.emissiveIntensity = braking ? 7 : 2.5;
-		this.tailGlow.intensity = braking ? 8 : 2.5;
-		for ( const w of this.mesh.wheels ) w.rotation.z -= this.v * dt / 0.31;
+		this.travelled += this.v * dt;
+		const now = ( playerPos.x - this.x ) * this.dir;
+		if ( ! this.passed && now <= 0 ) {
 
-		// tyre spray
-		if ( rain && this.v > 3 ) {
-
-			for ( const side of [ - 0.8, 0.8 ] ) {
-
-				const bx = this.x - this.dir * 1.4, bz = this.z + side;
-				rain.spray( bx, 0.1, bz, - this.dir * this.v * 0.25, side * 1.2, Math.round( this.v * 0.25 ) );
-
-			}
+			this.passed = true;
+			if ( this.onPass && ahead > 0 ) this.onPass( { direction: this.dir, distance: aside, speed: this.v } );
 
 		}
+
+		// ---- body on its springs: dives under braking, settles with one small nod
+		const w = 8.5, load = clamp( this.a * 0.0042, - 0.034, 0.012 );
+		const steps = Math.max( 1, Math.ceil( dt / 0.02 ) );
+		for ( let i = 0, h = dt / steps; i < steps; i ++ ) {
+
+			this.pitchV += ( w * w * ( load - this.pitch ) - 2 * 0.38 * w * this.pitchV ) * h;
+			this.pitch += this.pitchV * h;
+
+		}
+
+		const road = Math.min( 1, this.v / 8 ), s = this.travelled;
+		this.mesh.position.set( this.x, 0, this.z );
+		this.chassis.rotation.set( ( Math.sin( s * 0.9 ) + Math.sin( s * 2.3 + 1 ) * 0.5 ) * 0.0016 * road, 0, this.pitch );
+		this.chassis.position.y = Math.sin( s * 1.7 ) * 0.003 * road - Math.abs( this.pitch ) * 0.25;
+		this._q.setFromAxisAngle( this._up, - ( this.travelled / WHEEL_R ) % ( Math.PI * 2 ) );
+		for ( const o of this.wheels ) o.quaternion.copy( o.userData.rest ).premultiply( this._q );
+
+		// ---- lamps
+		const braking = this.a < - 0.9 || this.v < 0.3;
+		this.brake = approach( this.brake, braking ? 1 : 0, 22, dt );
+		if ( this.lamps.tail ) this.lamps.tail.emissiveIntensity = RUNNING + ( BRAKING - RUNNING ) * this.brake;
+		const away = Math.abs( this.x ), there = clamp( ( END - away ) / 14, 0, 1 );
+		this.tailGlow.material.opacity = ( 0.16 + 0.42 * this.brake ) * there;
+		const c = Math.cos( this.pitch ), si = Math.sin( this.pitch );
+		this.spot.intensity = SPOT * there;
+		this.spot.position.set( this.x + this.dir * 2.42, 0.72 + si * 2.3, this.z );
+		this.spot.target.position.set( this.x + this.dir * 2.42 + this.dir * 11.6 * c, 0.72 + si * 2.3 - 1.22 + si * 11.6, this.z );
+		this.beams.material.uniforms.uGain.value = 0.17 * there;
+		this._glare( camera, there );
+
+		this.spray.update( dt, this.x, this.z, this.dir, this.v, this.brake );
 
 		if ( this.sound && camera ) {
 
-			const dx = this.x - camera.position.x, dz = this.z - camera.position.z;
-			const d = Math.hypot( dx, dz );
-			const right = new THREE.Vector3( 1, 0, 0 ).applyQuaternion( camera.quaternion );
-			const pan = ( dx * right.x + dz * right.z ) / Math.max( 1, d );
-			this.sound.carPass( pan, d, this.v );
+			const { pan, distance } = this._pan( camera );
+			this.sound.carPass( pan, distance, this.v );
 
 		}
 
-		if ( Math.abs( this.x ) > 62 ) {
+		if ( this.x * this.dir > END ) this._leave();
 
-			this.active = false;
-			this.mesh.visible = false;
-			this.timer = 14 + Math.random() * 14;
+	}
+
+	/** Halo of the lamps, for whoever looks into them. */
+	_glare( camera, there ) {
+
+		if ( ! camera ) return;
+		const dx = camera.position.x - ( this.x + this.dir * 2.4 ), dz = camera.position.z - this.z, dy = camera.position.y - 0.7;
+		const d = Math.hypot( dx, dy, dz ), face = clamp( dx * this.dir / Math.max( d, 0.01 ), 0, 1 );
+		const k = there * Math.exp( - d * d * 0.00016 ) * ( 0.05 + 0.95 * Math.pow( face, 1.6 ) );
+		for ( const s of this.halos ) {
+
+			s.material.opacity = 0.85 * k;
+			s.scale.setScalar( 0.55 + 0.65 * k + 0.022 * d );
 
 		}
 
 	}
+
+	_pan( camera ) {
+
+		if ( ! camera ) return { pan: 0, distance: 1e3 };
+		const dx = this.x - camera.position.x, dz = this.z - camera.position.z, distance = Math.hypot( dx, dz );
+		this._right.set( 1, 0, 0 ).applyQuaternion( camera.quaternion );
+		return { pan: ( dx * this._right.x + dz * this._right.z ) / Math.max( 1, distance ), distance };
+
+	}
+
+	_leave() {
+
+		this.active = false;
+		this.mesh.visible = false;
+		this.spot.intensity = 0;
+		this.timer = 14 + Math.random() * 14;
+
+	}
+
+}
+
+// ---------------------------------------------------------------- kei wagon
+
+/** Parks the kei wagon with its centre at x, z; yaw 0 looks towards +x. Resolves to the Group, which carries `materials`
+ * and `size` ( length, width, height in metres ). One mesh per material, named after it; the lamps are off. */
+export async function placeKeiCar( scene, bytes, { x = 0, z = 0, yaw = 0, y = 0 } = {} ) {
+
+	const { root, materials } = await parse( bytes || await loadBytes( 'kei.glb' ) );
+	const car = mergeStatic( root );
+	car.name = 'kei car';
+	car.materials = materials;
+	car.size = { length: 3.4, width: 1.48, height: 1.75 };
+	car.shadow = contactShadow( 3.4, 1.48, 0.78 );
+	car.add( car.shadow );
+	car.position.set( x, y, z );
+	car.rotation.y = yaw;
+	scene.add( car );
+	return car;
 
 }

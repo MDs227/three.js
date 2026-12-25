@@ -151,3 +151,27 @@ export const STAMPS = [
 	{ id: 'read', label: { ja: '立ち読み', zh: '翻雜誌', en: 'Browser' }, how: { ja: '雑誌を立ち読みする', zh: '站著翻雜誌', en: 'Read at the magazine rack' } },
 	{ id: 'dry', label: { ja: '濡れなかった', zh: '滴水不沾', en: 'Bone Dry' }, how: { ja: 'ほとんど濡れずに帰る', zh: '幾乎沒淋濕就回到家', en: 'Get home almost dry' } }
 ];
+
+// what the prompt says next to a thing
+export const PROMPT = {
+	register: { label: { ja: 'レジ', zh: '櫃台', en: 'Register' }, sub: { ja: 'お会計', zh: '結帳', en: 'Pay' } },
+	atm: { label: { ja: 'ATM', zh: 'ATM', en: 'ATM' }, sub: { ja: 'お引き出し', zh: '領錢', en: 'Withdraw' } },
+	vending_white: { label: { ja: '自動販売機', zh: '自動販賣機', en: 'Vending machine' }, sub: { ja: 'ツキドリンク', zh: 'ツキドリンク', en: 'Tsuki Drink' } },
+	vending_red: { label: { ja: '自動販売機', zh: '自動販賣機', en: 'Vending machine' }, sub: { ja: 'よる珈琲', zh: '夜咖啡', en: 'Night Coffee' } },
+	magazine: { label: { ja: '雑誌', zh: '雜誌', en: 'Magazines' }, sub: { ja: '立ち読み', zh: '站著翻一下', en: 'Browse' } },
+	cat: { label: { ja: 'ねこ', zh: '貓', en: 'Cat' }, sub: { ja: 'しゃがむ', zh: '蹲下來', en: 'Crouch down' } },
+	umbrella_stand: { label: { ja: '傘立て', zh: '傘架', en: 'Umbrella stand' }, sub: { ja: 'みる', zh: '看看', en: 'Look' } },
+	bikes: { label: { ja: '自転車', zh: '腳踏車', en: 'Bicycles' }, sub: { ja: 'みる', zh: '看看', en: 'Look' } },
+	copier: { label: { ja: 'コピー機', zh: '影印機', en: 'Copier' }, sub: { ja: 'みる', zh: '看看', en: 'Look' } },
+	coffee: { label: { ja: 'コーヒーマシン', zh: '咖啡機', en: 'Coffee machine' }, sub: { ja: 'みる', zh: '看看', en: 'Look' } },
+	hotsnack: { label: { ja: 'ホットスナック', zh: '熱食櫃', en: 'Hot snacks' }, sub: { ja: 'みる', zh: '看看', en: 'Look' } },
+	oden: { label: { ja: 'おでん', zh: '關東煮', en: 'Oden' }, sub: { ja: 'のぞく', zh: '瞧一眼', en: 'Peek' } },
+	toilet: { label: { ja: 'お手洗い', zh: '洗手間', en: 'Toilet' }, sub: { ja: 'ノックする', zh: '敲門', en: 'Knock' } }
+};
+
+export const HOMEWARD = {
+	first: { ja: '買い物がまだ', zh: '東西還沒買', en: 'The errand is not done yet' },
+	saved: { ja: '写真を保存しました', zh: '照片已儲存', en: 'Photo saved' },
+	hold: { ja: '画像を長押し、または右クリックで保存', zh: '長按圖片，或按右鍵儲存', en: 'Long-press or right-click the picture to save it' },
+	close: { ja: 'とじる', zh: '關閉', en: 'Close' }
+};
