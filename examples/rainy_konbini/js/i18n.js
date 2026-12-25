@@ -6,7 +6,7 @@ import { settings } from './store.js';
 const STRINGS = {
 
 	// title
-	'title.tagline': { ja: '23時41分、雨。\n湊が、プリンを食べたいと言う。', zh: '23:41，雨。湊說，想吃布丁。', en: '11:41 p.m., rain.\nMinato wants a pudding.' },
+	'title.tagline': { ja: '23時41分、雨。\n湊が、プリンを食べたいと言う。', zh: '23:41，雨。湊說，想吃布丁。', en: '11:41 p.m. and raining.\nMinato wants pudding.' },
 	'menu.start': { ja: 'はじめる', zh: '開始', en: 'Start' },
 	'menu.stamps': { ja: 'スタンプカード', zh: '集點卡', en: 'Stamp card' },
 	'menu.settings': { ja: '設定', zh: '設定', en: 'Settings' },
@@ -42,15 +42,15 @@ const STRINGS = {
 	// ATM
 	'atm.bank': { ja: 'ツキマート銀行', zh: 'ツキマート銀行', en: 'TSUKI MART BANK' },
 	'atm.hello': { ja: 'いらっしゃいませ', zh: '歡迎使用', en: 'Welcome' },
-	'atm.choose': { ja: 'お引き出しの金額を押してください', zh: '請選擇領錢金額', en: 'Choose an amount' },
+	'atm.choose': { ja: 'お引き出しの金額を押してください', zh: '請選擇提款金額', en: 'How much would you like?' },
 	'atm.balance': { ja: '残高', zh: '餘額', en: 'Balance' },
 	'atm.cancel': { ja: '取消', zh: '取消', en: 'Cancel' },
 	'atm.busy': { ja: 'お取り扱い中です', zh: '交易處理中', en: 'Processing' },
-	'atm.wait': { ja: 'そのままお待ちください', zh: '請稍候', en: 'One moment, please' },
-	'atm.take': { ja: '紙幣をお取りください', zh: '請取出鈔票', en: 'Please take your cash' },
+	'atm.wait': { ja: 'そのままお待ちください', zh: '請稍候', en: 'Just a moment, please' },
+	'atm.take': { ja: '紙幣をお取りください', zh: '請取出鈔票', en: 'Don\'t forget your cash' },
 	'atm.takeKey': { ja: '受け取る', zh: '取出鈔票', en: 'Take it' },
 	'atm.done': { ja: 'ご利用ありがとうございました', zh: '謝謝您的使用', en: 'Thank you' },
-	'atm.fail': { ja: 'ただいまお取り扱いできません', zh: '目前無法使用', en: 'Not available right now' },
+	'atm.fail': { ja: 'ただいまお取り扱いできません', zh: '目前無法使用', en: 'Sorry, that\'s not available right now' },
 
 	'atm.yen': { ja: '{n}円', zh: '{n} 圓', en: '¥{n}' },
 
@@ -63,7 +63,7 @@ const STRINGS = {
 	'reg.pay': { ja: '支払う', zh: '付款', en: 'Pay' },
 	'reg.cancel': { ja: 'あとにする', zh: '等一下再結', en: 'Not yet' },
 	'reg.short': { ja: 'お金が足りません', zh: '錢不夠', en: 'Not enough cash' },
-	'reg.busy': { ja: 'お会計中です', zh: '結帳中', en: 'One moment' },
+	'reg.busy': { ja: 'お会計中です', zh: '結帳中', en: 'One sec' },
 	'reg.fail': { ja: 'もう一度お願いします', zh: '請再試一次', en: 'Please try again' },
 	'reg.take': { ja: '受け取る', zh: '收下', en: 'Take it' },
 
@@ -73,16 +73,16 @@ const STRINGS = {
 	'vend.press': { ja: 'ボタンを押してください', zh: '請按下按鈕', en: 'Press a button' },
 	'vend.thanks': { ja: 'ありがとうございます', zh: '謝謝惠顧', en: 'Thank you' },
 	'vend.short': { ja: 'お金が足りません', zh: '錢不夠', en: 'Not enough cash' },
-	'vend.fail': { ja: '調整中', zh: '調整中', en: 'Out of order' },
+	'vend.fail': { ja: '調整中', zh: '暫停使用', en: 'Out of order' },
 	'vend.money': { ja: '所持金', zh: '身上有', en: 'Cash' },
 	'vend.close': { ja: 'やめておく', zh: '先不買', en: 'Never mind' },
 
 	// magazine rack
-	'mag.next': { ja: 'めくる', zh: '下一本', en: 'Next' },
-	'mag.prev': { ja: 'もどる', zh: '上一本', en: 'Back' },
+	'mag.next': { ja: 'めくる', zh: '翻頁', en: 'Next' },
+	'mag.prev': { ja: 'もどる', zh: '往回翻', en: 'Back' },
 	'mag.close': { ja: '棚にもどす', zh: '放回架上', en: 'Put it back' },
 	'mag.c1': { ja: 'ねこと月', zh: '貓與月', en: 'Cats & the Moon' },
-	'mag.c1.line': { ja: '名前は、呼びやすいものを', zh: '名字，取好叫的就好', en: 'Names easy to call out' },
+	'mag.c1.line': { ja: '名前は、呼びやすいものを', zh: '名字，取好叫的就好', en: 'Names that are easy to call' },
 	'mag.c2': { ja: '雨の手帖', zh: '雨天手帖', en: 'Rain Notes' },
 	'mag.c2.line': { ja: '傘の似合う道、十二選', zh: '適合撐傘的十二條路', en: 'Twelve streets for an umbrella' },
 	'mag.c3': { ja: '夜ふかし', zh: '熬夜', en: 'Up Late' },
@@ -100,7 +100,7 @@ const STRINGS = {
 	'rc.light': { ja: '※は軽減税率対象です', zh: '※為輕減稅率商品', en: '* reduced tax rate' },
 	'rc.cash': { ja: 'お預り', zh: '收您', en: 'Cash' },
 	'rc.change': { ja: 'お釣り', zh: '找零', en: 'Change' },
-	'rc.time': { ja: '所要時間', zh: '花費時間', en: 'Time out' },
+	'rc.time': { ja: '所要時間', zh: '花費時間', en: 'Time taken' },
 	'rc.dist': { ja: '歩いた道', zh: '走過的路', en: 'Walked' },
 	'rc.splash': { ja: '水たまり', zh: '踩過水窪', en: 'Puddles' },
 	'rc.wet': { ja: '濡れ具合', zh: '淋濕程度', en: 'Soaked' },
@@ -108,9 +108,9 @@ const STRINGS = {
 	'rc.min': { ja: '{m}分{s}秒', zh: '{m} 分 {s} 秒', en: '{m}m {s}s' },
 	'rc.note': { ja: '本日のひとこと', zh: '今天的一句話', en: 'A word for tonight' },
 	'rc.stamps': { ja: 'スタンプカード', zh: '集點卡', en: 'Stamp card' },
-	'rc.thanks': { ja: 'お買上げありがとうございました', zh: '謝謝光臨', en: 'Thank you for coming' },
-	'rc.again': { ja: 'またのお越しをお待ちしております', zh: '歡迎再次光臨', en: 'We hope to see you again' },
-	'rc.retry': { ja: 'もう一度、出かける', zh: '再出門一次', en: 'Go out again' },
+	'rc.thanks': { ja: 'お買上げありがとうございました', zh: '謝謝光臨', en: 'Thanks for coming' },
+	'rc.again': { ja: 'またのお越しをお待ちしております', zh: '歡迎再次光臨', en: 'Hope to see you again' },
+	'rc.retry': { ja: 'もう一度、出かける', zh: '再出門一次', en: 'Head out again' },
 	'rc.walk': { ja: 'このまま歩く', zh: '繼續散步', en: 'Keep walking' },
 	'rc.share': { ja: 'レシートを残す', zh: '留下這張收據', en: 'Keep the receipt' },
 	'rc.wd': { ja: '日月火水木金土', zh: '日一二三四五六', en: 'SunMonTueWedThuFriSat' },
@@ -119,21 +119,21 @@ const STRINGS = {
 	// stamp card
 	'st.title': { ja: 'スタンプカード', zh: '集點卡', en: 'Stamp card' },
 	'st.lead': { ja: 'ひと晩に、ひとつずつ。', zh: '一個晚上，一個一個來。', en: 'One night, one stamp at a time.' },
-	'st.full': { ja: 'ぜんぶ、押せました。', zh: '全部蓋滿了。', en: 'Every one of them. Thank you.' },
+	'st.full': { ja: 'ぜんぶ、押せました。', zh: '全部蓋滿了。', en: 'You got every last one. Thank you.' },
 	'st.close': { ja: 'しまう', zh: '收起來', en: 'Put it away' },
 
 	// pause
-	'pause.title': { ja: 'ひとやすみ', zh: '休息一下', en: 'Taking a breather' },
+	'pause.title': { ja: 'ひとやすみ', zh: '休息一下', en: 'Take a breather' },
 	'pause.resume': { ja: 'つづける', zh: '繼續', en: 'Resume' },
 	'pause.photo': { ja: '写真をとる', zh: '拍照', en: 'Photo mode' },
 	'pause.restart': { ja: '最初から', zh: '重新開始', en: 'Start over' },
 	'pause.exit': { ja: 'タイトルへもどる', zh: '回到標題', en: 'Back to title' },
-	'pause.sure': { ja: 'ここまでのおつかいは、消えてしまいます。', zh: '這一趟跑腿的進度會消失。', en: 'This errand will be forgotten.' },
+	'pause.sure': { ja: 'ここまでのおつかいは、消えてしまいます。', zh: '這一趟跑腿的進度會消失。', en: 'You\'ll lose your progress on this errand.' },
 	'yes': { ja: 'はい', zh: '好', en: 'Yes' },
 	'no': { ja: 'やめておく', zh: '先不要', en: 'No' },
 	'pr.title': { ja: '写真プリント', zh: '相片列印', en: 'Photo print' },
 	'pr.save': { ja: '保存する', zh: '儲存', en: 'Save' },
-	'pr.hint': { ja: '保存できないときは、写真を長押し（右クリック）', zh: '存不了的話，長按或右鍵點相片', en: 'If saving is blocked, long-press or right-click the photo' },
+	'pr.hint': { ja: '保存できないときは、写真を長押し（右クリック）', zh: '存不了的話，請長按相片或按右鍵', en: 'Can\'t save? Long-press or right-click the photo' },
 	'pr.close': { ja: 'とじる', zh: '關閉', en: 'Close' },
 	'back': { ja: 'もどる', zh: '返回', en: 'Back' },
 
@@ -167,14 +167,14 @@ const STRINGS = {
 	'ph.exposure': { ja: '明るさ', zh: '亮度', en: 'Light' },
 	'ph.roll': { ja: '傾き', zh: '傾斜', en: 'Tilt' },
 	'ph.pose': { ja: 'ポーズ', zh: '姿勢', en: 'Pose' },
-	'ph.hide': { ja: '表示を消す', zh: '隱藏介面', en: 'Hide this' },
+	'ph.hide': { ja: '表示を消す', zh: '隱藏介面', en: 'Hide controls' },
 	'ph.shutter': { ja: 'シャッター', zh: '快門', en: 'Shutter' },
 	'ph.exit': { ja: 'おわる', zh: '結束', en: 'Done' },
 
 	// something went wrong
 	'fail.sign': { ja: '準備中', zh: '準備中', en: 'Be right back' },
-	'fail.title': { ja: 'お店の明かりが、つきませんでした', zh: '店裡的燈沒有亮起來', en: 'The lights did not come on' },
-	'fail.text': { ja: 'ご迷惑をおかけして、申し訳ございません。', zh: '造成不便，非常抱歉。', en: 'We are sorry for the trouble.' },
+	'fail.title': { ja: 'お店の明かりが、つきませんでした', zh: '店裡的燈沒有亮起來', en: 'The lights didn\'t come on' },
+	'fail.text': { ja: 'ご迷惑をおかけして、申し訳ございません。', zh: '造成不便，非常抱歉。', en: 'Sorry for the trouble.' },
 	'fail.retry': { ja: 'もう一度ためす', zh: '再試一次', en: 'Try again' }
 
 };

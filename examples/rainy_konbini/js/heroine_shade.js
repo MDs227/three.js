@@ -68,9 +68,8 @@ const SWAY = /* glsl */`
 const BODY_VERT = /* glsl */`
 	attribute float aMat;
 	attribute vec3 aTint, aFx;
-	#ifdef CLERK
-		centroid varying vec4 vRest;
-	#else
+	centroid varying vec4 vRest;
+	#ifndef CLERK
 		attribute vec2 aDuv;
 	#endif
 	centroid varying vec2 vDuv;
@@ -81,8 +80,9 @@ const BODY_VERT = /* glsl */`
 	${ SWAY }
 	void main() {
 		vUv = uv;
+		vRest = vec4( position, aMat );
 		#ifdef CLERK
-			vRest = vec4( position, aMat ); vDuv = vec2( 0.0 );
+			vDuv = vec2( 0.0 );
 		#else
 			vDuv = aDuv;
 		#endif
@@ -124,9 +124,25 @@ const BODY_FRAG = /* glsl */`
 	#include <common>
 	#include <fog_pars_fragment>
 	${ LIGHT }
+	centroid varying vec4 vRest;
+	#ifndef CLERK
+		// folds of the loose sweater as heights ( m ) over its rest position: pushed together at the elbows, gathered above
+		// cuffs and hem, pulled from the arm pits
+		float folds( vec3 p ) {
+			float s = abs( p.x ), n = sin( p.x * 17.0 + p.y * 9.0 + 2.0 ) + sin( p.y * 23.0 - p.x * 11.0 + p.z * 13.0 );
+			float a = atan( p.z + 0.015, p.y - 1.240 ), e = ( s - 0.335 ) / 0.062, arm = smoothstep( 0.150, 0.215, s );
+			float sleeve = 0.0052 * exp( - e * e ) * sin( ( s - 0.335 ) * 190.0 + 1.5 * sin( a + 0.6 ) + 0.8 * n )
+				+ 0.0040 * smoothstep( 0.385, 0.470, s ) * smoothstep( 0.484, 0.476, s ) * sin( a * 6.0 + 1.6 * n )
+				+ 0.0026 * smoothstep( 0.49, 0.42, s ) * sin( a * 2.0 + s * 34.0 + n );
+			float b = atan( p.x, p.z ), r = length( vec2( s - 0.128, p.y - 1.165 ) ), t = atan( s - 0.150, 1.185 - p.y );
+			float body = 0.0056 * smoothstep( 1.020, 0.880, p.y ) * smoothstep( 0.846, 0.862, p.y ) * sin( b * 11.0 + 1.7 * n )
+				+ 0.0046 * smoothstep( 0.02, 0.07, r ) * smoothstep( 0.30, 0.10, r ) * sin( t * 9.0 + 0.9 * n + 1.0 )
+				+ 0.0030 * smoothstep( 1.240, 1.10, p.y ) * smoothstep( 0.90, 1.0, p.y ) * sin( p.y * 46.0 - s * 26.0 + 1.4 * n );
+			return mix( body, sleeve, arm );
+		}
+	#endif
 	#ifdef CLERK
 		uniform sampler2D tag;
-		centroid varying vec4 vRest;
 		float band( float x, float w, float a, float b ) { return smoothstep( a - w, a + w, x ) * smoothstep( b + w, b - w, x ); }
 		// the stripes of the shop round chest and sleeves, buttons and seams, drawn from the rest position
 		vec3 dressed( vec3 c ) {
@@ -149,7 +165,17 @@ const BODY_FRAG = /* glsl */`
 			if ( vRest.w > 12.5 ) albedo = texture2D( tag, vUv ).rgb; else if ( vRest.w > 9.5 && vRest.w < 10.5 ) albedo = dressed( albedo );
 		#endif
 		float ao = vFx.x;
+		vec3 shade = vShade;
 		if ( ! gl_FrontFacing ) { N = - N; ao *= 0.4; }
+		#ifndef CLERK
+			if ( vDet.x > 0.5 && vRest.w < 1.5 ) {
+				vec3 px = dFdx( vRest.xyz ), py = dFdy( vRest.xyz ), sx = dFdx( vWorld ), sy = dFdy( vWorld ), r1 = cross( sy, N ), r2 = cross( N, sx );
+				float h = folds( vRest.xyz ), det = dot( sx, r1 ), far = 1.0 - smoothstep( 0.004, 0.014, max( length( px ), length( py ) ) );
+				N = normalize( abs( det ) * N - sign( det ) * far * ( ( folds( vRest.xyz + px ) - h ) * r1 + ( folds( vRest.xyz + py ) - h ) * r2 ) );
+				ao *= 1.0 - 0.42 * far * smoothstep( 0.0006, - 0.0050, h );
+				shade *= mix( vec3( 0.62, 0.64, 0.70 ), vec3( 0.94 ), smoothstep( 2.0, 1.2, nightGain() ) ); // what is turned away from the shop sinks into the night
+			}
+		#endif
 		if ( vPar.y > 0.0 ) {
 			vec2 uv0 = vDuv * vPar.x, a1 = dFdx( vDuv ), a2 = dFdy( vDuv ), e = vec2( 0.012, 0.0 );
 			float h = dot( texture2D( detail, uv0 ), vDet );
@@ -164,7 +190,7 @@ const BODY_FRAG = /* glsl */`
 		}
 		float wet = uWet * vFx.w * ( 0.55 + 0.45 * smoothstep( - 0.2, 0.6, N.y ) );
 		albedo *= mix( vec3( 1.0 ), vec3( 0.66, 0.70, 0.76 ), wet );
-		gl_FragColor = vec4( toonLit( albedo, vShade, N, V, ao, vPar.w, vFx.y, vFx.z + wet * 0.10, 34.0 ), 1.0 );
+		gl_FragColor = vec4( toonLit( albedo, shade, N, V, ao, vPar.w, vFx.y, vFx.z + wet * 0.10, 34.0 ), 1.0 );
 		${ END }
 	}
 `;

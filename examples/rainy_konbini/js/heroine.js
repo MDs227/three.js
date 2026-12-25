@@ -898,10 +898,10 @@ export class Heroine {
 		const w = this._windNow, r = this._root, wx = w.x * r.cy - w.z * r.sy, wz = w.x * r.sy + w.z * r.cy;
 		// open: beside the head, the shaft leaning in over her; into the rain when she runs
 		if ( st.kick > 0 ) { sp.uz.v -= st.kick * 0.35 * run; sp.g[ 1 ].v -= st.kick * 0.10 * run; st.kick = 0; }
-		const tx = clamp( lerp( 0.155, 0.105, run ) - wx * 0.022 - c.turn * 0.5, - 0.2, 0.42 ), tz = clamp( lerp( - 0.075, mix( - 0.05, 0.0, 0.13, 0.21 ), mw ) - wz * 0.020 + clamp( st.a, - 6, 6 ) * - 0.010, - 0.26, 0.42 );
+		const tx = clamp( lerp( 0.275, 0.235, run ) - wx * 0.022 - c.turn * 0.5, - 0.12, 0.50 ), tz = clamp( lerp( - 0.075, mix( - 0.05, 0.0, 0.13, 0.21 ), mw ) - wz * 0.020 + clamp( st.a, - 6, 6 ) * - 0.010, - 0.26, 0.42 );
 		sp.ux.step( tx, h ); sp.uz.step( tz, h );
 		const S = this._US || ( this._US = Q() ); S.slerpQuaternions( ID, uc.w, 0.55 );
-		_a.set( - 0.148, - 0.062 + 0.02 * O.crouch, 0.188 ).applyQuaternion( S ).add( uc.p );
+		_a.set( lerp( - 0.262, - 0.250, run ), lerp( 0.012, 0.030, run ) + 0.02 * O.crouch, lerp( 0.150, 0.172, run ) ).applyQuaternion( S ).add( uc.p ); // the fist beside the shoulder: seen from behind as well
 		// closed: it hangs beside her right leg, the thumb towards the crook, the shaft leaning out and back; in the crouch
 		// the same grip lays it back beside her
 		const kt = O.crouch > 0.02 ? 1 : 0; this._lie = this._gripReset ? kt : clamp( ( this._lie || 0 ) + clamp( kt - ( this._lie || 0 ), - h / 0.70, h / 0.55 ), 0, 1 );

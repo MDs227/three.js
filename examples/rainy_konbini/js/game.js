@@ -10,7 +10,7 @@ import { clamp, damp, ease, lerp, pick, smooth, wrap } from './util.js';
 const LIST = [ 'onigiri', 'tea', 'pudding' ];
 const PICKUP = { onigiri: 'wrap', tea: 'bottle', pudding: 'cup', catfood: 'can' };
 const V = ( x, y, z ) => new THREE.Vector3( x, y, z );
-const _v = V(), _h = V(), _w = V();
+const _v = V(), _h = V(), _w = V(), _a = V();
 const AWAY = { x: 3.4, z: 23.0 };
 
 export class Game {
@@ -74,7 +74,7 @@ export class Game {
 
 	bark( text, seconds = 2.8, who = WHO.mio ) { this.ui.subtitle( { who, text } ); this.barkLeft = seconds; }
 
-	once( key, text, seconds ) { if ( this.said.has( key ) ) return; this.said.add( key ); this.bark( text, seconds ); }
+	once( key, text, seconds, who ) { if ( this.said.has( key ) ) return; this.said.add( key ); this.bark( text, seconds, who ); }
 
 	async say( who, text, choices ) {
 
@@ -167,6 +167,7 @@ export class Game {
 		this.mode = 'play';
 		this.objective( 'go' );
 		this.memo();
+		ui.showMemo(); // she looks at the list as control begins
 		sound.music( 'street' );
 		await ui.fade( 0, skip ? 0 : 500 );
 
@@ -218,7 +219,7 @@ export class Game {
 		if ( id in ITEMS ) {
 
 			if ( this.items.has( id ) || this.paid ) return null;
-			return { label: ITEMS[ id ].label, sub: yen( ITEMS[ id ].price ) };
+			return { label: ITEMS[ id ].label, price: ITEMS[ id ].price, ...PROMPT.take };
 
 		}
 
@@ -655,7 +656,7 @@ export class Game {
 		for ( let i = 0; i < this.waits.length; ) if ( this.waits[ i ].at <= this.clock ) this.waits.splice( i, 1 )[ 0 ].done(); else i ++;
 		if ( this.mode === 'play' && ! ui.blocking && ! this.free ) this.time += dt;
 
-		rig.shift = this.mode === 'title' ? lerp( this.height < 560 && this.width > this.height ? 0.42 : 0.05, this.reelShift || 0.4, rig.portrait ) : 0; // room for the lettering
+		rig.shift = this.mode === 'title' ? lerp( this.height < 560 && this.width > this.height ? 0.42 : 0.05, this.reelShift || 0.4, rig.portrait ) : this.mode === 'play' ? 0.12 * rig.inside * ( 1 - rig.portrait ) : 0; // room for the lettering; indoors she stands left of the middle
 
 		// ---- her
 		const wish = { x: 0, z: 0 }, look = input.consumeLook();
@@ -769,7 +770,7 @@ export class Game {
 		if ( ! inside && this.wasIn ) {
 
 			sound.music( 'street', { fade: 1.6 } );
-			if ( this.paid && ! this.left ) { this.objective( this.met ? 'home' : 'cat' ); if ( cat && ! this.met ) this.wait( 0.9 ).then( () => { sound.meow( 'call' ); cat.meow(); this.once( 'call', CAT.call ); } ); }
+			if ( this.paid && ! this.left ) { this.objective( this.met ? 'home' : 'cat' ); if ( cat && ! this.met ) this.wait( 0.9 ).then( () => { sound.meow( 'call' ); cat.meow(); this.once( 'call', CAT.call, 2.8, WHO.cat ); } ); }
 
 		}
 
@@ -821,13 +822,14 @@ export class Game {
 		}
 
 		this.near = best;
+		this.rig.aim = best ? best.anchor || best.position : null;
 		if ( best ) {
 
-			// next to her, never on her back
-			const p = this._screen( best.position ), her = this._screen( _v.set( player.x, player.y + 1.0, player.z ) ), c = rig.camera;
+			// the string ends on the thing itself; only the card stands next to her, never on her back
+			const p = this._screen( this._anchor( best ) ), her = this._screen( _v.set( player.x, player.y + 1.0, player.z ) ), c = rig.camera;
 			const half = 0.36 * this.height * 0.5 / ( Math.tan( c.fov * Math.PI / 360 ) * Math.max( 0.6, c.position.distanceTo( _v ) ) );
-			if ( Math.abs( p.x - her.x ) < half + 6 ) p.x = her.x + half + 6;
-			ui.prompt( { label: offer.label, sub: offer.sub, x: p.x, y: p.y } );
+			const cardX = Math.abs( p.x - her.x ) < half + 6 ? her.x + half + 6 : p.x;
+			ui.prompt( { label: offer.label, sub: offer.sub, price: offer.price, act: offer.act, x: p.x, y: p.y, cardX } );
 
 		} else ui.prompt( null );
 
@@ -852,6 +854,19 @@ export class Game {
 
 		} else ui.marker( null );
 		void rig;
+
+	}
+
+	/** the spot on a thing that its tag points at */
+	_anchor( it ) {
+
+		const id = it.id, mesh = this.world.items[ id ];
+		if ( mesh ) { mesh.getWorldPosition( _a ); _a.y += id === 'tea' ? 0.12 : 0.04; return _a; }
+		if ( id === 'cat' && this.cat ) return this._catHead( _a );
+		if ( id === 'vending_white' || id === 'vending_red' ) return _a.set( it.position.x, 1.25, 0.78 ); // front of the machine
+		if ( id === 'register' ) return _a.set( 5.068, 1.42, - 5.2 ); // the customer display on the counter
+		if ( id === 'atm' ) return _a.set( 7.29, 1.33, it.position.z + 0.06 ); // its screen
+		return it.position;
 
 	}
 

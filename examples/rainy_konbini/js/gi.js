@@ -120,6 +120,20 @@ export const giChunk = /* glsl */`
 	}
 `;
 
+// Shelves between her and the camera dissolve in a fine grain: two boxes in xz ( minX, maxX, minZ, maxZ ), up to eye level
+const seeThrough = /* glsl */`
+	#include <clipping_planes_fragment>
+	if ( uSeeK.x + uSeeK.y > 0.0 ) {
+
+		vec3 seeP = ( ( vec4( - vViewPosition, 1.0 ) - viewMatrix[ 3 ] ) * viewMatrix ).xyz;
+		vec4 seeA = vec4( seeP.x - uSee[ 0 ].x, uSee[ 0 ].y - seeP.x, seeP.z - uSee[ 0 ].z, uSee[ 0 ].w - seeP.z );
+		vec4 seeB = vec4( seeP.x - uSee[ 1 ].x, uSee[ 1 ].y - seeP.x, seeP.z - uSee[ 1 ].z, uSee[ 1 ].w - seeP.z );
+		float seeK = max( min( min( seeA.x, seeA.y ), min( seeA.z, seeA.w ) ) > 0.0 ? uSeeK.x : 0.0, min( min( seeB.x, seeB.y ), min( seeB.z, seeB.w ) ) > 0.0 ? uSeeK.y : 0.0 );
+		if ( seeP.y > 0.004 && seeP.y < 2.05 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < seeK ) discard;
+
+	}
+`;
+
 const MODES = {
 	volume: 'giVolume( giP, giN )',
 	// thin cloth: what falls on the back shines through
@@ -185,7 +199,8 @@ export class GI {
 			uGiIn: { value: new THREE.Vector3( 1, 1, 1 ) }, // multipliers for flicker and grading
 			uGiOut: { value: new THREE.Vector3( 1.3, 1.3, 1.3 ) }, // the bake is a little darker than the picture we are after
 			uFlash: { value: new THREE.Vector3() }, // radiance of the sky during a lightning flash
-			uGiSpecMax: { value: 2.5 }
+			uGiSpecMax: { value: 2.5 },
+			uSee: { value: [ new THREE.Vector4(), new THREE.Vector4() ] }, uSeeK: { value: new THREE.Vector2() } // set by the camera
 		};
 		this._cube = Array.from( { length: 6 }, () => new THREE.Color() );
 
@@ -229,9 +244,9 @@ export class GI {
 
 	/**
 	 * Lights a Standard, Physical or Lambert material with the bake.
-	 * mode: 'volume' | 'floor' | 'ceil' | 'ground', spec: strength of the environment reflections
+	 * mode: 'volume' | 'floor' | 'ceil' | 'ground', spec: strength of the environment reflections, see: may dissolve
 	 */
-	patch( material, { mode = 'volume', spec = 1 } = {} ) {
+	patch( material, { mode = 'volume', spec = 1, see = false } = {} ) {
 
 		if ( ! material.isMeshStandardMaterial && ! material.isMeshLambertMaterial && ! material.isMeshPhongMaterial ) return material;
 		if ( material.userData.gi ) return material;
@@ -244,12 +259,13 @@ export class GI {
 			before.call( material, shader, renderer );
 			Object.assign( shader.uniforms, this.uniforms, { uGiSpec: { value: spec } } );
 			shader.fragmentShader = shader.fragmentShader
-				.replace( '#include <common>', '#include <common>\nuniform float uGiSpec;\nuniform float uGiSpecMax;\n' + giChunk )
+				.replace( '#include <common>', '#include <common>\nuniform float uGiSpec;\nuniform float uGiSpecMax;\nuniform vec4 uSee[ 2 ];\nuniform vec2 uSeeK;\n' + giChunk )
+				.replace( '#include <clipping_planes_fragment>', see ? seeThrough : '#include <clipping_planes_fragment>' )
 				.replace( '#include <lights_fragment_end>', shade( mode ) );
 
 		};
 
-		material.customProgramCacheKey = () => ( ownKey ?? key.call( material ) ) + '|gi:' + mode;
+		material.customProgramCacheKey = () => ( ownKey ?? key.call( material ) ) + '|gi:' + mode + ( see ? '|see' : '' );
 		material.needsUpdate = true;
 		return material;
 

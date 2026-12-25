@@ -246,8 +246,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 @keyframes obj { from { opacity: 0; transform: translateX(-12px); } }
 .obj:empty { display: none; }
 .hud-pause { display: none; }
+.hud-pause::before { content: ""; position: absolute; inset: 6px; background: rgba(9, 14, 23, .7); z-index: -1; }
 
-[data-device="touch"] .hud-pause { position: absolute; left: calc(var(--sal) + 6px); top: calc(var(--sat) + 6px); width: 48px; height: 48px; display: grid; place-items: center; }
+[data-device="touch"] .hud-pause { position: absolute; left: calc(var(--sal) + 6px); top: calc(var(--sat) + 6px); width: 48px; height: 48px; display: grid; place-items: center; z-index: 0; }
 .hud-pause i { width: 11px; height: 16px; border: solid var(--paper); border-width: 0 2px; opacity: .9; filter: drop-shadow(0 0 3px rgba(7, 12, 20, .9)); }
 .hud-pause:active i { border-color: var(--gold); }
 [data-device="touch"] .obj { left: calc(var(--sal) + 58px); top: calc(var(--sat) + 16px); }
@@ -329,10 +330,11 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 [data-device="touch"] .prompt .cap { min-height: 48px; }
 .prompt .what { display: flex; flex-direction: column; justify-content: center; padding: .3rem .8rem .34rem .7rem; font-size: 1rem; line-height: 1.3; font-weight: 700; }
 .prompt .what .s { font-weight: 400; font-size: .75em; color: var(--ink-2); }
-.prompt .sub2 { font-weight: 400; font-size: .75rem; color: var(--ink-2); }
+.prompt .act-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .55em; font-weight: 400; font-size: .8125rem; color: var(--ink-2); }
+.prompt .what .sub2 .s { display: inline; margin-left: .55em; font-size: .94em; }
 .prompt.off .what .p { color: var(--ink-2); font-weight: 400; }
 .prompt.off .cap { background: var(--ink-2); }
-.prompt .string { position: absolute; left: var(--at, 50%); top: 100%; width: 1px; height: 17px; background: var(--paper); }
+.prompt .string { position: absolute; left: var(--at, 50%); top: 100%; width: 1px; height: var(--len, 26px); background: var(--paper); transform-origin: 50% 0; transform: rotate(var(--ang, 0deg)); filter: drop-shadow(0 0 1px rgba(7, 12, 20, .8)); }
 .prompt .string::after { content: ""; position: absolute; left: -2px; bottom: -4px; width: 5px; height: 5px; border-radius: 50%; background: var(--paper); }
 .prompt.loose .string { display: none; }
 
@@ -354,6 +356,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 .controls ul { display: none; flex-wrap: wrap; justify-content: center; gap: 10px 26px; font-size: .875rem; line-height: 1.5; }
 [data-device="kb"] .controls .kb, [data-device="pad"] .controls .pad, [data-device="touch"] .controls .touch { display: flex; }
 .controls li { display: flex; align-items: center; gap: 9px; }
+.controls li .s { line-height: 1.35; }
+.caps kbd .s { line-height: 1.3; }
 .caps { display: flex; gap: 3px; }
 .caps kbd { min-width: 1.6em; padding: 0 .4em; border: 1px solid rgba(245, 241, 230, .5); font: inherit; font-size: .8125rem; line-height: 1.55; text-align: center; }
 
@@ -924,6 +928,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 .veil > .set-sheet { flex: 0 1 auto; }
 .set-sheet h2 { flex: none; font-size: 1.5rem; line-height: 1.4; letter-spacing: .14em; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .set-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; pointer-events: auto; overscroll-behavior: contain; padding: 0 4px; margin: 0 -4px; }
+.set-body.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 64px), transparent); mask-image: linear-gradient(#000 calc(100% - 64px), transparent); }
 .set-body h3 { padding-top: 14px; font-size: .75rem; line-height: 1.5; letter-spacing: .14em; color: var(--gold); }
 .set-body h3 .s { display: inline; margin-left: .8em; color: var(--rain); font-size: 1em; }
 .set-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 16px; min-height: 52px; border-bottom: 1px solid rgba(245, 241, 230, .1); }
@@ -970,8 +975,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 .ph-row > span { flex: none; min-width: 3.4em; }
 .ph-row .slider { max-width: none; flex: 1; min-width: 0; min-height: 44px; }
 .ph-actions { display: flex; justify-content: center; align-items: center; gap: clamp(6px, 3vw, 34px); width: 100%; font-size: .875rem; }
-.ph-actions .key .p, .ph-shutter .p { white-space: nowrap; }
-.ph-actions .s { display: none; }
+.ph-actions .p, .ph-actions .s { white-space: nowrap; }
 #ui .ph-actions .key { padding-inline: .5rem; }
 #ui .ph-shutter { order: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; font-size: .6875rem; line-height: 1.3; text-align: center; }
 .ph-shutter i { width: 54px; height: 54px; border-radius: 50%; border: 2px solid var(--paper); background: var(--paper); box-shadow: inset 0 0 0 4px var(--night); }
@@ -1013,11 +1017,14 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 #ui .pad-key.umb { grid-column: 2; }
 #ui .pad-key.run { grid-column: 1; grid-row: 2; }
 #ui .pad-key.down { background: var(--paper); color: var(--ink); text-shadow: none; }
-.pad-key .s { display: none; }
+#ui .pad-key .p { line-height: 1.2; white-space: nowrap; }
+.pad-key .s { font-size: .6875rem; font-weight: 400; line-height: 1.3; white-space: nowrap; }
+#ui .pad-key.act .s { font-size: .75rem; }
 
 [data-device="touch"]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 192px); background: none; text-shadow: 0 0 7px var(--night), 0 0 3px var(--night), 0 0 14px var(--night); } /* above stick and keys */
 [data-device="touch"][data-keys]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 230px); }
 [data-device="touch"] .controls { bottom: calc(var(--sab) + 182px); background: none; text-shadow: 0 0 6px var(--night), 0 0 3px var(--night); padding-bottom: 8px; }
+[data-device="touch"] .controls ul { width: fit-content; max-width: 100%; margin: 0 auto; padding: 7px 14px; background: rgba(9, 14, 23, .7); } /* the same dark plate as the next step: the shelves are bright */
 
 @media (max-width: 599px) {
 

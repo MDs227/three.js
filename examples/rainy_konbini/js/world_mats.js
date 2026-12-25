@@ -21,7 +21,7 @@ export function makeMaterials( T, A, gi, U ) {
 		const m = new THREE.MeshStandardMaterial( { vertexColors: true, ...o } );
 		m.name = side + '.' + name;
 		if ( hook ) { m.onBeforeCompile = hook; m.customProgramCacheKey = () => name; }
-		if ( gi ) gi.patch( m, light );
+		if ( gi ) gi.patch( m, { see: side === 'in', ...light } );
 		all[ side ].push( m );
 		return m;
 
@@ -61,8 +61,8 @@ export function makeMaterials( T, A, gi, U ) {
 	} );
 	tiled( out.line, 3 );
 	Object.assign( inn, {
-		floor: tiled( std( 'in', 'floor', { map: T.floor, roughness: 0.3 }, { mode: 'floor', spec: 0 } ), 1.2 ),
-		ceil: tiled( std( 'in', 'ceil', { map: T.ceil, roughness: 0.95 }, { mode: 'ceil', spec: 0 } ), 0.9 ),
+		floor: tiled( std( 'in', 'floor', { map: T.floor, roughness: 0.3 }, { mode: 'floor', spec: 0, see: false } ), 1.2 ),
+		ceil: tiled( std( 'in', 'ceil', { map: T.ceil, roughness: 0.95 }, { mode: 'ceil', spec: 0, see: false } ), 0.9 ),
 		wood: tiled( std( 'in', 'wood', { map: T.wood, roughness: 0.4 } ), 1 ),
 		product: std( 'in', 'product', { map: A.products, roughness: 0.34 }, { spec: 0.7 } ),
 		mags: std( 'in', 'mags', { map: A.mags, roughness: 0.3 }, { spec: 0.7 } ),
@@ -76,6 +76,8 @@ export function makeMaterials( T, A, gi, U ) {
 		const m = new THREE.MeshBasicMaterial( { vertexColors: true, ...o } );
 		m.name = 'lit.' + name;
 		m.userData.bake = { emit };
+		// coloured film in front of the tubes lets less light through: lettering keeps its colour next to the glare
+		if ( name === 'fascia' ) m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace( '#include <map_fragment>', '#include <map_fragment>\n\tfloat film = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ) - min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) );\n\tdiffuseColor.rgb *= mix( 1.0, 0.36, smoothstep( 0.06, 0.40, film ) );' ); };
 		return m;
 
 	};

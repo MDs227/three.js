@@ -89,7 +89,7 @@ async function boot() {
 	loading( 0.9 ); await frame();
 	stage.captureEnv();
 	player = new Player( world );
-	rig = new Rig( world );
+	rig = new Rig( world, stage.gi );
 	input = new Input( { el: canvas, ui } );
 	const art = { covers: covers(), ending: endings(), tin: () => catTin( world.materials.out ) };
 	game = new Game( { stage, rig, player, ui, input, sound, girl, cat, clerk, taxi, art } );

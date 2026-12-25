@@ -18,6 +18,7 @@ import argparse, glob, lzma, os, re, subprocess, sys, tempfile
 
 from fontTools import subset
 from fontTools.fontBuilder import FontBuilder
+from fontTools.merge import Merger
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
@@ -113,7 +114,7 @@ def package_file( src, package, slice_name, weight ):
 	return os.path.join( src, 'node_modules', '@fontsource', package, 'files', f'{package}-{slice_name}-{weight}-normal.woff2' )
 
 
-def cut( path, chars, out ):
+def cut( path, chars, out, flavor = 'woff2' ):
 
 	font = TTFont( path )
 	have = chars & { chr( c ) for c in font.getBestCmap() }
@@ -122,11 +123,40 @@ def cut( path, chars, out ):
 	o.hinting = False
 	o.name_IDs = [ 0, 13, 14 ]  # copyright and licence stay in the file
 	o.notdef_outline = True
-	o.flavor = 'woff2'
+	o.flavor = flavor
+	if flavor is None: o.drop_tables += [ 'vhea', 'vmtx', 'VORG' ]  # parts to be merged: horizontal text only
 	s = subset.Subsetter( o )
 	s.populate( unicodes = [ ord( c ) for c in have ] )
 	s.subset( font )
 	subset.save_font( font, out, o )
+	return have
+
+
+def cut_chinese( src, weight, chars, out ):
+
+	"""The chinese-traditional file lacks most full-width punctuation: fetch what it misses from the numbered slices."""
+
+	main = package_file( src, 'noto-sans-tc', 'chinese-traditional', weight )
+	missing = { c for c in chars if not '\u3040' <= c <= '\u30ff' } - { chr( c ) for c in TTFont( main ).getBestCmap() }  # kana stay Japanese
+	have = set()
+
+	with tempfile.TemporaryDirectory() as tmp:
+
+		parts = [ os.path.join( tmp, 'main.ttf' ) ]
+		have |= cut( main, chars, parts[ 0 ], flavor = None )
+
+		for path in sorted( glob.glob( package_file( src, 'noto-sans-tc', '[0-9]*', weight ) ) ):
+
+			take = missing & { chr( c ) for c in TTFont( path ).getBestCmap() }
+			if not take: continue
+			parts.append( os.path.join( tmp, f'{len( parts )}.ttf' ) )
+			have |= cut( path, take, parts[ -1 ], flavor = None )
+			missing -= take
+
+		font = Merger().merge( parts )
+		font.flavor = 'woff2'
+		font.save( out )
+
 	return have
 
 
@@ -209,15 +239,13 @@ def main():
 	jp = lambda package, weight: package_file( src, package, 'japanese', weight )
 	out = lambda name: os.path.join( OUT, name + '.woff2' )
 
-	tc = package_file( src, 'noto-sans-tc', 'chinese-traditional', 400 )
-	in_tc = { chr( c ) for c in TTFont( tc ).getBestCmap() }
-	kana_in_zh = want[ 'zh' ] - in_tc  # ツキマート inside Chinese text is drawn by the Japanese font
+	chinese = cut_chinese( src, 400, want[ 'zh' ], out( 'tc-400' ) )
+	cut_chinese( src, 700, want[ 'zh' ], out( 'tc-700' ) )
+	kana_in_zh = want[ 'zh' ] - chinese  # ツキマート inside Chinese text is drawn by the Japanese font
 
 	gothic = cut( jp( 'zen-kaku-gothic-new', 400 ), want[ 'ja' ] | kana_in_zh, out( 'gothic-400' ) )
 	cut( jp( 'zen-kaku-gothic-new', 700 ), want[ 'ja' ] | kana_in_zh, out( 'gothic-700' ) )
 	mincho = cut( jp( 'shippori-mincho-b1', 700 ), want[ 'mincho' ], out( 'mincho-700' ) )
-	chinese = cut( tc, want[ 'zh' ], out( 'tc-400' ) )
-	cut( package_file( src, 'noto-sans-tc', 'chinese-traditional', 700 ), want[ 'zh' ], out( 'tc-700' ) )
 	dot = cut( jp( 'dotgothic16', 400 ), want[ 'ja' ] | want[ 'zh' ], out( 'dot-400' ) )
 	dot_tc = from_bitmaps( src, ( want[ 'ja' ] | want[ 'zh' ] ) - dot, out( 'dot-tc' ) )
 

@@ -7,6 +7,15 @@ const _m = new THREE.Matrix4();
 const FLIP = new THREE.Matrix4().makeScale( 1, - 1, 1 );
 export const RIPPLES = 10, SHADOWS = 4;
 
+// averages four rows of the picture into one and leaves the columns alone: a light on wet asphalt runs down, not sideways
+const TALL = /* glsl */`
+	uniform sampler2D tSrc; uniform float uRow; varying vec2 vUv;
+	void main() {
+		vec3 c = ( texture2D( tSrc, vUv + vec2( 0.0, uRow ) ).rgb + texture2D( tSrc, vUv - vec2( 0.0, uRow ) ).rgb ) * 0.35;
+		c += ( texture2D( tSrc, vUv + vec2( 0.0, uRow * 3.0 ) ).rgb + texture2D( tSrc, vUv - vec2( 0.0, uRow * 3.0 ) ).rgb ) * 0.15;
+		gl_FragColor = vec4( min( c, vec3( 24.0 ) ), 1.0 );
+	}`;
+
 export class Mirror {
 
 	constructor( { scale = 0.5, maxHeight = 720 } = {} ) {
@@ -14,6 +23,10 @@ export class Mirror {
 		this.scale = scale; this.maxHeight = maxHeight;
 		this.target = new THREE.WebGLRenderTarget( 4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter } );
 		this.target.depthTexture = new THREE.DepthTexture( 4, 4, THREE.UnsignedIntType );
+		this.tall = [ 0, 1 ].map( () => new THREE.WebGLRenderTarget( 4, 4, { type: THREE.HalfFloatType, depthBuffer: false } ) );
+		this._tall = new THREE.ShaderMaterial( { uniforms: { tSrc: { value: null }, uRow: { value: 1 } }, depthTest: false, depthWrite: false, toneMapped: false, fragmentShader: TALL, vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }' } );
+		this._quad = new THREE.Mesh( new THREE.BufferGeometry().setAttribute( 'position', new THREE.Float32BufferAttribute( [ - 1, - 1, 0, 3, - 1, 0, - 1, 3, 0 ], 3 ) ), this._tall );
+		this._quad.frustumCulled = false; this._flat = new THREE.Camera();
 		this.camera = new THREE.PerspectiveCamera();
 		this.camera.matrixAutoUpdate = false;
 		this.boost = []; // [ material, factor ]: lamps are far brighter than the picture can show, their streaks are not
@@ -24,7 +37,9 @@ export class Mirror {
 	setSize( w, h ) {
 
 		const s = Math.min( this.scale, this.maxHeight / h );
-		this.target.setSize( Math.max( 4, Math.round( w * s ) ), Math.max( 4, Math.round( h * s ) ) );
+		const W = Math.max( 4, Math.round( w * s ) ), H = Math.max( 4, Math.round( h * s ) );
+		this.target.setSize( W, H );
+		this.tall.forEach( ( t, i ) => t.setSize( W, Math.max( 2, Math.ceil( H / 4 ** ( i + 1 ) ) ) ) );
 
 	}
 
@@ -48,6 +63,15 @@ export class Mirror {
 		renderer.setRenderTarget( this.target );
 		renderer.clear();
 		renderer.render( scene, c );
+		let from = this.target;
+		for ( const t of this.tall ) {
+
+			this._tall.uniforms.tSrc.value = from.texture; this._tall.uniforms.uRow.value = 1 / from.height;
+			renderer.setRenderTarget( t ); renderer.render( this._quad, this._flat );
+			from = t;
+
+		}
+
 		renderer.setRenderTarget( old );
 		renderer.toneMapping = tone; renderer.shadowMap.autoUpdate = shadow;
 		this.after?.();
@@ -59,7 +83,7 @@ export class Mirror {
 
 // WET_Q 0 low, 1 medium, 2 high; WET_TAPS: how many looks into the mirror to each side of the middle one
 const chunk = /* glsl */`
-	uniform sampler2D tMirror, tMirrorDepth, tNoise;
+	uniform sampler2D tMirror, tMirrorDepth, tNoise, tTall1, tTall2;
 	uniform mat4 uVP;
 	uniform vec4 uMirrorInfo;	// width, height, near, far of the mirror picture
 	uniform float uFocal, uRainTime, uRainLevel;
@@ -165,14 +189,14 @@ const chunk = /* glsl */`
 		float spread = 2.0 * sigma * ( 0.03 + far ) * uFocal;	// height of the smear on screen
 		// every stone picks its own place in the smear, the film around it blurs a little
 		uv += grain * vec2( 0.07, 0.62 ) * spread;
-		float r = spread * 0.62, lod = max( 0.0, log2( r * uMirrorInfo.y / ( 1.5 * float( WET_TAPS ) ) ) );
+		float r = spread * 0.62, lod = clamp( 0.5 * log2( max( 1.0, r * uMirrorInfo.y / float( WET_TAPS ) ) ), 0.0, 2.0 );
 		vec3 c = vec3( 0.0 );
 		float w = 0.0;
 		for ( int i = - WET_TAPS; i <= WET_TAPS; i ++ ) {
 
 			float o = float( i ) / float( WET_TAPS ), g = exp( - 2.4 * o * o );
-			vec2 s = uv + vec2( 0.0, o * r );
-			c += textureLod( tMirror, clamp( s, 0.001, 0.999 ), lod ).rgb * g; w += g;
+			vec2 s = clamp( uv + vec2( 0.0, o * r ), 0.001, 0.999 );
+			c += ( lod < 1.0 ? mix( textureLod( tMirror, s, 0.0 ).rgb, textureLod( tTall1, s, 0.0 ).rgb, lod ) : mix( textureLod( tTall1, s, 0.0 ).rgb, textureLod( tTall2, s, 0.0 ).rgb, lod - 1.0 ) ) * g; w += g;
 
 		}
 
@@ -195,7 +219,7 @@ export class Wet {
 
 		this.mirror = mirror; this.quality = quality; this.materials = [];
 		this.uniforms = {
-			tMirror: { value: mirror.target.texture }, tMirrorDepth: { value: mirror.target.depthTexture }, tNoise: { value: T.noise },
+			tMirror: { value: mirror.target.texture }, tMirrorDepth: { value: mirror.target.depthTexture }, tNoise: { value: T.noise }, tTall1: { value: mirror.tall[ 0 ].texture }, tTall2: { value: mirror.tall[ 1 ].texture },
 			uVP: { value: new THREE.Matrix4() }, uMirrorInfo: { value: new THREE.Vector4( 1, 1, 0.1, 100 ) }, uFocal: { value: 1 },
 			uRainTime: { value: 0 }, uRainLevel: { value: 1 }, uMirrorGain: { value: 1 },
 			uRipple: { value: Array.from( { length: RIPPLES }, () => new THREE.Vector4() ) },
@@ -210,9 +234,9 @@ export class Wet {
 
 		if ( Math.abs( x ) < 8.4 && z < 1.4 || z > 8.85 && z < 11.9 || z > 22.05 ) return 0;
 		const g = ( c, k ) => Math.exp( - Math.pow( ( z - c ) * k, 2 ) );
-		const low = 0.20 * ( g( 14.1, 1.7 ) + g( 15.8, 1.7 ) + g( 18.4, 1.7 ) + g( 20, 1.7 ) ) + 0.24 * ( g( 12.35, 2.6 ) + g( 21.65, 2.6 ) + g( 8.3, 1.8 ) ) + ( Math.abs( x + 4 ) < 15 ? 0.10 * g( 5.9, 0.55 ) : 0 );
+		const low = 0.20 * ( g( 14.1, 1.7 ) + g( 15.8, 1.7 ) + g( 18.4, 1.7 ) + g( 20, 1.7 ) ) + 0.24 * ( g( 12.35, 2.6 ) + g( 21.65, 2.6 ) + g( 8.3, 1.8 ) ) + ( Math.abs( x + 4 ) < 15 ? 0.045 * g( 5.9, 0.55 ) : 0 );
 		const level = this._noise( x * 0.045, z * 0.045, 0 ) * 0.72 + this._noise( x * 0.31 + 0.4, z * 0.31 + 0.4, 1 ) * 0.28 + low;
-		return Math.min( 1, Math.max( 0, ( level - 0.645 ) / 0.07 ) );
+		return Math.min( 1, Math.max( 0, ( level - 0.65 ) / 0.11 ) );
 
 	}
 
@@ -273,9 +297,9 @@ export class Wet {
 					float z = vWet.z, low = 0.0;
 					low += 0.20 * ( exp( - pow( ( z - 14.1 ) * 1.7, 2.0 ) ) + exp( - pow( ( z - 15.8 ) * 1.7, 2.0 ) ) + exp( - pow( ( z - 18.4 ) * 1.7, 2.0 ) ) + exp( - pow( ( z - 20.0 ) * 1.7, 2.0 ) ) );
 					low += 0.24 * ( exp( - pow( ( z - 12.35 ) * 2.6, 2.0 ) ) + exp( - pow( ( z - 21.65 ) * 2.6, 2.0 ) ) + exp( - pow( ( z - 8.3 ) * 1.8, 2.0 ) ) );
-					low += 0.10 * exp( - pow( ( z - 5.9 ) * 0.55, 2.0 ) ) * step( abs( vWet.x + 4.0 ), 15.0 );
+					low += 0.045 * exp( - pow( ( z - 5.9 ) * 0.55, 2.0 ) ) * step( abs( vWet.x + 4.0 ), 15.0 );
 					float level = nA.r * 0.72 + nB.g * 0.28 + low;
-					float puddle = ${ n( K.puddle ) } * smoothstep( 0.645, 0.715, level ) * smoothstep( 0.55, 0.9, wet );
+					float puddle = ${ n( K.puddle ) } * smoothstep( 0.65, 0.76, level ) * smoothstep( 0.55, 0.9, wet );
 					float damp = smoothstep( 0.50, 0.68, level );
 					diffuseColor.rgb *= mix( 1.0, ${ n( K.dark ) } * ( 1.06 - 0.22 * damp ), wet );
 					diffuseColor.rgb *= mix( 1.0, 0.55, puddle );` }
@@ -296,16 +320,20 @@ export class Wet {
 						vec2 grain = clamp( st, - 1.5, 1.5 ) * ${ n( K.grain ) } * ( 1.0 - puddle );
 						float lost = 1.0;
 						vec2 rip = ripples( vWet.xz, cell, lost ) * wet;
-						// the wind keeps the water moving: long low waves and short ones across them
-						vec2 w0 = texture2D( tNoise, vWet.xz * vec2( 0.21, 0.34 ) + vec2( uRainTime * 0.011, uRainTime * 0.017 ) ).rg, w1 = texture2D( tNoise, vWet.xz * vec2( 0.55, 1.05 ) - vec2( uRainTime * 0.019, uRainTime * 0.027 ) ).gr;
-						vec2 wave = ( w0 - 0.5 ) * 0.030 + ( w1 - 0.5 ) * 0.020;
-						vec2 wob = rip * mix( 0.05, 0.11, puddle ) + wave * puddle;
-						float sigma = mix( ${ n( K.sigma ) } * mix( 1.15, 0.7, damp ), 0.007 + 0.034 * lost * uRainLevel, puddle );
+						// the wind wrinkles the water: a hand's breadth and a finger's breadth; what is too fine to see blurs downwards
+						float fine = smoothstep( 0.030, 0.008, cell );
+						vec2 w0 = texture2D( tNoise, vWet.xz * vec2( 0.62, 1.10 ) + vec2( uRainTime * 0.026, uRainTime * 0.041 ) ).rg, w1 = texture2D( tNoise, vWet.xz * vec2( 1.7, 3.1 ) - vec2( uRainTime * 0.06, uRainTime * 0.09 ) ).gr;
+						vec2 wave = ( w0 - 0.5 ) * 0.014 + ( w1 - 0.5 ) * 0.016 * fine;
+						vec2 wob = rip * mix( 0.05, 0.10, puddle ) + wave * mix( 0.35, 1.0, puddle );
+						float sigma = mix( ${ n( K.sigma ) } * mix( 1.15, 0.7, damp ), 0.008 + 0.030 * lost * uRainLevel + 0.008 * ( 1.0 - fine ), puddle );
 						float share = mix( ${ n( K.film ) } * mix( 0.7, 1.15, damp ) * ( 0.05 + 1.5 * F ), 0.06 + 1.15 * F, puddle ) * mix( 0.25, 1.0, wet );
-						share *= 1.0 + 0.75 * clamp( st.x, - 1.0, 1.0 ) * ( 1.0 - puddle ) * ${ n( K.grain ) };
+						share *= 1.0 + 0.95 * clamp( st.x, - 1.0, 1.0 ) * ( 1.0 - puddle ) * ${ n( K.grain ) };
 						share *= 1.0 + dot( rip, rip ) * 0.8;` }
 						share = clamp( share, 0.0, 0.92 );
 						vec3 m = mirrorColor( vWet, wDist, sigma, wob, grain ) * uMirrorGain;
+						${ floor ? '' : `// light on dark water: lamps keep their glare, dim walls sink into the asphalt
+						float ml = dot( m, vec3( 0.30, 0.59, 0.11 ) );
+						m = max( vec3( 0.0 ), mix( vec3( ml ), m, 1.10 ) ) * vec3( 1.04, 0.99, 0.98 ) * mix( 0.62, 1.75, smoothstep( 0.10, 0.95, ml ) );` }
 						outgoingLight = outgoingLight * ( 1.0 - share ) + m * share * mix( 1.0, shadeK, 0.35 );
 					}
 					#include <opaque_fragment>` );

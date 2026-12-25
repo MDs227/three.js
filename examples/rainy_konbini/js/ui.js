@@ -275,7 +275,7 @@ export class UI {
 	/** A label that follows the language, for controls built outside this file. */
 	label( key ) {
 
-		return tx( key, { one: true } );
+		return tx( key );
 
 	}
 
@@ -636,6 +636,7 @@ export class UI {
 		this.$hud.classList.toggle( 'in', on );
 		this.$hints.classList.toggle( 'in', on );
 		this.root.toggleAttribute( 'data-hud', on );
+		if ( on && this._memoLater ) this.showMemo();
 		if ( on && settings.hints && ! this._hinted ) this._controls();
 
 	}
@@ -651,6 +652,7 @@ export class UI {
 		this.$obj.classList.remove( 'on' );
 		reflow( this.$obj );
 		this.$obj.classList.add( 'on' );
+		if ( this._memo.open ) this._clearMemo();
 
 	}
 
@@ -662,6 +664,7 @@ export class UI {
 
 			this.$memo.hidden = true;
 			m.key = null;
+			this._memoLater = false;
 			return;
 
 		}
@@ -693,8 +696,26 @@ export class UI {
 		m.tab.setAttribute( 'aria-label', `${ plain( 'hud.memo' ) } ${ must.filter( it => it.done ).length } / ${ must.length }` );
 		m.items = data.items.map( it => ( { ...it } ) );
 		this._cash( data.money );
-		if ( this._hudOn ) this._openMemo( true, 6000 );
-		else this._memoLater = true;
+		this.showMemo();
+
+	}
+
+	/** Open the memo by itself for a moment; with the hud away, as soon as it is back. */
+	showMemo() {
+
+		this._memoLater = ! this._hudOn;
+		if ( this._hudOn && ! this.$memo.hidden ) this._openMemo( true, 6000 );
+
+	}
+
+	// the open slip must never lie over the strip with the next step
+	_clearMemo() {
+
+		this.$memo.style.top = '';
+		if ( ! this.$obj.firstChild ) return;
+		const o = this.$obj.getBoundingClientRect();
+		const left = innerWidth - this._memo.paper.offsetWidth - 20; // where the paper ends up once it has slid out
+		if ( left < o.right + 18 && this.$memo.offsetTop < o.bottom + 16 ) this.$memo.style.top = Math.ceil( o.bottom + 16 ) + 'px';
 
 	}
 
@@ -723,6 +744,7 @@ export class UI {
 		const m = this._memo;
 		clearTimeout( m.timer );
 		m.open = open;
+		if ( open ) this._clearMemo();
 		this.$memo.classList.toggle( 'open', open );
 		m.tab.setAttribute( 'aria-expanded', open );
 		if ( open && ms ) m.timer = setTimeout( () => this._openMemo( false ), ms );
@@ -765,6 +787,7 @@ export class UI {
 
 				st.key = null;
 				e.classList.remove( 'in' );
+				this._actLabel( null );
 
 			}
 
@@ -772,15 +795,16 @@ export class UI {
 
 		}
 
-		const key = JSON.stringify( [ p.label, p.sub, !! p.disabled, settings.lang ] );
+		const key = JSON.stringify( [ p.label, p.sub, p.price, p.act, !! p.disabled, settings.lang ] );
 
 		if ( key !== st.key ) {
 
 			st.key = key;
 			e.replaceChildren(
 				h( 'span.cap', null, h( 'b.kb', null, 'E' ), h( 'b.pad', null, 'A' ), h( 'b.touch' ) ),
-				h( 'span.what', null, tx( p.label ), p.sub ? tx( p.sub, { cls: 'sub2', one: true } ) : null ),
+				h( 'span.what', null, tx( p.label ), p.sub ? h( 'span.act-line', null, p.price ? h( 'span.num', null, yen( p.price ) ) : null, tx( p.sub, { cls: 'sub2' } ) ) : null ),
 				h( 'i.string' ) );
+			this._actLabel( p.act );
 			e.classList.toggle( 'off', !! p.disabled );
 			st.w = e.offsetWidth;
 			st.hh = e.offsetHeight;
@@ -788,18 +812,32 @@ export class UI {
 
 		}
 
-		// hangs on a string above the thing, and never leaves the screen
+		// hangs on a string above the thing, and never leaves the screen. The card may stand aside (cardX): the string still ends on the thing
 		const W = innerWidth, H = innerHeight, m = 12, drop = 26;
 		const x = Number.isFinite( p.x ) ? p.x : W / 2, y = Number.isFinite( p.y ) ? p.y : H * 0.6;
-		const left = Math.round( clamp( x - st.w / 2, m, Math.max( m, W - m - st.w ) ) );
+		const cx = Number.isFinite( p.cardX ) ? p.cardX : x;
+		const mr = this.$memo.hidden ? m : 42; // the tab of the memo stays clear
+		const left = Math.round( clamp( cx - st.w / 2, m, Math.max( m, W - mr - st.w ) ) );
 		const top = Math.round( clamp( y - st.hh - drop, m, Math.max( m, H - m - st.hh ) ) );
-		const at = clamp( x - left, 6, st.w - 6 ), slack = Math.abs( x - left - at ) > 1 || Math.abs( y - st.hh - drop - top ) > 1;
-		const sig = left + ',' + top + ',' + Math.round( at ) + slack;
+		const at = Math.round( clamp( x - left, 8, st.w - 8 ) );
+		const dx = x - left - at, dy = y - top - st.hh;
+		const len = Math.round( Math.hypot( dx, dy ) ), ang = Math.round( Math.atan2( - dx, dy ) * 573 ) / 10;
+		const sig = [ left, top, at, len, ang ].join();
 		if ( sig === st.sig ) return;
 		st.sig = sig;
 		e.style.transform = `translate3d(${ left }px,${ top }px,0)`;
-		e.style.setProperty( '--at', Math.round( at ) + 'px' );
-		e.classList.toggle( 'loose', slack );
+		e.style.setProperty( '--at', at + 'px' );
+		e.style.setProperty( '--len', len + 'px' );
+		e.style.setProperty( '--ang', ang + 'deg' );
+		e.classList.toggle( 'loose', dy < 6 ); // the card covers the thing: no string to show
+
+	}
+
+	// the round button on a phone says what it would do
+	_actLabel( act ) {
+
+		const e = this.$pad.querySelector( '.pad-key.act .tx' );
+		if ( e ) setText( e, act || 'hint.act' );
 
 	}
 
@@ -877,8 +915,8 @@ export class UI {
 	_controls() {
 
 		this._hinted = true;
-		const key = ( ...caps ) => h( 'span.caps', null, caps.map( c => h( 'kbd', null, typeof c === 'string' ? c : tx( c.k, { one: true } ) ) ) );
-		const row = ( cap, what ) => h( 'li', null, cap, tx( what, { one: true } ) );
+		const key = ( ...caps ) => h( 'span.caps', null, caps.map( c => h( 'kbd', null, typeof c === 'string' ? c : tx( c.k ) ) ) );
+		const row = ( cap, what ) => h( 'li', null, cap, tx( what ) );
 		const list = {
 			kb: [ row( key( 'W', 'A', 'S', 'D' ), 'hint.walk' ), row( key( { k: 'hint.drag' } ), 'hint.look' ), row( key( 'Shift' ), 'hint.run' ), row( key( 'E' ), 'hint.act' ), row( key( 'Q' ), 'hint.umbrella' ), row( key( 'Tab' ), 'hint.memo' ), row( key( 'P' ), 'hint.photo' ) ],
 			pad: [ row( key( 'L' ), 'hint.walk' ), row( key( 'R' ), 'hint.look' ), row( key( 'RB' ), 'hint.run' ), row( key( 'A' ), 'hint.act' ), row( key( 'X' ), 'hint.umbrella' ), row( key( 'Y' ), 'hint.photo' ) ],
@@ -2114,7 +2152,7 @@ export class UI {
 
 			const choice = ( key, values ) => {
 
-				const keys = values.map( v => h( 'button', { 'data-v': v, onclick: () => set( key, v ) }, tx( `set.${ key }.${ v }`, { one: true } ) ) );
+				const keys = values.map( v => h( 'button', { 'data-v': v, onclick: () => set( key, v ) }, tx( `set.${ key }.${ v }`, { one: key === 'lang' } ) ) );
 				watch( key, () => keys.forEach( b => b.setAttribute( 'aria-pressed', b.dataset.v === settings[ key ] ) ) );
 				return row( key, h( 'div.seg', { role: 'group', 'aria-labelledby': 'set-' + key }, keys ) );
 
@@ -2160,6 +2198,12 @@ export class UI {
 				body,
 				h( 'button.key.solid.set-done', { onclick: close }, tx( 'set.close' ) ) ) );
 			body.querySelector( '[aria-pressed="true"]' )?.setAttribute( 'data-first', '' );
+			// the lower edge fades while the list goes on below it
+			const more = () => body.classList.toggle( 'more', body.scrollTop + body.clientHeight < body.scrollHeight - 2 );
+			body.addEventListener( 'scroll', more, { passive: true } );
+			const sized = window.ResizeObserver && new ResizeObserver( more );
+			sized?.observe( body );
+			off.push( () => sized?.disconnect() );
 			return { onCancel: close };
 
 		} ) );
@@ -2293,7 +2337,7 @@ export class UI {
 				onChange?.( key, n );
 
 			} } );
-			return h( 'div.ph-row', null, h( 'span', null, tx( 'ph.' + key, { one: true } ) ), s.el );
+			return h( 'div.ph-row', null, h( 'span', null, tx( 'ph.' + key ) ), s.el );
 
 		};
 
@@ -2324,7 +2368,7 @@ export class UI {
 
 		};
 
-		const shutter = h( 'button.ph-shutter', { 'data-first': true, 'aria-label': plain( 'ph.shutter' ), onclick: shoot }, h( 'i' ), tx( 'ph.shutter', { one: true } ) );
+		const shutter = h( 'button.ph-shutter', { 'data-first': true, 'aria-label': plain( 'ph.shutter' ), onclick: shoot }, h( 'i' ), tx( 'ph.shutter' ) );
 		el.append(
 			h( 'i.ph-frame', { 'aria-hidden': 'true' } ),
 			h( 'div.ph-controls', null,
@@ -2339,11 +2383,11 @@ export class UI {
 						this._snd( 'tick' );
 						onChange?.( 'pose', ++ pose );
 
-					} }, tx( 'ph.pose', { one: true } ) ),
-					h( 'button.key', { onclick: () => hide( true ) }, tx( 'ph.hide', { one: true } ) ),
+					} }, tx( 'ph.pose' ) ),
+					h( 'button.key', { onclick: () => hide( true ) }, tx( 'ph.hide' ) ),
 					shutter,
-					h( 'button.key', { onclick: exit }, tx( 'ph.exit', { one: true } ) ) ) ),
-			h( 'button.ph-back', { 'aria-label': plain( 'back' ), tabindex: - 1, onclick: () => hide( false ) }, tx( 'back', { one: true } ) ),
+					h( 'button.key', { onclick: exit }, tx( 'ph.exit' ) ) ) ),
+			h( 'button.ph-back', { 'aria-label': plain( 'back' ), tabindex: - 1, onclick: () => hide( false ) }, tx( 'back' ) ),
 			flash );
 		this.root.setAttribute( 'data-photo', '' );
 		const bare = () => el.classList.contains( 'bare' );

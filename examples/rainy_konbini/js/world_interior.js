@@ -195,6 +195,7 @@ export function buildInterior( ctx ) {
 		}
 
 		collide( cx - 0.47, cx + 0.47, Z0 - 0.4, Z1 + 0.4, 1.6 );
+		ctx.colliders[ ctx.colliders.length - 1 ].fade = true; // dissolves when it stands between her and the camera
 
 	};
 

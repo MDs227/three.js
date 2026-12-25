@@ -4,14 +4,16 @@ import { clamp, damp, ease, lerp, smooth, wrap } from './util.js';
 
 const SHOP = { x0: - 7.62, x1: 7.62, z0: - 11.55, z1: - 0.32, y1: 2.72 };
 const DOOR = [ 2.55, 4.45 ], PORCH = 4.6; // the camera may follow her through the open door, from this far out
-const LIFTS = [ 0, 0.15, 0.3, 0.45, 0.6, 0.75 ], BOOMS = [ 1, 0.82, 0.66, 0.52 ], SWING = [ 0.35, - 0.35, 0.7, - 0.7, 1.05, - 1.05, 1.4, - 1.4 ];
+const LIFTS = [ 0, 0.15, 0.3, 0.45, 0.6, 0.75 ], BOOMS = [ 1, 0.82, 0.66, 0.52, 0.42 ], SWING = [ 0.35, - 0.35, 0.7, - 0.7, 1.05, - 1.05, 1.4, - 1.4 ];
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _up = new THREE.Vector3( 0, 1, 0 );
 
 export class Rig {
 
-	constructor( world ) {
+	constructor( world, gi = null ) {
 
 		this.world = world;
+		this.see = gi && { box: gi.uniforms.uSee.value, k: gi.uniforms.uSeeK.value, racks: world.colliders.filter( c => c.fade ).map( c => ( { c, k: 0 } ) ) };
+		this.aim = null; // what she stands in front of
 		this.camera = new THREE.PerspectiveCamera( 45, 1, 0.08, 220 );
 		this.camera.layers.enable( 2 );
 		this.yaw = Math.PI; this.pitch = 0.16; this.zoom = 1; this.dist = 4; this.boom = 4;
@@ -37,7 +39,7 @@ export class Rig {
 	}
 
 	/** stand behind her */
-	snap( p, { yaw = p.yaw, pitch = 0.16 } = {} ) {
+	snap( p, { yaw = p.yaw, pitch = p.inside ? 0.11 : 0.16 } = {} ) {
 
 		this.yaw = yaw; this.pitch = pitch; this.shotNow = null; this.blend = 0; this.from = null; this.idle = 9; this.cutNow = true;
 		this.inside = p.inside ? 1 : 0;
@@ -64,7 +66,15 @@ export class Rig {
 
 			const d = wrap( p.yaw - this.yaw ), k = Math.max( 0, Math.cos( d * 0.5 ) ) * smooth( 0.9, 2.2, this.idle );
 			this.yaw = wrap( this.yaw + d * ( 1 - Math.exp( - 0.95 * k * Math.min( 1, p.speed / 3 ) * dt ) ) );
-			this.pitch = damp( this.pitch, lerp( 0.13, 0.2, this.inside ), 0.35 * k, dt );
+			this.pitch = damp( this.pitch, lerp( 0.13, 0.11, this.inside ), 0.35 * k, dt );
+
+		}
+
+		// she stands before something: step to her side, or she hides it
+		if ( this.aim && ! moving && p.speed < 0.4 && this.idle > 0.7 ) {
+
+			const x = this.aim.x - p.x, z = this.aim.z - p.z, to = Math.hypot( x, z ) > 0.3 ? Math.atan2( x, z ) : p.yaw, d = wrap( to + 0.40 * ( 1 - 0.5 * this.portrait ) - this.yaw );
+			if ( Math.abs( d ) < 1.5 ) this.yaw = wrap( this.yaw + d * ( 1 - Math.exp( - 1.6 * smooth( 0.7, 1.7, this.idle ) * dt ) ) );
 
 		}
 
@@ -75,7 +85,7 @@ export class Rig {
 
 	}
 
-	_side() { return this.side * lerp( 1, 0.55, this.inside ) * ( 1 - this.portrait ); }
+	_side() { return lerp( this.side, 0.40, this.inside ) * ( 1 - this.portrait ); }
 
 	/** a point beside her at shoulder height, seen from behind at this yaw */
 	_pivot( yaw, out ) { const side = this._side(); return out.set( this.target.x - Math.cos( yaw ) * side, this.target.y, this.target.z + Math.sin( yaw ) * side ); }
@@ -90,7 +100,7 @@ export class Rig {
 		let cost = Infinity;
 		for ( const up of LIFTS ) for ( const len of BOOMS ) {
 
-			const c = ( 1 - len ) * 1.1 + up * 0.62 - ( view && view.up === up && view.len === len ? 0.05 : 0 );
+			const c = ( 1 - len ) * 1.0 + up * 0.85 - ( view && view.up === up && view.len === len ? 0.05 : 0 );
 			if ( c >= cost ) continue;
 			const a = this.pitch + up, h = Math.cos( a ) * want * len, x = o.x + sx * h, y = o.y + Math.sin( a ) * want * len, z = o.z + sz * h;
 			if ( y > SHOP.y1 || y < 0.2 || x < SHOP.x0 || x > SHOP.x1 || z < SHOP.z0 || z > SHOP.z1 && ! this._doorway( o.x + sx * h * ( o.z / ( o.z - z ) ) ) ) continue;
@@ -111,7 +121,7 @@ export class Rig {
 		const dx = tx - x, dy = ty - y, dz = tz - z;
 		for ( const c of this.world.colliders ) {
 
-			if ( c.off || c.maxY < 0.98 || c.maxY > 90 && c.limit ) continue;
+			if ( c.off || c.fade || c.maxY < 0.98 || c.maxY > 90 && c.limit ) continue;
 			let t0 = 0, t1 = 1;
 			for ( let i = 0; i < 3 && t0 < t1; i ++ ) {
 
@@ -173,6 +183,41 @@ export class Rig {
 
 	}
 
+	/** shelves dissolve while they stand between the camera and what it looks at, or around the camera */
+	_dissolve( dt, cam, at ) {
+
+		const S = this.see;
+		if ( ! S ) return;
+		const dx = at.x - cam.x, dz = at.z - cam.z, l = Math.hypot( dx, dz ) || 1, rx = dz / l * 0.45, rz = - dx / l * 0.45;
+		for ( const r of S.racks ) {
+
+			const { minX, maxX, minZ, maxZ } = r.c, inX = cam.x > minX - 0.2 && cam.x < maxX + 0.2, inZ = cam.z > minZ - 0.2 && cam.z < maxZ + 0.2;
+			let hit = inX && inZ;
+			for ( let i = - 1; i < 2 && ! hit; i ++ ) {
+
+				let t0 = 0, t1 = 0.96;
+				for ( const [ v, d, a, b ] of [ [ cam.x, dx + rx * i, minX, maxX ], [ cam.z, dz + rz * i, minZ, maxZ ] ] ) {
+
+					if ( Math.abs( d ) < 1e-6 ) { if ( v < a || v > b ) t0 = 2; continue; }
+					const p = ( a - v ) / d, q = ( b - v ) / d;
+					t0 = Math.max( t0, Math.min( p, q ) ); t1 = Math.min( t1, Math.max( p, q ) );
+
+				}
+
+				hit = t0 < t1;
+
+			}
+
+			r.k = ! dt || this.cutNow ? + hit : damp( r.k, + hit, hit ? 11 : 6, dt );
+			if ( r.k < 0.01 && ! hit ) r.k = 0;
+
+		}
+
+		S.racks.sort( ( a, b ) => b.k - a.k );
+		for ( let i = 0; i < 2; i ++ ) { const r = S.racks[ i ]; if ( ! r ) break; S.box[ i ].set( r.c.minX - 0.02, r.c.maxX + 0.02, r.c.minZ - 0.05, r.c.maxZ + 0.05 ); S.k.setComponent( i, r.k > 0.985 ? 1 : r.k ); }
+
+	}
+
 	_doorway( x ) { const d = this.world.door; return !! d && d.open > 0.55 && x > DOOR[ 0 ] && x < DOOR[ 1 ]; }
 
 	/** how far a camera can go back along a ray before it hits something */
@@ -196,7 +241,7 @@ export class Rig {
 		if ( ! inside && dy > 0 && o.z < 1.5 && Math.abs( o.x ) < 8.6 ) best = Math.min( best, ( 2.82 - o.y ) / dy );
 		for ( const c of this.world.colliders ) {
 
-			if ( c.off || c.maxY < 1.05 || c.maxY > 90 && c.limit ) continue;
+			if ( c.off || c.fade || c.maxY < 1.05 || c.maxY > 90 && c.limit ) continue;
 			let t0 = 0, t1 = best;
 			for ( const [ v, d, a, b ] of [ [ o.x, dx, c.minX - pad, c.maxX + pad ], [ o.z, dz, c.minZ - pad, c.maxZ + pad ], [ o.y, dy, - 1, c.maxY + 0.06 ] ] ) {
 
@@ -304,6 +349,7 @@ export class Rig {
 		this._shift = dt && ! this.cutNow ? damp( this._shift, this.shift, 3, dt ) : this.shift;
 		cam.projectionMatrix.elements[ 8 ] = - this._shift; cam.projectionMatrixInverse.copy( cam.projectionMatrix ).invert();
 		cam.updateMatrixWorld();
+		this._dissolve( dt, cam.position, look );
 
 	}
 
