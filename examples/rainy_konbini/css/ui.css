@@ -53,7 +53,7 @@ html {
 html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; background: var(--night); }
 
 #app { position: fixed; inset: 0; }
-#app canvas { display: block; touch-action: none; outline: none; }
+#app canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; } /* its own pixels follow the pixel ratio */
 
 #ui {
 	position: fixed;
@@ -410,6 +410,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 .sub .tx { display: inline; }
 .sub .s { color: #c3ced8; }
 [data-bars] .sub { background: none; padding-bottom: calc(var(--sab) + clamp(8px, 2.4vh, 24px)); }
+[data-keys]:not([data-bars]):not([data-device="touch"]) .sub { padding-bottom: calc(var(--sab) + 78px); }
 
 .say { display: flex; align-items: flex-end; justify-content: center; padding: 25vh var(--right) 0 var(--left); overflow-y: auto; background: radial-gradient(64% 62% at 34% 104%, rgba(7, 12, 20, .9), rgba(7, 12, 20, .74) 48%, rgba(7, 12, 20, .3) 76%, rgba(7, 12, 20, 0)), linear-gradient(0deg, rgba(7, 12, 20, .5), rgba(7, 12, 20, 0) 38%); cursor: default; }
 .say-box { position: relative; width: 100%; max-width: 44rem; margin-top: auto; padding: 0 2rem calc(var(--sab) + clamp(30px, 8vh, 84px)) 0; min-height: clamp(150px, 31vh, 300px); }
@@ -1014,11 +1015,14 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 #ui .pad-key.down { background: var(--paper); color: var(--ink); text-shadow: none; }
 .pad-key .s { display: none; }
 
+[data-device="touch"]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 192px); background: none; text-shadow: 0 0 7px var(--night), 0 0 3px var(--night), 0 0 14px var(--night); } /* above stick and keys */
+[data-device="touch"][data-keys]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 230px); }
 [data-device="touch"] .controls { bottom: calc(var(--sab) + 182px); background: none; text-shadow: 0 0 6px var(--night), 0 0 3px var(--night); padding-bottom: 8px; }
 
 @media (max-width: 599px) {
 
-	[data-device="touch"] .memo { top: calc(var(--sat) + 92px); }
+	.memo { top: calc(var(--sat) + 92px); } /* below the strip with the next step */
+	[data-keys]:not([data-bars]):not([data-device="touch"]) .sub { padding-bottom: calc(var(--sab) + 148px); }
 
 }
 
@@ -1028,6 +1032,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 	#ui .pad-key.act { grid-column: 3; grid-row: 1; }
 	#ui .pad-key.umb { grid-column: 1; grid-row: 1; }
 	#ui .pad-key.run { grid-column: 2; grid-row: 1; }
+	[data-device="touch"]:not([data-bars]) .sub { padding: 0 calc(var(--sar) + 262px) calc(var(--sab) + 18px) calc(var(--sal) + 150px); } /* between stick and keys */
+	[data-device="touch"][data-keys]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 46px); }
 	[data-device="touch"] .controls { bottom: calc(var(--sab) + 6px); padding-inline: calc(var(--sal) + 150px) calc(var(--sar) + 290px); }
 	.memo { top: calc(var(--sat) + 8px); }
 	.memo-body { padding: 8px 12px 6px 10px; }
@@ -1039,7 +1045,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 
 @media (max-height: 640px) and (orientation: portrait) {
 
-	[data-device="touch"] .memo { top: calc(var(--sat) + 80px); }
+	.memo { top: calc(var(--sat) + 80px); }
 	.memo li { padding: 3px 0 2px; line-height: 1.3; }
 	.memo .name .s { display: inline; margin-left: .5em; }
 
