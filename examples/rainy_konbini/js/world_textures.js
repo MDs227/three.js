@@ -1,4 +1,5 @@
 // Small tiling surfaces drawn once on canvases. Everything with print on it comes from the picture atlases instead.
+import * as THREE from 'three';
 import { canvasTex, rng } from './world_util.js';
 
 function speckle( c, w, h, n, a, r, seed = 1, dark = true ) {
@@ -57,6 +58,53 @@ function blotches( c, w, h, n, a, seed = 3, col = '30,28,24' ) {
 
 }
 
+/** tiling noise, 256²: r broad fbm, g fine fbm, b and a white noise. Data, not colour. */
+function noiseTexture() {
+
+	const N = 256, R = rng( 77 ), d = new Uint8Array( N * N * 4 );
+	const layer = ( f0, oct ) => {
+
+		const out = new Float32Array( N * N );
+		let amp = 1, sum = 0;
+		for ( let o = 0; o < oct; o ++, amp *= 0.5 ) {
+
+			const f = f0 << o, g = Float32Array.from( { length: f * f }, R );
+			sum += amp;
+			for ( let y = 0; y < N; y ++ ) {
+
+				const v = y * f / N, j = Math.floor( v ), b = v - j, sy = b * b * ( 3 - 2 * b ), j1 = ( j + 1 ) % f;
+				for ( let x = 0; x < N; x ++ ) {
+
+					const u = x * f / N, i = Math.floor( u ), a = u - i, sx = a * a * ( 3 - 2 * a ), i1 = ( i + 1 ) % f;
+					out[ y * N + x ] += amp * ( ( g[ j * f + i ] * ( 1 - sx ) + g[ j * f + i1 ] * sx ) * ( 1 - sy ) + ( g[ j1 * f + i ] * ( 1 - sx ) + g[ j1 * f + i1 ] * sx ) * sy );
+
+				}
+
+			}
+
+		}
+
+		return out.map( v => v / sum );
+
+	};
+
+	const a = layer( 5, 4 ), b = layer( 24, 3 );
+	for ( let i = 0; i < N * N; i ++ ) {
+
+		d[ i * 4 ] = 255 * Math.min( 1, Math.max( 0, ( a[ i ] - 0.5 ) * 1.7 + 0.5 ) );
+		d[ i * 4 + 1 ] = 255 * Math.min( 1, Math.max( 0, ( b[ i ] - 0.5 ) * 1.5 + 0.5 ) );
+		d[ i * 4 + 2 ] = 255 * R(); d[ i * 4 + 3 ] = 255 * R();
+
+	}
+
+	const t = new THREE.DataTexture( d, N, N );
+	t.wrapS = t.wrapT = THREE.RepeatWrapping;
+	t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+	t.generateMipmaps = true; t.needsUpdate = true;
+	return t;
+
+}
+
 const grey = v => `rgb(${ v },${ v },${ v })`;
 
 export function makeTextures( renderer ) {
@@ -65,12 +113,14 @@ export function makeTextures( renderer ) {
 	const tex = ( w, h, f, o = {} ) => canvasTex( w, h, f, { repeat: true, aniso, ...o } );
 	const T = {};
 
+	T.noise = noiseTexture();
+
 	// cast concrete, 2 m
 	T.concrete = tex( 512, 512, ( c, w, h ) => {
 
 		c.fillStyle = grey( 206 ); c.fillRect( 0, 0, w, h );
-		blotches( c, w, h, 46, 0.16, 4 );
-		streaks( c, w, h, 60, 0.2, 5 );
+		blotches( c, w, h, 60, 0.05, 4 );
+		streaks( c, w, h, 40, 0.09, 5 );
 		speckle( c, w, h, 9000, 0.12, 2, 6 );
 
 	} );

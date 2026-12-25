@@ -1,126 +1,108 @@
-// 雨夜コンビニ — world module: building, street, neighbours, interior, colliders & data.
-// buildWorld(scene, {renderer, quality}) → World (see SPEC.md)
+// The place: builds shop, street and neighbourhood, and tells the game what can be walked on, bumped into and used.
 import * as THREE from 'three';
-import { Batcher, M as Mx, quadGeo, remapUV } from './world_util.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { loadTexture } from './assets.js';
 import { makeTextures } from './world_textures.js';
 import { makeMaterials } from './world_mats.js';
+import { Kit } from './world_kit.js';
+import { M } from './world_util.js';
 import { buildExterior } from './world_exterior.js';
+import { buildStreet } from './world_street.js';
 import { buildInterior } from './world_interior.js';
+import { makeGlass } from './glass.js';
 
-export function buildWorld( scene, { renderer = null, quality = 'high' } = {} ) {
+const PICTURES = [ 'signs', 'products', 'mags', 'vending', 'facadea', 'facadeb', 'facadec', 'danchi', 'trees', 'asphalt' ];
+export const START = { x: 3.4, z: 24.1 }, GOAL = { minX: 1.4, maxX: 6.4, minZ: 23.4, maxZ: 25.2 };
 
-	const Q = typeof quality === 'number' ? quality : ( { low: 0, medium: 1, high: 2, ultra: 2 }[ quality ] ?? 1 );
+/** quality: 'low' | 'medium' | 'high'. gi: loaded GI or null (then the caller adds a plain light). */
+export async function loadWorld( scene, { renderer, quality = 'high', gi = null, onProgress = () => {} } = {} ) {
+
+	const A = {};
+	let done = 0;
+	await Promise.all( PICTURES.map( async name => {
+
+		A[ name ] = await loadTexture( name + '.webp', { repeat: name === 'asphalt', aniso: quality === 'low' ? 4 : 16 } );
+		onProgress( ++ done / PICTURES.length );
+
+	} ) );
+	return buildWorld( scene, { renderer, quality, gi, A } );
+
+}
+
+export function buildWorld( scene, { renderer, quality, gi, A } ) {
+
 	const root = new THREE.Group();
 	root.name = 'world';
 	scene.add( root );
 
-	const T = makeTextures( renderer, Q );
-	const MAT = makeMaterials( T );
-	const B = new Batcher();
+	const T = makeTextures( renderer );
+	const U = { flash: gi ? gi.uniforms.uFlash : { value: new THREE.Vector3() } };
+	const MAT = makeMaterials( T, A, gi, U );
+	const glassMat = { window: makeGlass( T, gi, 'window' ), fridge: makeGlass( T, gi, 'fridge' ) }, panes = { window: [], fridge: [] };
 
 	const ctx = {
-		THREE, root, scene, renderer, Q, T, M: MAT, B,
-		colliders: [], interactables: [], rainBlockers: [], outdoorGround: [], updaters: [],
-		lights: {}, lightsInfo: [], highlights: {}, door: null,
-	};
+		root, scene, quality, T, X: MAT.out, I: MAT.in, L: MAT.L, F: MAT.F,
+		colliders: [], interactables: [], rainBlockers: [], outdoorGround: [], updaters: [], lamps: [], steam: [], items: {}, door: null,
+		kit: ( name, o ) => new Kit( name, o ),
+		hdr: ( r, g, b ) => new THREE.Color( r, g, b ),
+		collide( minX, maxX, minZ, maxZ, maxY = 99 ) { ctx.colliders.push( { minX, maxX, minZ, maxZ, maxY } ); },
+		glass( w, h, x, y, z, parent = null, ry = 0, kind = 'window' ) {
 
-	// ---------- helper shorthands ----------
-	ctx.box = ( mat, col, w, h, d, x, y, z, ry = 0, opts ) => B.add( new THREE.BoxGeometry( w, h, d ), mat, Mx( x, y, z, 0, ry, 0 ), col, opts );
-	ctx.bx = ( mat, col, x0, x1, y0, y1, z0, z1, opts ) => B.add( new THREE.BoxGeometry( x1 - x0, y1 - y0, z1 - z0 ), mat, Mx( ( x0 + x1 ) / 2, ( y0 + y1 ) / 2, ( z0 + z1 ) / 2 ), col, opts );
-	ctx.cyl = ( mat, col, rt, rb, h, seg, x, y, z, rx = 0, ry = 0, rz = 0, opts ) => B.add( new THREE.CylinderGeometry( rt, rb, h, seg ), mat, Mx( x, y, z, rx, ry, rz ), col, opts );
-	// atlas quad facing +Z (rotated by ry around Y; rx tilts)
-	ctx.quad = ( mat, rect, w, h, x, y, z, ry = 0, col = 0xffffff, rx = 0 ) => B.add( quadGeo( w, h, rect ), mat, Mx( x, y, z, rx, ry, 0 ), col );
-	ctx.collide = ( minX, maxX, minZ, maxZ, maxY ) => {
+			const g = new THREE.PlaneGeometry( w, h );
+			g.applyMatrix4( M( x, y, z, 0, ry ) );
+			if ( ! parent ) { panes[ kind ].push( g ); return null; }
+			const m = new THREE.Mesh( g, glassMat[ kind ] );
+			m.name = 'glass:' + kind; m.renderOrder = 6;
+			parent.add( m );
+			return m;
 
-		const c = { minX: Math.min( minX, maxX ), maxX: Math.max( minX, maxX ), minZ: Math.min( minZ, maxZ ), maxZ: Math.max( minZ, maxZ ) };
-		if ( maxY !== undefined ) c.maxY = maxY;
-		ctx.colliders.push( c );
-		return c;
-
-	};
-
-	ctx.addHighlight = ( id, w, h, d, x, y, z ) => {
-
-		const mat = new THREE.MeshBasicMaterial( { color: new THREE.Color( 1.0, 0.75, 0.35 ), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false } );
-		const mesh = new THREE.Mesh( new THREE.BoxGeometry( w, h, d ), mat );
-		mesh.position.set( x, y, z );
-		mesh.visible = false;
-		mesh.renderOrder = 5;
-		mesh.name = 'highlight:' + id;
-		root.add( mesh );
-		ctx.highlights[ id ] = { mesh, v: 0, target: 0 };
-
+		}
 	};
 
 	buildExterior( ctx );
+	buildStreet( ctx );
 	buildInterior( ctx );
+	for ( const kind in panes ) if ( panes[ kind ].length ) {
 
-	B.build( root, 'static' );
+		const m = new THREE.Mesh( mergeGeometries( panes[ kind ] ), glassMat[ kind ] );
+		m.name = 'glass:' + kind; m.renderOrder = 6; m.matrixAutoUpdate = false;
+		root.add( m );
 
-	// shadows: only casting meshes flagged by material; keep receivers
+	}
+
+	// how far she can go
+	ctx.collide( - 22, - 21, 8, 26 ); ctx.collide( 20, 21, 2, 26 ); ctx.collide( - 22, 21, 25.25, 26 );
+	ctx.collide( - 21, - 19.7, 8.2, 8.7 );
+
+	MAT.glass = Object.values( glassMat );
 	root.traverse( o => {
 
-		if ( o.isMesh && o.material && o.material.transparent ) o.receiveShadow = false;
+		if ( ! o.isMesh ) return;
+		o.frustumCulled = true;
+		if ( o.layers.isEnabled( 2 ) ) return;
+		// the mirror camera looks up from below the street: nothing may stick out under it
+		const p = o.geometry.attributes.position;
+		for ( let i = 0; i < p.count; i ++ ) if ( p.getY( i ) < 0 && p.getY( i ) > - 1 ) p.setY( i, 0 );
 
 	} );
 
-	// ---------- play bounds ----------
-	ctx.collide( - 19, - 18, - 13, 26, 99 );
-	ctx.collide( 20, 21, - 13, 26, 99 );
-	ctx.collide( - 19, 21, 24, 25, 99 );
-	ctx.collide( - 19, 21, - 12.6, - 11.6, 99 );
-
-	// ---------- API ----------
-	const groundHeight = ( x, z ) => {
-
-		const ramp = ( v, a, b ) => Math.min( 1, Math.max( 0, ( v - a ) / ( b - a ) ) );
-		if ( z >= 8.7 && z <= 12.05 ) return 0.12 * ramp( z, 8.7, 9.0 );
-		if ( z > 12.05 && z < 12.2 ) return 0.12 * ( 1 - ramp( z, 12.05, 12.2 ) );
-		if ( z > 21.8 && z <= 25.5 ) return 0.12 * ramp( z, 21.8, 21.95 );
-		return 0;
-
-	};
-
-	const isInside = ( x, z ) => x > - 8 && x < 8 && z > - 12 && z < 0;
-
-	const _hl = ctx.highlights;
+	const ramp = ( v, a, b ) => Math.min( 1, Math.max( 0, ( v - a ) / ( b - a ) ) );
 	const world = {
-		root,
-		colliders: ctx.colliders,
-		door: ctx.door,
-		interactables: ctx.interactables,
-		rainBlockers: ctx.rainBlockers,
-		outdoorGround: ctx.outdoorGround,
-		lights: ctx.lights,
-		lightsInfo: ctx.lightsInfo,
-		clerkPosition: ctx.clerkPosition || new THREE.Vector3( 6.2, 0, - 6.55 ),
-		materials: MAT,
-		textures: T,
-		groundHeight,
-		isInside,
-		highlight( id, on ) {
+		root, materials: MAT, textures: T, pictures: A, gi, flash: U.flash,
+		colliders: ctx.colliders, interactables: ctx.interactables, rainBlockers: ctx.rainBlockers, outdoorGround: ctx.outdoorGround,
+		lamps: ctx.lamps, steam: ctx.steam, items: ctx.items, eave: ctx.eave, door: ctx.door, fridge: ctx.fridge,
+		catSpot: ctx.catSpot, clerkPosition: ctx.clerkPosition, stock: ctx.stock,
+		groundHeight( x, z ) {
 
-			const h = _hl[ id ];
-			if ( h ) h.target = on ? 1 : 0;
+			if ( z >= 8.7 && z <= 12 ) return 0.12 * Math.min( ramp( z, 8.7, 9 ), 1 - ramp( z, 11.85, 12 ) );
+			if ( z > 22 ) return 0.12 * ramp( z, 22, 22.15 );
+			return 0;
 
 		},
-		update( dt, t, playerPos ) {
-
-			for ( const u of ctx.updaters ) u( dt, t, playerPos );
-			for ( const id in _hl ) {
-
-				const h = _hl[ id ];
-				h.v += ( h.target - h.v ) * Math.min( 1, dt * 6 );
-				h.mesh.visible = h.v > 0.01;
-				if ( h.mesh.visible ) h.mesh.material.opacity = h.v * ( 0.22 + 0.12 * Math.sin( t * 4 ) );
-
-			}
-
-		},
+		isInside: ( x, z ) => x > - 8 && x < 8 && z > - 12 && z < - 0.02,
+		underEave: ( x, z ) => x > - 8.3 && x < 8.3 && z >= - 0.02 && z < 1.28,
+		update( dt, t, p ) { for ( const u of ctx.updaters ) u( dt, t, p ); }
 	};
-
 	return world;
 
 }
-
-export { quadGeo, remapUV };

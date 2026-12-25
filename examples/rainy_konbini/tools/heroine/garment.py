@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 
 CREAM, NAVY, SOCKC, WHITE = srgb(0xe6dccb), srgb(0x232c44), srgb(0x1d2129), srgb(0xf1efec)
 SKIRT_CHAINS, SKIRT_JOINTS = 16, 3
-SKIRT_Y = np.array([.862, .786, .706, .626])
+SKIRT_Y = np.array([.914, .815, .711, .605])
 
 
 def gauss_weights(P, src, D, sigma=.03, k=24):
@@ -20,6 +20,31 @@ def gauss_weights(P, src, D, sigma=.03, k=24):
 
 def step(a, b, x):
 	t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+
+
+# the simulated drape is roomy; this takes it in: height -> half width, back, front ( as simulated | as worn )
+DRAPE = np.array([
+	[.782, .160, -.097, .092, .1625, -.104, .102], [.850, .157, -.099, .094, .1585, -.101, .101], [.899, .167, -.125, .119, .1495, -.096, .105], [.946, .167, -.133, .123, .1390, -.086, .112],
+	[.990, .166, -.132, .127, .1315, -.072, .116], [1.040, .166, -.122, .131, .1270, -.061, .1205], [1.080, .162, -.103, .143, .1285, -.056, .1240], [1.120, .163, -.080, .145, .1335, -.056, .1290],
+	[1.160, .173, -.080, .135, .1395, -.064, .1300], [1.200, .176, -.081, .125, .1440, -.071, .1235], [1.240, .172, -.077, .105, .1430, -.071, .1045], [1.290, .166, -.066, .060, .1420, -.064, .0600]])
+SLEEVE = np.array([[0, .063, .054], [6, .062, .0485], [13, .067, .0485], [20, .067, .0495], [27, .059, .0465], [31, .050, .0410], [33, .036, .0310], [40, .035, .0300]])  # row -> radius as simulated, as worn
+
+
+def take_in(X, pat, sh, F):
+	"""slimmer cardigan with the same folds: torso about her axis, sleeves about the arm"""
+	def torso(p):
+		y = p[:, 1]; hx, zb, zf, wx, wb, wf = (np.interp(y, DRAPE[:, 0], DRAPE[:, k]) for k in range(1, 7))
+		x0 = .058 * step(1.04, 1.20, y); a = np.abs(p[:, 0]); x = np.where(a < x0, a, x0 + (a - x0) * (wx - x0) / (hx - x0)) * np.sign(p[:, 0])
+		c = np.interp(y, [.80, .95, 1.10, 1.25], [0, .012, .030, .0]); z = p[:, 2] - c
+		z = c + np.where(z > 0, z * (wf - c) / (zf - c), z * (wb - c) / (zb - c)); out = np.stack([x, y + .020 * (1 - step(.86, 1.06, y)), z], -1); return out
+	Y = torso(X)
+	for s in 'LR':
+		A, E, H = (sh.J[f'{q}{s}'] for q in ('upperArm', 'lowerArm', 'hand')); L1 = np.linalg.norm(E - A); d1 = (E - A) / L1; d2 = (H - E) / np.linalg.norm(H - E)
+		for r, row in enumerate(pat.sleeve[s]):
+			P = X[row]; k = np.interp(r, SLEEVE[:, 0], SLEEVE[:, 2] / SLEEVE[:, 1]); a1 = (P - A) @ d1; a2 = (P - E) @ d2; f = step(-.05, .05, (a1 - L1 + a2) * .5)[:, None]
+			C1 = A + d1 * a1[:, None]; C2 = E + d2 * a2[:, None]; c = C1 * (1 - f) + C2 * f; q = step(-1, 9, r); Y[row] = Y[row] * (1 - q) + (c + (P - c) * k) * q
+	hole = np.concatenate([pat.sleeve[s][:5].ravel() for s in 'LR']); w = np.exp(-(cKDTree(Y[hole]).query(Y)[0] / .030) ** 2)
+	return C.smooth(Y, F, 10, .5, -.505, w)
 
 
 def cardigan(rig, body, D, scale=1.0):
@@ -39,7 +64,7 @@ def cardigan(rig, body, D, scale=1.0):
 	bk = step(1.17, 1.28, X[:, 1]) * step(.0, .05, -X[:, 2]) * np.exp(-(X[:, 0] / .085) ** 4); X = X + bk[:, None] * np.array([0, -.010, -.017])
 	for r in range(BAND + 7):  # room for the skirt under the band
 		k = 1 + .062 * (1 - step(BAND, BAND + 7, r)); q = X[pat.body[r]]; c = np.array([0, 0, q[:, 2].mean()]); X[pat.body[r]] = (q - c) * [k, 1, k * 1.02] + c
-	N = normals(X, tri(F))
+	X = take_in(X, pat, C.Shape(rig, M), F); N = normals(X, tri(F))
 	n = pat.n
 	# --- weights
 	n2i = {k: rig.i(k) for k in rig.names}
@@ -149,7 +174,7 @@ def cardigan(rig, body, D, scale=1.0):
 		p['D'] = np.tile(w, (len(P), 1)); p['tag'] = np.zeros((len(P), 2), int); parts.append(p)
 	card = merge(parts)
 	# occlusion in the design pose (arms down), against herself and the clothes below
-	card['ao'] *= .22 + .78 * ao(card['P'], card['N'], [(X, tri(F)), (Bp, body['tris'])], .11, 40) ** 1.1
+	card['ao'] *= .58 + .42 * ao(card['P'], card['N'], [(X, tri(F)), (Bp, body['tris'])], .10, 40)
 	card['P'] = unskin(card['P'], card['D'], M); card['N'] = turn_normals(card['N'], card['D'], M, True)
 	card.pop('tag'); return card
 
@@ -160,10 +185,17 @@ def turn_normals(N, D, M, inverse=False):
 	r = np.einsum('vij,vj->vi', B, N); return r / np.linalg.norm(r, axis=1, keepdims=True)
 
 
+def hem_follows(card, nb, first):
+	"""below the waist the knit lies on the skirt, so it moves with the skirt's joints and never lets it through"""
+	D = card['D']; n = D.shape[1]; D = np.concatenate([D, np.zeros((len(D), nb - n))], 1); P = card['P']
+	th = np.arctan2(P[:, 2] / .10, P[:, 0] / .155) % (2 * np.pi); w = (1 - step(.880, .945, P[:, 1])) * (np.abs(P[:, 0]) < .24)
+	card['D'] = D * (1 - w)[:, None] + skirt_weights(th, np.maximum(P[:, 1], SKIRT_Y[2]), nb, first) * w[:, None]; return card
+
+
 # ---------------------------------------------------------------- skirt
 
 SK = np.array([  # height -> half width, back, front
-	[.870, .146, -.088, .088], [.840, .150, -.090, .089], [.800, .1535, -.096, .093], [.770, .159, -.104, .099], [.740, .170, -.117, .110], [.680, .193, -.141, .130], [.620, .207, -.156, .144]])
+	[.914, .134, -.086, .091], [.870, .146, -.088, .089], [.840, .150, -.090, .089], [.800, .1535, -.096, .093], [.770, .159, -.104, .099], [.740, .170, -.117, .110], [.680, .190, -.138, .128], [.600, .208, -.157, .146]])
 
 
 def skirt_point(th, y, r=0.0):
@@ -189,7 +221,7 @@ def skirt_weights(th, y, nb, first):
 
 
 def skirt(nb, first, pleats=26, rows=9):
-	ys = np.linspace(.868, SKIRT_Y[-1], rows); v = (ys[0] - ys) / (ys[0] - ys[-1]); parts = []
+	ys = np.linspace(.852, SKIRT_Y[-1], rows); v = (ys[0] - ys) / (ys[0] - ys[-1]); parts = []
 	# knife pleats: a wide face rising to a crisp edge, then a hidden return
 	pts = [(0.0, 1.0), (.34, .45), (.70, -.25), (.93, -1.0)]
 	TH, Y, R, SH = [], [], [], []
@@ -232,8 +264,9 @@ def shorts(rig, m, D):
 	p = part(P, m['tris'], SHORTS, srgb(0x15181f), N=m['N'], uv=m['UV']); p['D'] = D; p = take(p, ((P[:, 1] < .92) & (P[:, 1] > .62))[m['tris']].any(1) & ~hands[m['tris']].any(1))
 	lo = .700 + .006 * np.sin(p['P'][:, 0] * 40)
 	p, d = cut(p, p['P'][:, 1] - .700); p = take(p, (d[p['T']] >= -1e-9).all(1)); p, d = cut(p, .90 - p['P'][:, 1]); p = take(p, (d[p['T']] >= -1e-9).all(1))
-	h = np.clip((p['P'][:, 1] - .700) / .16, 0, 1); p['P'] = p['P'] + p['N'] * (.0060 - .0025 * h)[:, None]
-	p['uv'][:] = 0; p['ao'] = np.interp(p['P'][:, 1], [.70, .80], [.8, .45]); p['line'][:] = .6; p['D'] = rig.split(p['D']); return p
+	h = np.clip((p['P'][:, 1] - .700) / .16, 0, 1); p['P'] = p['P'] + p['N'] * (.0060 - .0025 * h - .014 * step(.80, .87, p['P'][:, 1]))[:, None]  # out of sight under the waistband
+	p['uv'][:] = 0; p['ao'] = np.interp(p['P'][:, 1], [.70, .80], [.8, .45]); p['line'][:] = .6; D = rig.split(p['D'])
+	q = (.9 * step(.765, .860, p['P'][:, 1]))[:, None]; D = D * (1 - q); D[:, rig.i('hips')] += q[:, 0]; p['D'] = D; return p
 
 
 def legs(rig, m, D, sock_top=.452):

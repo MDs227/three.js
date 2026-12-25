@@ -1,769 +1,786 @@
-// Store interior: floor/ceiling/lights, magazine rack, gondolas (instanced products), drinks fridge,
-// multideck chiller, counter (POS, hot snacks, oden, coffee), clerk, cigarette shelf, ATM, copier, doors, signs.
+// Inside the shop: shelves with real stock, chilled wall, drinks wall, counter with its machines, ATM, copier.
 import * as THREE from 'three';
-import { M, quadGeo, remapUV, rodGeo, scaleUV, rng } from './world_util.js';
+import { M, rng } from './world_util.js';
+import { V, C, signInfo } from './world_kit.js';
+import { ProductBatch, productShape, productMesh } from './products.js';
 
-const V = ( x, y, z ) => new THREE.Vector3( x, y, z );
+export const CEIL = 2.99;
 
 export function buildInterior( ctx ) {
 
-	const { B, M: MAT, T, root, Q } = ctx;
-	const { box, bx, cyl, quad, collide } = ctx;
-	const D = T.D, E = T.E, PR = T.P;
-	const R = rng( 99 );
-	const WHITE = 0xf3f3ef, GREY = 0x9aa0a6, DARK = 0x2b2f35;
-	const BLUE = 0x1b4fa0, GREEN = 0x2fb37a, ORANGE = 0xf39a2b;
-	const glow = ( r, g, b ) => new THREE.Color( r, g, b );
+	const { I: X, L, root, collide } = ctx;
+	const R = rng( 11 );
+	const WHITE = 0xf1f0ea, STEEL = 0xb9bdc0, SHELF = 0xf3f2ee, RAIL = 0xd4d6d5, KICK = 0x44494f;
+	const hdr = ctx.hdr;
 
-	// ---------- instanced product buckets ----------
-	const buckets = {};
-	const mkGeo = ( g, cell ) => remapUV( g, PR[ cell ] );
-	const bottleG = () => {
+	// ================================================================ shell
+	const fl = ctx.kit( 'shopfloor', { noReflect: true } );
+	fl.flat( X.floor, 0xffffff, - 7.9, 7.9, - 11.9, - 0.08, 0.001 );
+	fl.build( root );
 
-		const pts = [ [ 0, 0 ], [ 0.03, 0 ], [ 0.033, 0.01 ], [ 0.033, 0.12 ], [ 0.026, 0.15 ], [ 0.013, 0.175 ], [ 0.013, 0.195 ], [ 0, 0.195 ] ].map( p => new THREE.Vector2( p[ 0 ], p[ 1 ] ) );
-		return new THREE.LatheGeometry( pts, 10 );
+	const k = ctx.kit( 'shop' );
+	k.flat( X.ceil, 0xffffff, - 7.9, 7.9, - 11.9, - 0.04, CEIL, true );
+	k.bx( X.matte, WHITE, - 7.9, - 7.88, 0, CEIL, - 11.9, - 0.1 );
+	k.bx( X.matte, WHITE, 7.88, 7.9, 0, CEIL, - 11.9, - 0.1 );
+	k.bx( X.matte, WHITE, - 7.9, 7.9, 0, CEIL, - 11.9, - 11.88 );
+	k.bx( X.matte, WHITE, - 7.9, - 4.55, 0, CEIL, - 0.13, - 0.12 );
+	k.bx( X.matte, WHITE, - 4.55, 7.9, 2.9, CEIL, - 0.13, - 0.12 );
+	// colour band round the walls: navy, gold, teal
+	const band = ( x0, x1, z0, z1 ) => { for ( const [ c, a, b ] of [ [ C.navy, 2.5, 2.6 ], [ C.gold, 2.455, 2.485 ], [ C.teal, 2.41, 2.44 ] ] ) k.bx( X.paint, c, x0, x1, a, b, z0, z1 ); };
+	band( - 7.88, - 7.872, - 11.9, - 0.1 ); band( 7.872, 7.88, - 11.9, - 0.1 ); band( - 7.9, 7.9, - 11.88, - 11.872 ); band( - 7.9, - 4.55, - 0.138, - 0.13 );
+	for ( const [ a, b, c, d ] of [ [ 7.862, 7.88, - 11.9, - 0.12 ], [ 0.26, 7.9, - 11.88, - 11.862 ], [ - 7.9, - 4.55, - 0.142, - 0.13 ] ] ) k.bx( X.rubber, 0x5a5f64, a, b, 0, 0.09, c, d );
 
-	};
+	// ---------------------------------------------------------------- ceiling: lamps, air conditioning, small fittings
+	const lampCol = hdr( 1.75, 1.62, 1.4 );
+	const troffer = ( x, z, along = true, len = 2.4 ) => {
 
-	const bagG = () => {
+		for ( const o of [ - 0.11, 0.11 ] ) {
 
-		const g = new THREE.BoxGeometry( 1, 1, 1, 1, 4, 2 );
-		const p = g.attributes.position;
-		for ( let i = 0; i < p.count; i ++ ) {
-
-			const y = p.getY( i ), z = p.getZ( i );
-			p.setZ( i, z * ( 1 - 4 * y * y * 0.0 ) * ( 0.35 + 0.65 * Math.cos( y * Math.PI ) ) );
-
-		}
-
-		g.computeVertexNormals();
-		return g;
-
-	};
-
-	// extruded rounded triangle in unit square (cap uv = shape xy), cap faces ±X, base at y=0, centred in z
-	const prismG = ( right = false ) => {
-
-		const s = new THREE.Shape();
-		if ( right ) {
-
-			s.moveTo( 0.02, 0 ); s.lineTo( 1, 0 ); s.lineTo( 0.02, 1 ); s.lineTo( 0.02, 0 );
-
-		} else {
-
-			s.moveTo( 0.12, 0 ); s.lineTo( 0.88, 0 ); s.quadraticCurveTo( 1.0, 0, 0.95, 0.12 );
-			s.lineTo( 0.58, 0.92 ); s.quadraticCurveTo( 0.5, 1.04, 0.42, 0.92 );
-			s.lineTo( 0.05, 0.12 ); s.quadraticCurveTo( 0, 0, 0.12, 0 );
+			const [ w, d ] = along ? [ 0.1, len ] : [ len, 0.1 ], [ dx, dz ] = along ? [ o, 0 ] : [ 0, o ];
+			k.box( L.ceiling, lampCol, w, 0.01, d, x + dx, CEIL - 0.008, z + dz );
 
 		}
 
-		const g = new THREE.ExtrudeGeometry( s, { depth: 1, bevelEnabled: false, curveSegments: 3 } );
-		g.translate( - 0.5, 0, - 0.5 ).rotateY( Math.PI / 2 );
-		return g;
-
-	};
-	const defs = {
-		box: [ mkGeo( new THREE.BoxGeometry( 1, 1, 1 ), 'box' ), MAT.prod ],
-		bag: [ mkGeo( bagG(), 'bag' ), MAT.prod ],
-		cup: [ mkGeo( new THREE.CylinderGeometry( 0.55, 0.42, 1, 14 ), 'cup' ), MAT.prod ],
-		bottle: [ mkGeo( bottleG(), 'bottle' ), MAT.prod ],
-		can: [ mkGeo( new THREE.CylinderGeometry( 0.033, 0.033, 0.12, 10 ).translate( 0, 0.06, 0 ), 'can' ), MAT.prod ],
-		onigiri: [ mkGeo( prismG(), 'onigiri' ), MAT.prod ],
-		sand: [ mkGeo( prismG( true ), 'sand' ), MAT.prod ],
-		bento: [ mkGeo( new THREE.BoxGeometry( 1, 1, 1 ), 'bento' ), MAT.prod ],
-		pudding: [ mkGeo( new THREE.CylinderGeometry( 0.042, 0.034, 0.06, 12 ).translate( 0, 0.03, 0 ), 'pudding' ), MAT.prod ],
-	};
-	const put = ( type, m, color = 0xffffff ) => {
-
-		( buckets[ type ] ??= [] ).push( [ m, color instanceof THREE.Color ? color : new THREE.Color( color ) ] );
+		const [ w, d ] = along ? [ 0.42, len + 0.08 ] : [ len + 0.08, 0.42 ];
+		k.box( X.paint, 0xe6e7e4, w, 0.012, d, x, CEIL - 0.002, z );
+		for ( const o of [ - 1, 1 ] ) k.box( X.paint, 0xd2d4d2, along ? 0.012 : len + 0.08, 0.018, along ? len + 0.08 : 0.012, x + ( along ? o * 0.21 : 0 ), CEIL - 0.007, z + ( along ? 0 : o * 0.21 ) );
 
 	};
 
-	const HUES = [ 0xe53935, 0x1e88e5, 0xfdd835, 0x43a047, 0x8e24aa, 0xfb8c00, 0x00acc1, 0xf06292, 0x6d4c41, 0xffffff, 0x3949ab, 0xc0ca33 ];
-	const hue = () => HUES[ Math.floor( R() * HUES.length ) ];
+	for ( const x of [ - 6.35, - 3.85, - 0.95, 2.6 ] ) for ( const z of [ - 1.7, - 4.5, - 7.3, - 10.0 ] ) troffer( x, z );
+	for ( const z of [ - 1.5, - 5.0, - 8.3, - 10.6 ] ) troffer( 6.35, z, false, 1.8 );
 
-	// ================= floor, ceiling, walls =================
-	{
+	const cassette = ( x, z ) => {
 
-		const g = new THREE.PlaneGeometry( 15.8, 11.85 );
-		scaleUV( g, 15.8 / 1.6, 11.85 / 1.6 );
-		B.add( g, MAT.floor, M( 0, 0.003, - 5.975, - Math.PI / 2 ) );
+		k.rbox( X.paint, 0xeeeeea, 0.92, 0.035, 0.92, x, CEIL - 0.015, z, 0.012 );
+		k.box( X.matte, 0xc9ccca, 0.46, 0.006, 0.46, x, CEIL - 0.035, z );
+		for ( let i = - 4; i <= 4; i ++ ) k.box( X.matte, 0x8c9092, 0.44, 0.005, 0.012, x, CEIL - 0.039, z + i * 0.05 );
+		for ( const [ dx, dz, r ] of [ [ 0, 0.36, 0 ], [ 0, - 0.36, 0 ], [ 0.36, 0, 1 ], [ - 0.36, 0, 1 ] ] ) k.box( X.matte, 0x33383d, r ? 0.07 : 0.6, 0.005, r ? 0.6 : 0.07, x + dx, CEIL - 0.0345, z + dz );
 
-	}
+	};
 
-	B.add( new THREE.PlaneGeometry( 15.8, 11.85 ), MAT.intMatte, M( 0, 3.0, - 5.975, Math.PI / 2 ), 0xe9e9e4 );
-	bx( MAT.intMatte, WHITE, - 7.9, - 7.8, 0, 3.0, - 11.9, - 0.05 );
-	bx( MAT.intMatte, WHITE, 7.8, 7.9, 0, 3.0, - 11.9, - 0.05 );
-	bx( MAT.intMatte, WHITE, - 7.9, 7.9, 0, 3.0, - 11.9, - 11.8 );
-	// baseboards
-	bx( MAT.intGloss, DARK, - 7.8, - 7.78, 0, 0.1, - 11.8, - 0.1 );
-	bx( MAT.intGloss, DARK, 7.78, 7.8, 0, 0.1, - 11.8, - 0.1 );
-	// ceiling light strips (recessed linear panels)
-	for ( const x of [ - 6.3, - 3.85, - 0.95, 2.6 ] ) for ( const z of [ - 1.6, - 4.4, - 7.2, - 10.0 ] ) {
+	cassette( - 2.4, - 5.9 ); cassette( 4.3, - 2.7 ); cassette( 4.3, - 9.6 );
+	for ( const [ x, z ] of [ [ - 5.1, - 3 ], [ - 5.1, - 8.7 ], [ 0.8, - 3 ], [ 0.8, - 8.7 ], [ 5.2, - 6.6 ] ] ) { k.cyl( X.paint, 0xf0f0ec, 0.055, 0.065, 0.035, 14, x, CEIL - 0.017, z ); k.cyl( X.metal, STEEL, 0.02, 0.02, 0.05, 8, x + 0.5, CEIL - 0.02, z + 0.4 ); }
+	for ( const [ x, z ] of [ [ 3.9, - 1.0 ], [ - 7.2, - 1.0 ], [ 7.2, - 3.9 ] ] ) { k.cyl( X.paint, 0xe8e8e4, 0.075, 0.075, 0.03, 16, x, CEIL - 0.015, z ); k.geo( X.gloss, 0x0b0d10, new THREE.SphereGeometry( 0.055, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2 ), M( x, CEIL - 0.03, z ) ); }
 
-		bx( MAT.intMatte, 0xcfcfca, x - 0.14, x + 0.14, 2.985, 2.99, z - 1.25, z + 1.25 );
-		B.add( new THREE.PlaneGeometry( 0.2, 2.4 ), MAT.emit, M( x, 2.982, z, Math.PI / 2 ), glow( 1.9, 1.82, 1.7 ) );
+	// hanging category signs
+	const hang = ( key, x, z, ry = 0, y = 2.5 ) => {
 
-	}
+		const s = signInfo( key ), c = Math.cos( ry ), sn = Math.sin( ry );
+		k.box( X.paint, C.navy, s.w + 0.02, s.h + 0.02, 0.022, x, y, z, ry );
+		for ( const o of [ 1, - 1 ] ) k.sign( X.print, key, x + sn * 0.0125 * o, y, z + c * 0.0125 * o, ry + ( o < 0 ? Math.PI : 0 ) );
+		for ( const o of [ - 0.45, 0.45 ] ) k.rod( X.metal, 0x9aa0a4, V( x + c * o, y + s.h / 2, z - sn * o ), V( x + c * o, CEIL, z - sn * o ), 0.003, 4 );
 
-	for ( const z of [ - 5.3, - 8.2 ] ) B.add( new THREE.PlaneGeometry( 1.6, 0.2 ), MAT.emit, M( 6.4, 2.982, z, Math.PI / 2 ), glow( 1.9, 1.82, 1.7 ) );
-	// smoke detectors / vents
-	for ( const [ x, z ] of [ [ - 5, - 3 ], [ 1.5, - 6 ], [ 5, - 10 ] ] ) cyl( MAT.intMatte, 0xf8f8f8, 0.07, 0.07, 0.03, 12, x, 2.985, z );
-	for ( const [ x, z ] of [ [ - 2.4, - 6 ], [ 4.2, - 2.5 ] ] ) {
+	};
 
-		bx( MAT.intMatte, 0xd8d8d4, x - 0.3, x + 0.3, 2.975, 2.99, z - 0.3, z + 0.3 );
-		for ( let i = 0; i < 5; i ++ ) bx( MAT.intMatte, 0x9a9a96, x - 0.25, x + 0.25, 2.97, 2.975, z - 0.24 + i * 0.12, z - 0.22 + i * 0.12 );
+	hang( 'ai_noodle', - 3.85, - 2.55 ); hang( 'ai_snack', - 0.95, - 2.55 ); hang( 'ai_daily', - 6.3, - 2.55 );
+	hang( 'ai_drink', - 2.6, - 9.75 ); hang( 'ai_mag', - 2.0, - 1.35 );
+	hang( 'sg_register', 4.55, - 5.3, Math.PI / 2, 2.42 ); hang( 'sg_register', 4.55, - 7.75, Math.PI / 2, 2.42 );
 
-	}
+	// mirror and clock
+	k.geo( X.chrome, 0xe6ecef, new THREE.SphereGeometry( 0.62, 20, 8, 0, Math.PI * 2, 0, 0.5 ).applyMatrix4( M( 0, 0, - 0.54, Math.PI / 2 ) ), M( - 7.45, 2.66, - 11.35, 0.35, 0.8, 0 ) );
+	k.geo( X.paint, 0xd8dad8, new THREE.TorusGeometry( 0.3, 0.014, 6, 28 ), M( - 7.45, 2.66, - 11.35, 0.35, 0.8, 0 ) );
+	k.cyl( X.paint, C.ink, 0.175, 0.175, 0.03, 28, 7.86, 2.74, - 10.6, 0, 0, Math.PI / 2 );
+	k.sign( X.print, 'clock', 7.843, 2.74, - 10.6, - Math.PI / 2 );
 
-	// convex security mirror (back-left corner)
-	B.add( new THREE.SphereGeometry( 0.28, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2 ), MAT.chrome, M( - 7.4, 2.75, - 11.4, Math.PI * 0.75, Math.PI / 4, 0 ), 0xe8eef4 );
+	// ================================================================ stock helpers
+	const batches = { dry: new ProductBatch(), cold: new ProductBatch() };
+	const pool = list => { let i = Math.floor( R() * list.length ); return () => list[ i ++ % list.length ]; };
+	/**
+	 * Fill one shelf. place( s, depth, y ) → matrix for a piece whose centre is `s` along the shelf and `depth` behind its edge.
+	 * Shops face up two or three of the same thing side by side; here and there one has been sold.
+	 */
+	const stock = ( P, next, s0, s1, place, { rows = 2, gap = 0.007, sold = 0.05, shade = 1, stack = 1, facings = [ 2, 3 ], len = false } = {} ) => {
 
-	// ================= interior lights =================
-	const pl = [];
-	for ( const [ x, z, i ] of [ [ - 4.6, - 4.0, 14 ], [ - 1.5, - 8.6, 14 ], [ 4.4, - 4.2, 12 ] ] ) {
+		let s = s0;
+		while ( s < s1 - 0.03 ) {
 
-		const l = new THREE.PointLight( 0xffe2bf, i, 13, 2 );
-		l.position.set( x, 2.75, z );
-		root.add( l );
-		pl.push( l );
+			const name = next(), cup = name.startsWith( 'cup_' ), g = productShape( name, 1 );
+			const w = g.w + gap, n = facings[ 0 ] + Math.floor( R() * ( facings[ 1 ] - facings[ 0 ] + 1 ) );
+			for ( let f = 0; f < n; f ++ ) {
 
-	}
+				if ( s + w > s1 + 0.004 ) return;
+				const taken = R() < sold ? 1 + ( R() < 0.3 ? 1 : 0 ) : 0;
+				for ( let r = taken; r < rows; r ++ ) for ( let u = 0; u < ( r === 0 ? stack : stack ); u ++ ) {
 
-	ctx.lights.interior = pl;
-	// warm spill through the front glass onto the wet apron
-	const rect = new THREE.RectAreaLight( 0xffd2a0, 1.4, 15.4, 2.6 );
-	rect.position.set( 0, 1.45, - 0.12 );
-	rect.lookAt( 0, 1.45, 10 );
-	root.add( rect );
-	ctx.lights.frontGlass = rect;
+					const back = r > 0, m = place( s + w / 2 + ( R() - 0.5 ) * 0.005, 0.012 + g.d / 2 + r * ( g.d + 0.006 ), u * g.h, ( R() - 0.5 ) * 0.07 );
+					if ( cup ) P.cup( name.slice( 4 ), m, shade * ( back ? 0.62 : 1 ), back ? 2 : 1 );
+					else P.add( name, m, shade * ( back ? 0.62 : 1 ), back ? 2 : 1 );
 
-	// ================= magazine rack (inside front window) =================
-	{
+				}
 
-		const x0 = - 7.5, x1 = 1.5, zb = - 0.4, zf = - 0.85;
-		bx( MAT.intGloss, WHITE, x0, x1, 0, 0.42, zf, zb );
-		bx( MAT.intGloss, DARK, x0, x1, 0, 0.08, zf - 0.01, zb );
-		bx( MAT.intGloss, WHITE, x0, x1, 0.42, 1.0, zb - 0.06, zb );
-		for ( const x of [ x0, x1 ] ) bx( MAT.intGloss, WHITE, x - 0.02, x + 0.02, 0, 1.0, zf, zb );
-		const covers = [];
-		for ( let tier = 0; tier < 3; tier ++ ) {
-
-			const y = 0.48 + tier * 0.19, z = zf + 0.08 + tier * 0.12;
-			bx( MAT.intGloss, 0xdcdcd8, x0, x1, y - 0.02, y, z - 0.08, z + 0.1 );
-			bx( MAT.intMetal, 0xb0b5ba, x0, x1, y, y + 0.04, z - 0.085, z - 0.075 );
-			for ( let x = x0 + 0.14; x < x1 - 0.1; x += 0.235 ) {
-
-				const k = Math.floor( R() * 16 ), r = { u0: ( k % 4 ) / 4, u1: ( k % 4 + 1 ) / 4, v1: 1 - Math.floor( k / 4 ) / 4, v0: 1 - ( Math.floor( k / 4 ) + 1 ) / 4 };
-				const g = quadGeo( 0.21, 0.28, r );
-				B.add( g, MAT.mags, M( x + ( R() - 0.5 ) * 0.02, y + 0.15, z, - 0.32, Math.PI, 0 ) );
+				s += w;
 
 			}
 
 		}
 
-		quad( MAT.emitTex, E.a_mag, 0.9, 0.27, - 3.0, 2.45, - 1.4, 0, glow( 1.6, 1.6, 1.6 ) );
-		quad( MAT.emitTex, E.a_mag, 0.9, 0.27, - 3.0, 2.45, - 1.41, Math.PI, glow( 1.6, 1.6, 1.6 ) );
-		for ( const s of [ - 1, 1 ] ) B.add( rodGeo( V( - 3.0 + s * 0.35, 2.58, - 1.405 ), V( - 3.0 + s * 0.35, 3.0, - 1.405 ), 0.004, 3 ), MAT.intMetal, null, 0x888888 );
-		collide( x0 - 0.05, x1 + 0.05, zf - 0.02, - 0.2, 1.0 );
+		void len;
+
+	};
+
+	const BAGS_SALT = [ 'chips_salt', 'chips_nori', 'ebisen', 'popcorn', 'kakinotane', 'satsumaimo', 'noriten', 'wasabi', 'caramel_corn' ];
+	const BAGS_SWEET = [ 'almond_choco', 'peach_gummy', 'marshmallow', 'atarime', 'cookie', 'nuts', 'lemon_candy', 'caramel_corn' ];
+	const BOX_SWEET = [ 'choco_milk', 'choco_bitter', 'biscuit_almond', 'cookie_butter', 'biscuit_matcha', 'caramel' ];
+	const BOX_FOOD = [ 'cereal', 'miso', 'curry', 'blacktea' ];
+	const BOX_DAILY = [ 'kairo', 'bandage', 'toothpaste', 'battery', 'tissue', 'medicine' ];
+	const CUPS = [ 'shoyu', 'miso', 'shio', 'tonkotsu', 'curry', 'kitsune', 'tempura', 'yakisoba' ].map( s => 'cup_' + s );
+
+	// printed price strips along a shelf edge. dir: 0 → faces +X, 1 → −X, 2 → +Z, 3 → −Z
+	const YAW = [ Math.PI / 2, - Math.PI / 2, 0, Math.PI ];
+	const priceRail = ( key, dir, edge, a, b, y ) => {
+
+		const n = Math.max( 1, Math.round( b - a ) ), w = ( b - a ) / n, h = 0.04;
+		for ( let i = 0; i < n; i ++ ) {
+
+			const c = a + ( i + 0.5 ) * w, e = edge + ( dir === 0 || dir === 2 ? 1 : - 1 ) * 0.0035;
+			if ( dir < 2 ) k.sign( X.print, key, e, y, c, YAW[ dir ], { w, h } ); else k.sign( X.print, key, c, y, e, YAW[ dir ], { w, h } );
+
+		}
+
+		const t = 0.0055;
+		if ( dir < 2 ) k.bx( X.paint, RAIL, edge - t / 2, edge + t / 2, y - 0.024, y + 0.024, a, b ); else k.bx( X.paint, RAIL, a, b, y - 0.024, y + 0.024, edge - t / 2, edge + t / 2 );
+
+	};
+
+	const pop = ( key, dir, x, y, z, s = 1 ) => {
+
+		k.sign( X.print, key, x, y, z, YAW[ dir ], { s, rz: ( R() - 0.5 ) * 0.05 } );
+		const d = dir === 0 ? [ - 0.004, 0 ] : dir === 1 ? [ 0.004, 0 ] : dir === 2 ? [ 0, - 0.004 ] : [ 0, 0.004 ];
+		k.box( X.paint, 0xe9e8e2, 0.16 * s, 0.11 * s, 0.003, x + d[ 0 ], y, z + d[ 1 ], YAW[ dir ] );
+
+	};
+
+	// ================================================================ gondolas
+	const LV = [ 0.13, 0.505, 0.88, 1.255 ], LSHADE = [ 0.8, 0.9, 0.97, 1 ];
+	const Z0 = - 8.6, Z1 = - 3.0;
+	const gondola = ( cx, left, right, front, back ) => {
+
+		k.bx( X.matte, KICK, cx - 0.4, cx + 0.4, 0, 0.1, Z0, Z1 );
+		k.bx( X.paint, SHELF, cx - 0.45, cx + 0.45, 0.1, LV[ 0 ], Z0, Z1 );
+		k.bx( X.paint, 0xdfded8, cx - 0.018, cx + 0.018, 0.1, 1.56, Z0, Z1 );
+		k.bx( X.paint, C.navy, cx - 0.024, cx + 0.024, 1.53, 1.575, Z0, Z1 );
+		LV.forEach( ( y, i ) => {
+
+			if ( i ) k.bx( X.paint, SHELF, cx - 0.41, cx + 0.41, y - 0.018, y, Z0, Z1 );
+			const e = i ? 0.413 : 0.453;
+			if ( left ) priceRail( left[ 0 ], 1, cx - e, Z0, Z1, y - 0.016 );
+			if ( right ) priceRail( right[ 0 ], 0, cx + e, Z0, Z1, y - 0.016 );
+			for ( const [ side, def ] of [ [ - 1, left ], [ 1, right ] ] ) {
+
+				const next = pool( def[ 1 ][ i ] ), ed = i ? 0.405 : 0.445;
+				stock( batches.dry, next, Z0 + 0.03, Z1 - 0.03, ( s, d, u, j ) => M( cx + side * ( ed - d ), y + u, side > 0 ? Z0 + Z1 - s : s, 0, side * Math.PI / 2 + j, 0 ), { shade: LSHADE[ i ], stack: def[ 2 ] ? def[ 2 ][ i ] : 1 } );
+
+			}
+
+		} );
+		for ( const z of [ Z0, Z1 ] ) k.bx( X.paint, 0xe9e8e3, cx - 0.45, cx + 0.45, 0, 1.56, z - 0.012, z + 0.012 );
+		// end displays
+		for ( const [ s, z, def ] of [ [ 1, Z1, front ], [ - 1, Z0, back ] ] ) {
+
+			const zf = z + s * 0.37, dir = s > 0 ? 2 : 3;
+			k.bx( X.matte, KICK, cx - 0.42, cx + 0.42, 0, 0.1, Math.min( z, z + s * 0.33 ), Math.max( z, z + s * 0.33 ) );
+			LV.forEach( ( y, i ) => {
+
+				k.bx( X.paint, SHELF, cx - 0.45, cx + 0.45, y - 0.018, y, Math.min( z, zf ), Math.max( z, zf ) );
+				priceRail( def[ 0 ], dir, zf + s * 0.003, cx - 0.45, cx + 0.45, y - 0.016 );
+				stock( batches.dry, pool( def[ 1 ][ i % def[ 1 ].length ] ), cx - 0.44, cx + 0.44, ( t, d, u, j ) => M( s > 0 ? t : 2 * cx - t, y + u, zf - s * d, 0, ( s > 0 ? 0 : Math.PI ) + j, 0 ), { shade: LSHADE[ i ], facings: [ 3, 5 ], stack: def[ 2 ] || 1 } );
+
+			} );
+			k.sign( X.print, def[ 3 ], cx, 1.735, zf - s * 0.12, s > 0 ? 0 : Math.PI, { w: 0.45, h: 0.31 } );
+			k.box( X.paint, 0xe9e8e2, 0.47, 0.33, 0.004, cx, 1.735, zf - s * 0.1235, 0 );
+			for ( const o of [ - 0.18, 0.18 ] ) k.rod( X.metal, STEEL, V( cx + o, 1.5, zf - s * 0.127 ), V( cx + o, 1.8, zf - s * 0.127 ), 0.004, 4 );
+
+		}
+
+		collide( cx - 0.47, cx + 0.47, Z0 - 0.4, Z1 + 0.4, 1.6 );
+
+	};
+
+	gondola( - 5.3, [ 'pl_daily', [ BOX_DAILY, BOX_DAILY, BOX_DAILY, BOX_FOOD ], [ 1, 1, 1, 1 ] ], [ 'pl_noodle', [ CUPS, CUPS, CUPS, CUPS ], [ 2, 2, 2, 1 ] ],
+		[ 'pl_daily', [ [ 'kairo' ], [ 'tissue', 'kairo' ], [ 'kairo' ], [ 'battery', 'bandage' ] ], 1, 'pop_reco' ], [ 'pl_noodle', [ BOX_FOOD, CUPS ], 1, 'pop_two' ] );
+	gondola( - 2.4, [ 'pl_noodle', [ CUPS, CUPS, CUPS, CUPS ], [ 2, 2, 2, 1 ] ], [ 'pl_snack', [ BAGS_SALT, BAGS_SALT, BAGS_SALT, BAGS_SALT ] ],
+		[ 'pl_noodle', [ CUPS ], 2, 'pop_new' ], [ 'pl_snack', [ BAGS_SWEET ], 1, 'pop_two' ] );
+	gondola( 0.5, [ 'pl_snack', [ BAGS_SWEET, BOX_SWEET, BOX_SWEET, BOX_SWEET ] ], [ 'pl_snack', [ BAGS_SALT, BAGS_SALT, BAGS_SWEET, BAGS_SWEET ] ],
+		[ 'pl_snack', [ [ 'chips_nori', 'chips_salt' ], [ 'popcorn', 'caramel_corn' ], [ 'satsumaimo', 'cookie' ], [ 'almond_choco', 'marshmallow' ] ], 1, 'pop_new' ], [ 'pl_snack', [ BAGS_SALT ], 1, 'pop_reco' ] );
+	for ( const [ key, dir, x, y, z ] of [ [ 'pop_two', 0, - 1.945, 1.345, - 5.2 ], [ 'pop_new', 0, 0.955, 1.345, - 4.4 ], [ 'pop_reco', 0, 0.955, 0.97, - 6.6 ], [ 'pop_new', 1, 0.045, 1.345, - 6.2 ], [ 'pop_reco', 1, - 2.855, 1.345, - 5.6 ], [ 'pop_two', 0, - 4.845, 1.345, - 7.0 ] ] ) pop( key, dir, x, y, z, 0.8 );
+
+	// the cat food: end of the household shelf, left of the front gondola
+	{
+
+		const tin = catTin( X );
+		tin.position.set( - 5.69, LV[ 3 ], - 3.32 );
+		tin.name = 'item:catfood';
+		root.add( tin );
+		ctx.items.catfood = tin;
+		for ( let i = 0; i < 5; i ++ ) for ( let u = 0; u < 2; u ++ ) if ( i !== 1 || u < 1 ) catTinInto( k, X, - 5.665, LV[ 3 ] + u * 0.034, - 3.12 - i * 0.092 - 0.02 );
+		pop( 'pop_cat', 1, - 5.72, 1.36, - 3.62, 0.9 );
+		ctx.interactables.push( { id: 'catfood', position: V( - 6.05, 1.0, - 3.4 ), radius: 0.95 } );
 
 	}
 
-	// ================= gondolas =================
-	const gondolaX = [ - 5.3, - 2.4, 0.5 ];
-	const sideTypes = [ [ 'bag', 'cup' ], [ 'box', 'bottle' ], [ 'bag', 'box' ] ];
-	const z0 = - 8.6, z1 = - 3.0;
-	gondolaX.forEach( ( cx, gi ) => {
+	// ================================================================ magazines along the window
+	{
 
-		bx( MAT.intGloss, DARK, cx - 0.45, cx + 0.45, 0, 0.12, z0, z1 );
-		bx( MAT.intGloss, 0xe6e6e2, cx - 0.03, cx + 0.03, 0.12, 1.5, z0, z1 );
-		bx( MAT.intGloss, WHITE, cx - 0.47, cx + 0.47, 1.5, 1.54, z0 - 0.02, z1 + 0.02 );
-		for ( const z of [ z0, z1 ] ) bx( MAT.intGloss, WHITE, cx - 0.47, cx + 0.47, 0, 1.54, z - 0.02, z + 0.02 );
-		[ - 1, 1 ].forEach( ( s, si ) => {
+		const x0 = - 4.45, x1 = 0.5, zb = - 0.3; // back of the rack is towards the street
+		k.bx( X.paint, 0xe4e3dd, x0, x1, 0, 1.12, zb - 0.02, zb );
+		k.bx( X.matte, KICK, x0, x1, 0, 0.08, zb - 0.42, zb - 0.02 );
+		for ( const x of [ x0, ( x0 + x1 ) / 2, x1 ] ) k.bx( X.paint, 0xdcdbd5, x - 0.012, x + 0.012, 0, 1.1, zb - 0.46, zb );
+		const cols = 4, rows = 4;
+		for ( let t = 0; t < 4; t ++ ) {
 
-			const type = sideTypes[ gi ][ si ];
-			const levels = [ 0.12, 0.5, 0.88, 1.26 ];
-			levels.forEach( ( y, li ) => {
+			const y = 0.1 + t * 0.235, z = zb - 0.42 + t * 0.105;
+			k.bx( X.paint, SHELF, x0, x1, y - 0.012, y, z - 0.02, z + 0.16 );
+			k.bx( X.metal, STEEL, x0, x1, y + 0.05, y + 0.058, z - 0.022, z - 0.014 );
+			for ( let x = x0 + 0.13; x < x1 - 0.1; x += 0.212 ) {
 
-				const xa = cx + s * 0.03, xb = cx + s * 0.45;
-				bx( MAT.intGloss, WHITE, Math.min( xa, xb ), Math.max( xa, xb ), y, y + 0.025, z0 + 0.02, z1 - 0.02 );
-				// red price rail
-				bx( MAT.intGloss, 0xd7262e, Math.min( xb, xb + s * 0.015 ), Math.max( xb, xb + s * 0.015 ), y - 0.03, y + 0.03, z0 + 0.02, z1 - 0.02 );
-				for ( let z = z0 + 0.3; z < z1 - 0.2; z += 0.62 ) quad( MAT.decal, D.pricecard, 0.075, 0.037, xb + s * 0.017, y, z + R() * 0.1, s * Math.PI / 2 );
-				// products
-				const t = li === 3 && type === 'bottle' ? 'box' : ( li === 0 && type === 'cup' ? 'box' : type );
-				const dims = { bag: [ 0.2, 0.25, 0.09 ], cup: [ 0.11, 0.1, 0.11 ], box: [ 0.13, 0.17, 0.1 ], bottle: [ 0.07, 1.0, 0.07 ] }[ t ];
-				let col = hue(), run = 0;
-				for ( let z = z0 + 0.06 + dims[ 0 ] / 2; z < z1 - 0.06 - dims[ 0 ] / 2; z += dims[ 0 ] + 0.015 ) {
+				if ( R() < 0.05 ) continue;
+				const c = Math.floor( R() * cols ), r = Math.floor( R() * rows ), h = 0.272, w = 0.2;
+				const rect = [ ( c + 0.004 ) / cols, 1 - ( r + 0.996 ) / rows, ( c + 0.996 ) / cols, 1 - ( r + 0.004 ) / rows ];
+				k.pic( X.mags, rect, w, h, x + ( R() - 0.5 ) * 0.012, y + h / 2 * 0.95, z + 0.028, Math.PI, { rx: 0.27 } );
+				k.box( X.matte, 0xe8e5dc, w * 0.98, h * 0.98, 0.012, x, y + h / 2 * 0.95, z + 0.0355, 0, - 0.27 );
 
-					if ( run -- <= 0 ) {
+			}
 
-						col = hue(); run = 2 + Math.floor( R() * 4 );
+		}
 
-					}
+		// what the street sees of it
+		[ 'po_nikuman', 'po_pudding', 'po_onigiri', 'po_umbrella', 'po_oden' ].forEach( ( key, i ) => k.sign( X.print, key, - 3.95 + i * 0.98, 0.66, zb + 0.004, 0, { s: 1.12 } ) );
+		collide( x0, x1, zb - 0.5, zb + 0.05, 1.2 );
+		ctx.interactables.push( { id: 'magazine', position: V( - 2.0, 1.0, - 1.05 ), radius: 0.95 } );
 
-					const rows = t === 'bottle' ? 3 : 2;
-					for ( let r = 0; r < rows; r ++ ) {
+	}
 
-						const x = cx + s * ( 0.41 - dims[ 2 ] / 2 - r * ( dims[ 2 ] + 0.01 ) );
-						if ( Math.abs( x - cx ) < 0.06 ) continue;
-						const yb = y + 0.025;
-						if ( t === 'bottle' ) put( 'bottle', M( x, yb, z, 0, R() * 6, 0, 1.15, 1.15, 1.15 ), col );
-						else if ( t === 'cup' ) {
+	// household wall in the corner behind the vending machines
+	{
 
-							put( 'cup', M( x, yb + 0.05, z, 0, R() * 6, 0, 0.11, 0.1, 0.11 ), col );
-							put( 'cup', M( x, yb + 0.152, z, 0, R() * 6, 0, 0.11, 0.1, 0.11 ), col );
+		const x0 = - 7.5, x1 = - 4.7, z = - 0.14, d = 0.34;
+		k.bx( X.matte, KICK, x0, x1, 0, 0.1, z - d + 0.03, z );
+		k.bx( X.paint, 0xe2e1db, x0, x1, 0.1, 1.9, z - 0.03, z - 0.01 );
+		for ( const x of [ x0, ( x0 + x1 ) / 2, x1 ] ) k.bx( X.paint, 0xdcdbd5, x - 0.012, x + 0.012, 0, 1.9, z - d, z );
+		[ 0.13, 0.5, 0.86, 1.2 ].forEach( ( y, i ) => {
 
-						} else put( t, M( x, yb + dims[ 1 ] / 2, z, 0, s > 0 ? Math.PI / 2 : - Math.PI / 2, 0, dims[ 0 ], dims[ 1 ] * ( 0.9 + R() * 0.15 ), dims[ 2 ] ), col );
+			k.bx( X.paint, SHELF, x0, x1, y - 0.018, y, z - d, z );
+			priceRail( 'pl_daily', 3, z - d - 0.003, x0, x1, y - 0.016 );
+			stock( batches.dry, pool( i === 1 ? BOX_FOOD : BOX_DAILY ), x0 + 0.03, x1 - 0.03, ( t, dd, u, j ) => M( x0 + x1 - t, y + u, z - d + dd, 0, Math.PI + j, 0 ), { shade: 0.85 + i * 0.05, facings: [ 3, 4 ] } );
 
-					}
+		} );
+		// folded umbrellas on hooks
+		for ( let i = 0; i < 9; i ++ ) {
 
-				}
+			const x = x0 + 0.25 + i * 0.3;
+			k.rod( X.metal, STEEL, V( x, 1.86, z - 0.02 ), V( x, 1.86, z - 0.16 ), 0.004, 4 );
+			k.geo( X.gloss, [ 0xd5dfe2, 0xd5dfe2, 0x3b4553, 0xd5dfe2, 0x7c8f98 ][ i % 5 ], new THREE.CylinderGeometry( 0.024, 0.01, 0.36, 8 ), M( x, 1.62, z - 0.13 ) );
+			k.tube( X.rubber, 0x17191c, [ V( x, 1.8, z - 0.13 ), V( x, 1.87, z - 0.13 ), V( x + 0.03, 1.905, z - 0.13 ), V( x + 0.06, 1.87, z - 0.13 ) ], 0.007, 8, 5 );
+
+		}
+
+		k.sign( X.print, 'po_umbrella', - 5.0, 2.2, z - 0.004, Math.PI, { s: 0.55 } );
+		collide( x0 - 0.4, x1 + 0.02, z - d - 0.04, z, 2 );
+
+	}
+
+	// ================================================================ chilled case along the left wall
+	{
+
+		const xb = - 7.86, xf = - 6.86, z0 = - 10.42, z1 = - 2.0;
+		const cold = hdr( 1.5, 1.52, 1.46 );
+		k.bx( X.matte, KICK, xb, xf - 0.06, 0, 0.1, z0, z1 );
+		k.bx( X.paint, 0xe8e8e4, xb, xf, 0.1, 0.38, z0, z1 );
+		k.bx( X.paint, C.navy, xf, xf + 0.004, 0.24, 0.27, z0, z1 ); k.bx( X.paint, C.gold, xf, xf + 0.004, 0.215, 0.228, z0, z1 );
+		for ( let i = 0; i < 4; i ++ ) k.bx( X.matte, 0x8d9294, xf, xf + 0.003, 0.125 + i * 0.018, 0.132 + i * 0.018, z0, z1 );
+		k.bx( X.paint, 0xf4f4f0, xb, xb + 0.03, 0.38, 2.2, z0, z1 );
+		k.bx( X.metal, STEEL, xf - 0.03, xf + 0.012, 0.38, 0.4, z0, z1 );
+		k.bx( X.paint, 0xf0f0ec, xb, xf - 0.06, 1.98, 2.24, z0, z1 );
+		k.box( L.case, cold, 0.03, 0.02, z1 - z0 - 0.1, xf - 0.1, 1.968, ( z0 + z1 ) / 2 );
+		for ( const z of [ z0, z1 ] ) {
+
+			k.bx( X.paint, 0xe8e8e4, xb, xf + 0.01, 0, 0.62, z - 0.025, z + 0.025 );
+			k.bx( X.paint, 0xe8e8e4, xb, xf - 0.32, 0.62, 2.24, z - 0.025, z + 0.025 );
+			ctx.glass( 0.34, 1.36, xf - 0.16, 1.3, z, null, Math.PI / 2 + Math.PI / 2 );
+
+		}
+
+		const SH = [ [ 0.42, 0.95 ], [ 0.84, 0.66 ], [ 1.19, 0.56 ], [ 1.53, 0.46 ] ];
+		const sections = [
+			[ - 10.4, - 8.6, 'hd_sweets', [ [ 'pudding', 'parfait' ], [ 'choux', 'rollcake' ], [ 'parfait', 'pudding', 'salad' ], [ 'pudding' ] ] ],
+			[ - 8.6, - 6.8, 'hd_bento', [ [ 'bento_karaage', 'bento_hamburg' ], [ 'bento_sake', 'bento_karaage' ], [ 'soba', 'bento_hamburg' ], [ 'salad' ] ] ],
+			[ - 6.8, - 4.4, 'hd_onigiri', [ [ 'salad', 'soba' ], [ 'onigiri_sake', 'onigiri_ume', 'onigiri_kombu' ], [ 'onigiri_tuna', 'onigiri_sake', 'onigiri_kombu' ], [ 'onigiri_ume', 'onigiri_tuna', 'onigiri_sake' ] ] ],
+			[ - 4.4, - 2.0, 'hd_sand', [ [ 'bento_sake', 'soba' ], [ 'sand_egg', 'sand_ham' ], [ 'sand_fruit', 'sand_egg', 'sand_ham' ], [ 'sand_ham', 'sand_fruit' ] ] ]
+		];
+		for ( const [ a, b, head, goods ] of sections ) {
+
+			if ( b < - 2.1 ) k.bx( X.metal, STEEL, xb, xf - 0.4, 0.4, 1.98, b - 0.006, b + 0.006 );
+			k.sign( L.sign, head, xf - 0.055, 2.11, ( a + b ) / 2, Math.PI / 2, { w: b - a - 0.02, h: ( b - a - 0.02 ) * 0.09, col: hdr( 1.12, 1.08, 1.0 ) } );
+			SH.forEach( ( [ y, d ], i ) => {
+
+				const e = xb + d;
+				if ( i ) { k.bx( X.paint, 0xe9eae7, xb, e, y - 0.014, y, a, b ); k.box( L.case, hdr( 1.25, 1.27, 1.22 ), 0.012, 0.007, b - a - 0.08, e - 0.03, y - 0.018, ( a + b ) / 2 ); }
+				priceRail( 'pl_chill', 0, e + 0.002, a + 0.01, b - 0.01, y - 0.004 );
+				const flat = goods[ i ].some( g => g.startsWith( 'bento' ) || g === 'soba' );
+				stock( batches.cold, pool( goods[ i ] ), a + 0.04, b - 0.04, ( s, dd, u, j ) => M( e - 0.02 - dd, y + 0.004 + u, a + b - s, 0, Math.PI / 2 + j * ( flat ? 0.4 : 1 ), flat ? 0 : 0 ), { rows: flat ? ( i ? 2 : 3 ) : i ? 4 : 5, gap: 0.012, sold: 0.09, facings: [ 3, 4 ], stack: flat ? 2 : 1 } );
 
 			} );
 
-		} );
-		// end caps (promo) facing +Z (toward entrance) and -Z
-		for ( const [ ze, s ] of [ [ z1, 1 ], [ z0, - 1 ] ] ) {
-
-			for ( let li = 0; li < 4; li ++ ) {
-
-				const y = 0.12 + li * 0.36;
-				bx( MAT.intGloss, WHITE, cx - 0.45, cx + 0.45, y, y + 0.025, Math.min( ze, ze + s * 0.35 ), Math.max( ze, ze + s * 0.35 ) );
-				bx( MAT.intGloss, 0xd7262e, cx - 0.45, cx + 0.45, y - 0.03, y + 0.03, Math.min( ze + s * 0.35, ze + s * 0.365 ), Math.max( ze + s * 0.35, ze + s * 0.365 ) );
-				const col = hue();
-				for ( let x = cx - 0.38; x < cx + 0.4; x += 0.078 ) for ( let r = 0; r < 3; r ++ ) put( 'can', M( x, y + 0.025, ze + s * ( 0.07 + r * 0.1 ), 0, R() * 6, 0, 1.15, 1.15, 1.15 ), li % 2 ? col : hue() );
-
-			}
-
-			bx( MAT.intGloss, WHITE, cx - 0.47, cx + 0.47, 1.5, 1.54, Math.min( ze, ze + s * 0.37 ), Math.max( ze, ze + s * 0.37 ) );
-			quad( MAT.decalLit, D.kanban, 0.5, 0.32, cx, 1.75, ze + s * 0.2, s > 0 ? 0 : Math.PI );
-			box( MAT.intMetal, 0x999999, 0.02, 0.2, 0.02, cx, 1.6, ze + s * 0.2 );
-
 		}
 
-		collide( cx - 0.5, cx + 0.5, z0 - 0.4, z1 + 0.4, 1.55 );
+		collide( xb, xf + 0.03, z0 - 0.02, z1 + 0.03, 2.2 );
+		k.bx( X.matte, WHITE, - 7.9, - 5.8, 0, CEIL, - 11.9, - 10.92 );
+		k.sign( X.print, 'po_delivery', - 6.35, 1.62, - 10.914, 0, { s: 1.15 } );
+		collide( - 7.9, - 5.8, - 11.9, - 10.9, 3 );
 
-	} );
-
-	// hanging aisle signs (double-sided, lit)
-	const hang = ( key, x, y, z, ry = 0 ) => {
-
-		quad( MAT.emitTex, E[ key ], 1.2, 0.36, x, y, z + 0.006 * Math.cos( ry ), ry, glow( 1.7, 1.7, 1.7 ) );
-		quad( MAT.emitTex, E[ key ], 1.2, 0.36, x, y, z - 0.006 * Math.cos( ry ), ry + Math.PI, glow( 1.7, 1.7, 1.7 ) );
-		for ( const s of [ - 1, 1 ] ) B.add( rodGeo( V( x + s * 0.5 * Math.cos( ry ), y + 0.18, z ), V( x + s * 0.5 * Math.cos( ry ), 3.0, z ), 0.004, 3 ), MAT.intMetal, null, 0x888888 );
-
-	};
-
-	hang( 'a_bento', - 6.3, 2.45, - 2.6 );
-	hang( 'a_snack', - 3.85, 2.45, - 2.6 );
-	hang( 'a_daily', - 0.95, 2.45, - 2.6 );
-	hang( 'a_drink', - 2.6, 2.45, - 9.8 );
-	hang( 'a_sweets', - 6.3, 2.45, - 9.0 );
-	hang( 'reji', 3.9, 2.45, - 6.7, Math.PI / 2 );
-
-	// ================= walk-in drinks fridge (back wall) =================
-	{
-
-		const x0 = - 5.8, nd = 8, dw = 0.75, zf = - 10.9, zb = - 11.8;
-		const x1 = x0 + nd * dw;
-		bx( MAT.intGloss, DARK, x0 - 0.1, x1 + 0.1, 0, 0.16, zf - 0.02, zb );
-		bx( MAT.intGloss, 0x1b2a44, x0 - 0.1, x1 + 0.1, 2.16, 2.55, zf - 0.04, zb );
-		quad( MAT.emitTex, E.fridgehead, x1 - x0, 0.32, ( x0 + x1 ) / 2, 2.355, zf - 0.045, 0, glow( 1.8, 1.8, 1.8 ) );
-		bx( MAT.intGloss, 0x8a96a6, x0 - 0.12, x0 - 0.02, 0, 2.55, zf - 0.04, zb );
-		bx( MAT.intGloss, 0x8a96a6, x1 + 0.02, x1 + 0.12, 0, 2.55, zf - 0.04, zb );
-		// interior box
-		B.add( new THREE.PlaneGeometry( x1 - x0, 2.0 ), MAT.emit, M( ( x0 + x1 ) / 2, 1.16, zb + 0.02 ), glow( 0.95, 1.0, 1.08 ) );
-		for ( let i = 0; i < 5; i ++ ) {
-
-			const y = 0.28 + i * 0.37;
-			bx( MAT.intMetal, 0xd0d4da, x0, x1, y - 0.015, y, zb + 0.05, zf - 0.08 );
-			bx( MAT.intGloss, 0xf5f5f5, x0, x1, y - 0.04, y, zf - 0.1, zf - 0.08 );
-			// drinks
-			for ( let d = 0; d < nd; d ++ ) {
-
-				const dx0 = x0 + d * dw + 0.06;
-				const type = ( d + i ) % 3 === 0 ? 'can' : 'bottle';
-				const step = type === 'can' ? 0.075 : 0.085;
-				let col = hue();
-				for ( let x = dx0 + 0.04, k = 0; x < dx0 + dw - 0.1; x += step, k ++ ) {
-
-					if ( k % 3 === 0 ) col = hue();
-					for ( let r = 0; r < 2; r ++ ) put( type, M( x, y, zf - 0.16 - r * 0.15, 0, 0, 0, type === 'can' ? 1.15 : 1.25, type === 'can' ? 1.15 : 1.25, type === 'can' ? 1.15 : 1.25 ), col );
-
-				}
-
-			}
-
-		}
-
-		for ( let d = 0; d <= nd; d ++ ) {
-
-			const x = x0 + d * dw;
-			bx( MAT.intGloss, 0x2a2f36, x - 0.03, x + 0.03, 0.16, 2.16, zf - 0.04, zf );
-			B.add( new THREE.PlaneGeometry( 0.025, 1.95 ), MAT.emit, M( x, 1.16, zf - 0.045 ), glow( 2.6, 2.8, 3.2 ) );
-
-		}
-
-		for ( let d = 0; d < nd; d ++ ) {
-
-			const cx = x0 + ( d + 0.5 ) * dw;
-			bx( MAT.intGloss, 0x2a2f36, cx - dw / 2 + 0.03, cx + dw / 2 - 0.03, 0.16, 0.24, zf - 0.07, zf - 0.04 );
-			bx( MAT.intGloss, 0x2a2f36, cx - dw / 2 + 0.03, cx + dw / 2 - 0.03, 2.08, 2.16, zf - 0.07, zf - 0.04 );
-			B.add( new THREE.PlaneGeometry( dw - 0.06, 1.84 ), MAT.frost, M( cx, 1.16, zf - 0.06 ) );
-			const hx = cx + ( d % 2 ? - 1 : 1 ) * ( dw / 2 - 0.09 );
-			box( MAT.intMetal, 0xd8dce2, 0.025, 1.1, 0.03, hx, 1.15, zf - 0.11 );
-			box( MAT.intMetal, 0xd8dce2, 0.02, 0.02, 0.05, hx, 1.65, zf - 0.08 );
-			box( MAT.intMetal, 0xd8dce2, 0.02, 0.02, 0.05, hx, 0.65, zf - 0.08 );
-
-		}
-
-		collide( x0 - 0.15, x1 + 0.15, zb, zf + 0.02, 2.55 );
-		const tx = x0 + 4.5 * dw;
-		ctx.interactables.push( { id: 'tea', label: 'お茶', position: V( tx, 1.2, zf + 0.45 ), radius: 1.1 } );
-		ctx.addHighlight( 'tea', dw, 1.95, 0.25, tx, 1.16, zf - 0.02 );
+		const at = ( name, x, y, z ) => { const m = productMesh( name, X.product ); m.position.set( x, y, z ); m.rotation.y = Math.PI / 2; root.add( m ); return m; };
+		ctx.items.onigiri = at( 'onigiri_sake', xb + 0.66 - 0.012, 0.845, - 5.6 );
+		ctx.items.pudding = at( 'pudding', xb + 0.95 - 0.035, 0.425, - 9.5 );
+		ctx.interactables.push( { id: 'onigiri', position: V( - 6.35, 1, - 5.6 ), radius: 1.05 }, { id: 'pudding', position: V( - 6.35, 0.8, - 9.5 ), radius: 1.05 } );
 
 	}
 
-	// ================= left wall open chiller (multideck) =================
+	// ================================================================ drinks wall
 	{
 
-		const xb = - 7.78, xf = - 6.85, za = - 10.4, zc = - 2.0;
-		bx( MAT.intGloss, DARK, xb, xf, 0, 0.38, za, zc );
-		bx( MAT.intGloss, 0x2f3540, xb, xb + 0.1, 0, 2.1, za, zc );
-		B.add( new THREE.PlaneGeometry( zc - za, 1.55 ), MAT.emit, M( xb + 0.105, 1.15, ( za + zc ) / 2, 0, Math.PI / 2, 0 ), glow( 0.78, 0.82, 0.86 ) );
-		bx( MAT.intGloss, 0x2f3540, xb, xf - 0.05, 1.92, 2.15, za, zc );
-		for ( const z of [ za, zc ] ) bx( MAT.intGloss, 0x2f3540, xb, xf, 0, 2.15, z - 0.03, z + 0.03 );
-		// lit label strip on canopy front
-		const secs = [ [ 'c_sweets', - 10.4, - 8.6 ], [ 'c_bento', - 8.6, - 6.8 ], [ 'c_onigiri', - 6.8, - 4.4 ], [ 'c_sand', - 4.4, - 2.0 ] ];
-		for ( const [ key, a, b ] of secs ) quad( MAT.emitTex, E[ key ], b - a - 0.1, 0.2, xf - 0.051, 2.03, ( a + b ) / 2, - Math.PI / 2, glow( 1.7, 1.7, 1.7 ) );
-		// shelves (stepped)
-		const shelves = [ [ 0.4, 0.9 ], [ 0.82, 0.62 ], [ 1.18, 0.52 ], [ 1.52, 0.42 ] ];
-		shelves.forEach( ( [ y, d ] ) => {
+		const x0 = - 5.8, W = 0.75, n = 8, zf = - 10.9, zb = - 11.86, H = 2.16;
+		k.bx( X.matte, KICK, x0, x0 + n * W, 0, 0.12, zb, zf );
+		k.bx( X.paint, 0xf4f5f3, x0, x0 + n * W, 0.12, H, zb, zb + 0.02 );
+		k.bx( X.paint, 0xe7e8e5, x0, x0 + n * W, H, CEIL, zb, zf - 0.02 );
+		k.bx( X.paint, C.navy, x0, x0 + n * W, H - 0.005, H + 0.05, zf - 0.02, zf + 0.012 );
+		k.sign( L.sign, 'hd_fridge', x0 + n * W / 2, H + 0.2, zf + 0.004, 0, { w: n * W, h: 0.24, col: hdr( 1.12, 1.1, 1.04 ) } );
+		k.bx( X.paint, 0xdcddd9, x0 + n * W, x0 + n * W + 0.06, 0, CEIL, zb, zf + 0.01 );
+		k.bx( X.metal, 0x8f959a, x0, x0 + n * W, 0.12, 0.17, zf - 0.05, zf );
+		const rows = 6, step = 0.302, y0 = 0.25;
+		const doors = [
+			[ 'water', 'lemonwater' ], [ 'mugicha', 'jasmine' ], [ 'greentea', 'greentea_strong', 'oolong' ], [ 'greentea', 'mugicha', 'oolong', 'jasmine' ],
+			[ 'greentea', 'greentea_strong' ], [ 'milktea', 'royalmilktea', 'coldbrew' ], [ 'sports', 'peach', 'orange', 'lemonsoda', 'grape' ],
+			[ 'can_black', 'can_aulait', 'can_cocoa', 'can_corn', 'can_lemon', 'can_tomato', 'can_ginger', 'can_azuki' ] ];
+		for ( let i = 0; i <= n; i ++ ) {
 
-			const xs = xb + 0.1 + d;
-			bx( MAT.intMetal, 0xdfe3e8, xb + 0.1, xs, y - 0.02, y, za + 0.03, zc - 0.03 );
-			bx( MAT.intGloss, 0xd7262e, xs - 0.01, xs + 0.01, y - 0.04, y + 0.03, za + 0.03, zc - 0.03 );
-			if ( y > 0.5 ) B.add( new THREE.PlaneGeometry( zc - za - 0.06, 0.03 ), MAT.emit, M( xs - 0.05, y - 0.025, ( za + zc ) / 2, Math.PI / 2, 0, Math.PI / 2 ), glow( 3, 3, 2.8 ) );
-			for ( let z = za + 0.3; z < zc - 0.2; z += 0.55 ) quad( MAT.decal, D.pricecard, 0.075, 0.037, xs + 0.012, y, z, Math.PI / 2 );
-			for ( const [ key, a, b ] of secs ) {
+			const x = x0 + i * W;
+			k.bx( X.metal, 0x9ba1a5, x - 0.022, x + 0.022, 0.12, H, zf - 0.05, zf - 0.012 );
+			for ( const o of i === 0 ? [ 1 ] : i === n ? [ - 1 ] : [ - 1, 1 ] ) k.box( L.case, hdr( 1.7, 1.76, 1.78 ), 0.012, H - 0.3, 0.02, x + o * 0.03, H / 2 + 0.06, zf - 0.07 );
 
-				for ( let z = a + 0.1; z < b - 0.1; ) {
+		}
 
-					const rows = Math.floor( d / 0.16 );
-					if ( key === 'c_onigiri' ) {
+		for ( let i = 0; i < n; i ++ ) {
 
-						for ( let r = 0; r < rows; r ++ ) put( 'onigiri', M( xs - 0.07 - r * 0.15, y + 0.005, z + 0.05, 0, 0, 0.18, 0.045, 0.1, 0.1 ), [ 0xffffff, 0xffe6e0, 0xfff7d8, 0xe9ffe0 ][ Math.floor( z * 7 ) & 3 ] );
-						z += 0.105;
+			const a = x0 + i * W + 0.05, b = a + W - 0.1, next = pool( doors[ i ] );
+			for ( let r = 0; r < rows; r ++ ) {
 
-					} else if ( key === 'c_sand' ) {
-
-						for ( let r = 0; r < rows; r ++ ) put( 'sand', M( xs - 0.08 - r * 0.16, y + 0.005, z + 0.06, 0, 0, 0.15, 0.05, 0.11, 0.11 ), 0xffffff );
-						z += 0.13;
-
-					} else if ( key === 'c_bento' ) {
-
-						for ( let r = 0; r < Math.max( 1, rows - 1 ); r ++ ) put( 'bento', M( xs - 0.12 - r * 0.24, y + 0.03, z + 0.1, 0, Math.PI / 2, 0.15, 0.2, 0.05, 0.22 ), 0xffffff );
-						z += 0.21;
-
-					} else {
-
-						for ( let r = 0; r < rows; r ++ ) put( 'pudding', M( xs - 0.06 - r * 0.11, y, z + 0.05, 0, 0, 0, 1, 1, 1 ), [ 0xffffff, 0xffd0d8, 0xd8f0ff ][ Math.floor( z * 9 ) % 3 & 3 ] || 0xffffff );
-						z += 0.1;
-
-					}
-
-				}
+				const y = y0 + r * step;
+				k.bx( X.metal, 0xb9bec1, a - 0.03, b + 0.03, y - 0.012, y, zb + 0.02, zf - 0.09 );
+				priceRail( 'pl_drink', 2, zf - 0.088, a - 0.02, b + 0.02, y - 0.01 );
+				if ( r > 0 ) next();
+				stock( batches.cold, next, a, b, ( s, d, u, j ) => M( s, y + u, zf - 0.1 - d, 0, j * 3, 0 ), { rows: 2, gap: 0.004, sold: 0.05, stack: i === 7 ? 2 : 1, facings: i === 7 ? [ 2, 2 ] : [ 2, 4 ] } );
 
 			}
 
-		} );
-		collide( xb, xf + 0.05, za - 0.05, zc + 0.05, 2.15 );
-		ctx.interactables.push( { id: 'onigiri', label: 'おにぎり', position: V( - 6.25, 1.0, - 5.6 ), radius: 1.2 } );
-		ctx.addHighlight( 'onigiri', 0.95, 1.3, 2.3, - 7.3, 1.0, - 5.6 );
-		ctx.interactables.push( { id: 'pudding', label: 'プリン', position: V( - 6.25, 1.0, - 9.5 ), radius: 1.1 } );
-		ctx.addHighlight( 'pudding', 0.95, 1.3, 1.7, - 7.3, 1.0, - 9.5 );
-
-	}
-
-	// ================= counter (レジ) =================
-	{
-
-		const xf = 4.8, xb = 5.6, za = - 9.2, zc = - 4.2, top = 1.0;
-		bx( MAT.intGloss, WHITE, xf, xb, 0.08, top - 0.05, za, zc );
-		bx( MAT.intGloss, DARK, xf + 0.04, xb, 0, 0.08, za, zc );
-		bx( MAT.intGloss, BLUE, xf - 0.005, xf, 0.62, 0.78, za, zc );
-		bx( MAT.intGloss, GREEN, xf - 0.005, xf, 0.56, 0.62, za, zc );
-		bx( MAT.intGloss, ORANGE, xf - 0.005, xf, 0.52, 0.56, za, zc );
-		bx( MAT.intGloss, 0x3a3530, xf - 0.1, xb + 0.05, top - 0.05, top, za - 0.05, zc + 0.05 );
-		// clerk-side back counter + microwaves
-		bx( MAT.intGloss, 0xe0e0dc, 7.15, 7.8, 0, 0.9, - 9.2, - 4.4 );
-		bx( MAT.intGloss, 0x3a3530, 7.1, 7.8, 0.9, 0.94, - 9.25, - 4.35 );
-		for ( const z of [ - 8.7, - 8.05 ] ) {
-
-			box( MAT.intGloss, 0xf0f0f0, 0.42, 0.3, 0.55, 7.45, 1.09, z );
-			box( MAT.intGloss, 0x15171a, 0.01, 0.2, 0.34, 7.235, 1.1, z - 0.05 );
-			box( MAT.emit, glow( 0.2, 1.8, 0.6 ), 0.005, 0.03, 0.06, 7.233, 1.18, z + 0.2 );
-
 		}
 
-		// --- self coffee machine (customer side, near entrance end)
-		{
+		// doors. The one with the green tea can open
+		const door = ( kk, ox, oy, oz ) => {
 
-			const z = - 4.78, x = 5.1;
-			box( MAT.intGloss, 0x1b1b1b, 0.45, 0.68, 0.42, x, top + 0.34, z );
-			quad( MAT.emitTex, E.coffee, 0.26, 0.34, x - 0.226, top + 0.48, z, - Math.PI / 2, glow( 1.5, 1.5, 1.5 ) );
-			box( MAT.intMetal, 0x8a8f96, 0.16, 0.02, 0.18, x - 0.15, top + 0.05, z );
-			box( MAT.intMetal, 0x8a8f96, 0.06, 0.06, 0.06, x - 0.17, top + 0.26, z );
-			cyl( MAT.intGloss, 0xffffff, 0.04, 0.032, 0.1, 10, x - 0.17, top + 0.11, z );
-			for ( let i = 0; i < 2; i ++ ) cyl( MAT.intGloss, 0xffffff, 0.045, 0.035, 0.32, 10, x - 0.12, top + 0.16, z + 0.3 + i * 0.1 );
-			quad( MAT.decal, D.coffee, 0.2, 0.28, x - 0.226, top + 0.84, z, - Math.PI / 2 );
-
-		}
-
-		// --- registers
-		const register = ( z ) => {
-
-			box( MAT.intGloss, 0x2a2d33, 0.38, 0.1, 0.42, 5.25, top + 0.05, z );
-			// clerk screen (faces +X, tilted)
-			box( MAT.intGloss, 0x1a1c20, 0.05, 0.3, 0.38, 5.42, top + 0.28, z, 0 );
-			quad( MAT.emitTex, E.posclerk, 0.34, 0.26, 5.448, top + 0.28, z, Math.PI / 2, glow( 1.3, 1.3, 1.3 ) );
-			// customer display on pole (faces -X)
-			cyl( MAT.intMetal, 0x777b80, 0.015, 0.015, 0.3, 6, 5.05, top + 0.25, z + 0.12 );
-			box( MAT.intGloss, 0x1a1c20, 0.04, 0.12, 0.2, 5.05, top + 0.42, z + 0.12 );
-			quad( MAT.emitTex, E.pos, 0.18, 0.105, 5.028, top + 0.42, z + 0.12, - Math.PI / 2, glow( 1.6, 1.6, 1.6 ) );
-			// card terminal
-			box( MAT.intGloss, 0x15171a, 0.12, 0.04, 0.08, 4.95, top + 0.02, z - 0.16, 0.2 );
-			box( MAT.emit, glow( 0.4, 0.9, 1.6 ), 0.06, 0.002, 0.045, 4.95, top + 0.042, z - 0.165, 0.2 );
-			// scanner + cash tray
-			box( MAT.intGloss, 0x15171a, 0.12, 0.14, 0.1, 5.3, top + 0.17, z - 0.18 );
-			box( MAT.emit, glow( 2.5, 0.1, 0.1 ), 0.005, 0.01, 0.06, 5.24, top + 0.18, z - 0.18 );
-			box( MAT.intGloss, 0x3a3e46, 0.25, 0.015, 0.3, 4.92, top + 0.008, z + 0.08 );
+			const w = W - 0.012, h = H - 0.17, b = ( mat, col, x0, x1, y0, y1, z0, z1 ) => kk.bx( mat, col, ox + x0, ox + x1, oy + y0, oy + y1, oz + z0, oz + z1 );
+			for ( const o of [ 0, w - 0.03 ] ) b( X.paint, 0x2c3137, o, o + 0.03, 0, h, - 0.012, 0.014 );
+			for ( const y of [ 0, h - 0.035 ] ) b( X.paint, 0x2c3137, 0, w, y, y + 0.035, - 0.012, 0.014 );
+			b( X.chrome, STEEL, w - 0.05, w - 0.032, 0.55, 1.35, 0.03, 0.045 );
+			for ( const y of [ 0.58, 1.32 ] ) b( X.chrome, STEEL, w - 0.047, w - 0.035, y - 0.01, y + 0.01, 0.01, 0.035 );
 
 		};
 
-		register( - 5.3 );
-		register( - 7.75 );
-		// charity box
-		box( MAT.glassInt, 0xffffff, 0.12, 0.14, 0.12, 4.95, top + 0.07, - 5.75 );
-		box( MAT.intGloss, 0xd7262e, 0.125, 0.03, 0.125, 4.95, top + 0.155, - 5.75 );
-		for ( let i = 0; i < 6; i ++ ) cyl( MAT.intMetal, 0xd4af37, 0.01, 0.01, 0.003, 8, 4.93 + R() * 0.05, top + 0.01 + i * 0.004, - 5.77 + R() * 0.04 );
-		// --- donut case
-		{
+		const TEA = 4, gw = W - 0.07, gh = H - 0.24, gy = ( H - 0.17 ) / 2;
+		for ( let i = 0; i < n; i ++ ) if ( i !== TEA ) {
 
-			const z = - 6.2, x = 5.15;
-			box( MAT.intGloss, 0xf3e0e8, 0.42, 0.06, 0.5, x, top + 0.03, z );
-			B.add( new THREE.BoxGeometry( 0.4, 0.34, 0.48 ), MAT.glassInt, M( x, top + 0.23, z ) );
-			for ( let r = 0; r < 2; r ++ ) for ( let i = 0; i < 4; i ++ ) B.add( new THREE.TorusGeometry( 0.04, 0.018, 6, 12 ), MAT.intGloss, M( x - 0.08 + r * 0.14, top + 0.08 + r * 0.14, z - 0.16 + i * 0.105, Math.PI / 2 ), [ 0xc68642, 0x6b3a1e, 0xf3a6c0, 0xf5e6c8 ][ ( i + r ) % 4 ] );
-			box( MAT.intGloss, 0xffffff, 0.3, 0.005, 0.46, x + 0.05, top + 0.2, z );
-			quad( MAT.emitTex, E.donut, 0.4, 0.09, x - 0.205, top + 0.43, z, - Math.PI / 2, glow( 1.4, 1.4, 1.4 ) );
+			door( k, x0 + i * W + 0.006, 0.17, zf );
+			ctx.glass( gw, gh, x0 + ( i + 0.5 ) * W, 0.17 + gy, zf, null, 0, 'fridge' );
 
 		}
 
-		// --- hot snack warmer
+		const hinge = new THREE.Group(), kk = ctx.kit( 'fridgedoor' );
+		door( kk, 0, 0, 0 ); kk.build( hinge );
+		ctx.glass( gw, gh, W / 2 - 0.006, gy, 0, hinge, 0, 'fridge' );
+		hinge.position.set( x0 + TEA * W + 0.006, 0.17, zf );
+		root.add( hinge );
+		ctx.fridge = { hinge, want: 0, open: 0 };
+		ctx.updaters.push( dt => { const f = ctx.fridge, d = f.want - f.open; if ( d ) { f.open = Math.abs( d ) < 0.002 ? f.want : f.open + d * Math.min( 1, dt * 5 ); hinge.rotation.y = - f.open * 1.35; } } );
+		const tea = productMesh( 'greentea', X.product );
+		tea.position.set( - 2.42, y0 + 3 * step, zf - 0.112 );
+		root.add( tea );
+		ctx.items.tea = tea;
+		ctx.interactables.push( { id: 'tea', position: V( - 2.42, 1.1, - 10.35 ), radius: 1.05 } );
+		collide( x0, x0 + n * W + 0.06, zb, zf + 0.03, 3 );
+
+	}
+
+	// ================================================================ back wall, right of the drinks
+	{
+
+		const z = - 11.87;
+		const doorway = ( x, col, key, s ) => {
+
+			k.bx( X.paint, 0xb7bbbb, x - 0.47, x + 0.47, 0, 2.08, z, z + 0.03 );
+			k.rbox( X.paint, col, 0.84, 2.0, 0.03, x, 1.0, z + 0.035, 0.006 );
+			k.cyl( X.chrome, STEEL, 0.025, 0.025, 0.05, 12, x + 0.34, 0.98, z + 0.07, Math.PI / 2 );
+			k.rod( X.chrome, STEEL, V( x + 0.34, 0.98, z + 0.09 ), V( x + 0.23, 0.98, z + 0.09 ), 0.01, 6, false );
+			k.sign( X.print, key, x, 1.52, z + 0.052, 0, { s } );
+
+		};
+
+		doorway( 1.15, 0xd9d6cc, 'lb_toilet', 1.25 );
+		doorway( 6.45, 0xc6ccce, 'lb_staff', 1.4 );
+		k.box( X.paint, 0x2c8a53, 0.42, 0.22, 0.05, 6.45, 2.3, z + 0.03 );
+		k.sign( L.sign, 'sg_exit', 6.45, 2.3, z + 0.056, 0, { col: hdr( 1.5, 1.5, 1.5 ) } );
+		k.box( X.matte, 0x7a5a3c, 0.96, 0.66, 0.02, 2.35, 1.62, z + 0.02 );
+		k.sign( X.print, 'notice', 2.35, 1.62, z + 0.032 );
+		k.sign( X.print, 'po_staff', 3.25, 1.62, z + 0.012, 0, { s: 1.05 } );
+		// food shelf
+		const x0 = 3.65, x1 = 5.75, d = 0.36;
+		k.bx( X.matte, KICK, x0, x1, 0, 0.1, z, z + d - 0.03 );
+		k.bx( X.paint, 0xe2e1db, x0, x1, 0.1, 1.92, z, z + 0.02 );
+		for ( const x of [ x0, x1 ] ) k.bx( X.paint, 0xdcdbd5, x - 0.012, x + 0.012, 0, 1.92, z, z + d );
+		[ 0.13, 0.5, 0.87, 1.24, 1.58 ].forEach( ( y, i ) => {
+
+			k.bx( X.paint, SHELF, x0, x1, y - 0.018, y, z, z + d );
+			priceRail( 'pl_daily', 2, z + d + 0.003, x0, x1, y - 0.016 );
+			stock( batches.dry, pool( i % 2 ? BOX_FOOD : BOX_SWEET ), x0 + 0.03, x1 - 0.03, ( s, dd, u, j ) => M( s, y + u, z + d - dd, 0, j, 0 ), { shade: LSHADE[ Math.min( 3, i ) ], facings: [ 2, 4 ] } );
+
+		} );
+		collide( x0 - 0.02, x1 + 0.02, z, z + d + 0.03, 2 );
+		ctx.interactables.push( { id: 'toilet', position: V( 1.15, 1.1, - 11.3 ), radius: 0.85 } );
+
+	}
+
+	// ================================================================ counter
+	{
+
+		const x0 = 4.8, x1 = 5.55, z0 = - 9.3, z1 = - 4.2, T = 0.98;
+		k.bx( X.rubber, 0x33373c, x0 + 0.05, x1, 0, 0.1, z0, z1 );
+		k.bx( X.paint, 0xeeece4, x0, x1, 0.1, T - 0.04, z0, z1 );
+		k.bx( X.wood, 0xffffff, x0 - 0.012, x0, 0.12, 0.62, z0, z1 );
+		for ( const [ c, a, b ] of [ [ C.navy, 0.79, 0.85 ], [ C.gold, 0.76, 0.78 ], [ C.teal, 0.73, 0.75 ] ] ) k.bx( X.paint, c, x0 - 0.006, x0, a, b, z0, z1 );
+		for ( let z = z0; z <= z1 + 0.01; z += 1.02 ) k.bx( X.metal, 0x8f959a, x0 - 0.016, x0 - 0.002, 0.1, T - 0.04, z - 0.006, z + 0.006 );
+		k.rbox( X.gloss, 0xe3e1da, x1 - x0 + 0.1, 0.04, z1 - z0 + 0.08, ( x0 + x1 ) / 2, T - 0.02, ( z0 + z1 ) / 2, 0.012 );
+		collide( x0 - 0.05, x1 + 0.05, z0 - 0.04, z1 + 0.04, 1.1 );
+		collide( x1, 7.9, z1 - 0.12, z1 + 0.04, 1.1 );
+		k.bx( X.paint, 0xeeece4, x1, 7.15, 0, T - 0.05, z1 - 0.09, z1 - 0.03 ); // half door into the staff side
+		k.rbox( X.gloss, 0xe3e1da, 7.15 - x1, 0.03, 0.2, ( x1 + 7.15 ) / 2, T - 0.035, z1 - 0.06, 0.01 );
+
+		const till = z => {
+
+			k.rbox( X.matte, 0x2f3338, 0.34, 0.1, 0.36, 5.3, T + 0.05, z, 0.015 );
+			k.rbox( X.matte, 0x24282d, 0.03, 0.24, 0.34, 5.27, T + 0.3, z, 0.01, 0, 0, - 0.3 );
+			k.sign( L.screen, 'sc_pos_clerk', 5.291, T + 0.305, z, Math.PI / 2, { rx: 0, col: hdr( 0.95, 0.95, 0.95 ) } );
+			k.rod( X.matte, 0x24282d, V( 5.1, T, z + 0.1 ), V( 5.1, T + 0.42, z + 0.1 ), 0.014, 8 );
+			k.rbox( X.matte, 0x24282d, 0.02, 0.14, 0.22, 5.08, T + 0.44, z + 0.1, 0.008 );
+			k.sign( L.screen, 'sc_pos_customer', 5.068, T + 0.44, z + 0.1, - Math.PI / 2, { col: hdr( 1.0, 1.0, 1.05 ) } );
+			// scanner on its stand, card reader, tray for the coins
+			k.rod( X.matte, 0x2a2e33, V( 5.02, T, z - 0.3 ), V( 5.0, T + 0.2, z - 0.3 ), 0.01, 6 );
+			k.rbox( X.matte, 0x2a2e33, 0.1, 0.05, 0.06, 4.98, T + 0.21, z - 0.3, 0.015, 0, 0, 0.3 );
+			k.box( L.small, hdr( 1.6, 0.12, 0.08 ), 0.004, 0.012, 0.04, 4.93, T + 0.195, z - 0.3 );
+			k.rbox( X.gloss, 0x1a1d21, 0.09, 0.035, 0.15, 4.93, T + 0.025, z + 0.34, 0.01, 0, 0, 0.25 );
+			k.box( L.small, hdr( 0.15, 0.5, 0.75 ), 0.05, 0.002, 0.09, 4.925, T + 0.0445, z + 0.335, 0, 0, 0.25 );
+			k.rbox( X.rubber, 0x2d5d86, 0.17, 0.018, 0.24, 4.95, T + 0.009, z, 0.008 );
+			for ( let i = 0; i < 7; i ++ ) k.box( X.rubber, 0x3c74a3, 0.12, 0.006, 0.006, 4.95, T + 0.02, z - 0.08 + i * 0.027 );
+			k.rbox( X.paint, 0xd9dad6, 0.16, 0.13, 0.15, 5.42, T + 0.065, z - 0.3, 0.012 ); // receipt printer
+			k.box( X.matte, 0xf6f5f0, 0.08, 0.06, 0.002, 5.42, T + 0.155, z - 0.27, 0, - 0.3 );
+
+		};
+
+		till( - 5.3 ); till( - 7.75 );
+		k.sign( X.print, 'lb_age', x0 - 0.014, 0.9, - 5.3, - Math.PI / 2, { s: 0.8 } );
+
+		// coffee machine for the customers, at the end of the counter
+		k.rbox( X.gloss, 0x202429, 0.46, 0.62, 0.36, 5.2, T + 0.31, - 4.52, 0.02 );
+		k.sign( L.screen, 'sc_coffee', 4.968, T + 0.42, - 4.52, - Math.PI / 2, { s: 0.92, col: hdr( 1.05, 1.0, 0.95 ) } );
+		k.rbox( X.metal, 0x8f959a, 0.12, 0.015, 0.3, 4.93, T + 0.02, - 4.52, 0.004 );
+		k.bx( X.rubber, 0x0c0e10, 4.955, 4.972, T + 0.03, T + 0.23, - 4.62, - 4.42 );
+		for ( const o of [ - 0.03, 0.03 ] ) k.cyl( X.metal, STEEL, 0.008, 0.006, 0.03, 8, 4.95, T + 0.225, - 4.52 + o );
+		k.cyl( X.gloss, 0xf3f1ea, 0.04, 0.03, 0.095, 16, 4.93, T + 0.076, - 4.52 );
+		for ( let i = 0; i < 7; i ++ ) for ( const o of [ 0, 0.09 ] ) k.cyl( X.gloss, 0xf3f1ea, 0.04, 0.036, 0.02, 14, 4.98 + o * 1.1, T + 0.012 + i * 0.021, - 4.82 );
+		ctx.interactables.push( { id: 'coffee', position: V( 4.35, 1.1, - 4.5 ), radius: 0.75 } );
+
+		// steamer with meat buns
 		{
 
-			const z = - 6.95, x = 5.15;
-			box( MAT.intGloss, 0x2a2d33, 0.46, 0.08, 0.7, x, top + 0.04, z );
-			B.add( new THREE.BoxGeometry( 0.44, 0.42, 0.68 ), MAT.glassInt, M( x, top + 0.29, z ) );
-			B.add( new THREE.PlaneGeometry( 0.66, 0.4 ), MAT.emit, M( x + 0.21, top + 0.29, z, 0, - Math.PI / 2, 0 ), glow( 2.4, 1.3, 0.5 ) );
-			box( MAT.intGloss, 0x2a2d33, 0.46, 0.06, 0.7, x, top + 0.53, z );
-			quad( MAT.emitTex, E.hotsnack, 0.66, 0.12, x - 0.232, top + 0.53, z, - Math.PI / 2, glow( 1.8, 1.8, 1.8 ) );
-			box( MAT.emit, glow( 3, 1.8, 0.8 ), 0.36, 0.005, 0.6, x, top + 0.495, z );
-			for ( const y of [ 0.1, 0.3 ] ) {
+			const z = - 6.12, w = 0.4, h = 0.62, x = 5.12, d = 0.4;
+			k.rbox( X.metal, STEEL, d, 0.1, w, x, T + 0.05, z, 0.01 ); k.rbox( X.metal, STEEL, d, 0.07, w, x, T + h, z, 0.01 );
+			for ( const a of [ - 1, 1 ] ) for ( const b of [ - 1, 1 ] ) k.bx( X.metal, STEEL, x + a * ( d / 2 - 0.012 ) - 0.01, x + a * ( d / 2 - 0.012 ) + 0.01, T + 0.1, T + h - 0.03, z + b * ( w / 2 - 0.012 ) - 0.01, z + b * ( w / 2 - 0.012 ) + 0.01 );
+			k.box( L.case, hdr( 2.0, 1.55, 0.95 ), 0.02, 0.012, w - 0.06, x - d / 2 + 0.05, T + h - 0.042, z );
+			for ( let s = 0; s < 3; s ++ ) {
 
-				box( MAT.intMetal, 0xc0c4c8, 0.4, 0.01, 0.64, x, top + y, z );
-				for ( let i = 0; i < 10; i ++ ) B.add( new THREE.IcosahedronGeometry( 0.035, 0 ), MAT.intGloss, M( x - 0.12 + ( i % 2 ) * 0.1, top + y + 0.03, z - 0.27 + Math.floor( i / 2 ) * 0.13, R(), R(), R(), 1.2, 0.8, 1 ), [ 0xa8641e, 0xc27a2c, 0xe0b060 ][ i % 3 ] );
+				const y = T + 0.13 + s * 0.15;
+				k.bx( X.metal, 0xa9aeb1, x - d / 2 + 0.03, x + d / 2 - 0.03, y - 0.006, y, z - w / 2 + 0.02, z + w / 2 - 0.02 );
+				for ( let i = 0; i < 3; i ++ ) for ( let j = 0; j < 2; j ++ ) if ( ! ( s === 1 && i === 2 && j === 0 ) ) bun( k, X, x - 0.09 + j * 0.13, y, z - 0.115 + i * 0.115, R() * 6 );
 
 			}
+
+			ctx.glass( w - 0.03, h - 0.12, x - d / 2, T + h / 2 + 0.03, z, null, Math.PI / 2, 'fridge' );
+			k.sign( L.sign, 'sg_hotsnack', x - d / 2 - 0.005, T + h + 0.09, - 6.55, - Math.PI / 2, { s: 0.92, col: hdr( 1.15, 1.12, 1.05 ) } );
+			k.box( X.paint, C.navy, 0.03, 0.19, 0.84, x - d / 2 + 0.012, T + h + 0.09, - 6.55 );
+			ctx.steam.push( { position: V( x - 0.05, T + h + 0.02, z ), size: 0.3, rate: 0.5 } );
 
 		}
 
-		// --- oden pot with steam
+		// hot case: croquettes, chicken, skewers
 		{
 
-			const z = - 8.7, x = 5.15, y = top;
-			box( MAT.intMetal, 0xc8ccd0, 0.5, 0.2, 0.62, x, y + 0.1, z );
-			B.add( new THREE.PlaneGeometry( 0.46, 0.58 ), MAT.intGloss, M( x, y + 0.185, z, - Math.PI / 2 ), 0x8a5a1c );
-			for ( let i = 1; i < 3; i ++ ) box( MAT.intMetal, 0xd8dce0, 0.46, 0.04, 0.01, x, y + 0.18, z - 0.29 + i * 0.193 );
-			box( MAT.intMetal, 0xd8dce0, 0.01, 0.04, 0.58, x, y + 0.18, z );
-			for ( let i = 0; i < 18; i ++ ) {
+			const z = - 6.92, w = 0.78, h = 0.5, x = 5.12, d = 0.44;
+			k.rbox( X.metal, STEEL, d, 0.09, w, x, T + 0.045, z, 0.01 ); k.rbox( X.metal, STEEL, d * 0.8, 0.03, w, x + 0.04, T + h, z, 0.008 );
+			k.bx( X.metal, 0xa3a8ab, x + d / 2 - 0.02, x + d / 2, T + 0.09, T + h, z - w / 2, z + w / 2 );
+			for ( const b of [ - 1, 1 ] ) k.bx( X.metal, STEEL, x - d / 2 + 0.09, x - d / 2 + 0.105, T + 0.09, T + h, z + b * ( w / 2 - 0.01 ) - 0.007, z + b * ( w / 2 - 0.01 ) + 0.007 );
+			for ( const [ y, dep ] of [ [ T + 0.1, 0.4 ], [ T + 0.29, 0.28 ] ] ) {
 
-				const ox = x - 0.17 + ( i % 3 ) * 0.17 * 0.66 + R() * 0.03, oz = z - 0.25 + Math.floor( i / 3 ) * 0.1;
-				const k = i % 4;
-				if ( k === 0 ) cyl( MAT.intGloss, 0xd9b77a, 0.04, 0.04, 0.04, 10, ox, y + 0.19, oz );
-				else if ( k === 1 ) B.add( new THREE.SphereGeometry( 0.03, 10, 6 ), MAT.intGloss, M( ox, y + 0.19, oz, 0, 0, 0, 1, 0.8, 1.25 ), 0xd9a64a );
-				else if ( k === 2 ) box( MAT.intGloss, 0x5a5650, 0.06, 0.03, 0.05, ox, y + 0.19, oz, R() );
-				else cyl( MAT.intGloss, 0xb27a3a, 0.018, 0.018, 0.09, 8, ox, y + 0.195, oz, Math.PI / 2, R(), 0 );
+				if ( y > T + 0.2 ) k.bx( X.metal, 0xb3b8bb, x + d / 2 - dep, x + d / 2 - 0.02, y - 0.008, y, z - w / 2 + 0.02, z + w / 2 - 0.02 );
+				k.box( L.case, hdr( 2.2, 1.5, 0.75 ), 0.018, 0.01, w - 0.08, x + d / 2 - dep + 0.05, y + 0.165, z );
+				for ( let t = 0; t < 3; t ++ ) {
 
-			}
+					const cz = z - 0.24 + t * 0.24;
+					k.rbox( X.matte, 0x24272b, dep - 0.05, 0.02, 0.215, x + d / 2 - dep / 2 - 0.02, y + 0.012, cz, 0.006 );
+					for ( let i = 0; i < 9; i ++ ) {
 
-			quad( MAT.emitTex, E.oden, 0.5, 0.11, x - 0.252, y + 0.1, z, - Math.PI / 2, glow( 1.3, 1.3, 1.3 ) );
-			// steam particles
-			const n = 14;
-			const sg = new THREE.BufferGeometry();
-			const sp = new Float32Array( n * 3 );
-			sg.setAttribute( 'position', new THREE.BufferAttribute( sp, 3 ) );
-			const sm = new THREE.PointsMaterial( { map: T.soft, size: 0.22, transparent: true, opacity: 0.16, depthWrite: false, color: 0xffffff, sizeAttenuation: true } );
-			const steam = new THREE.Points( sg, sm );
-			steam.frustumCulled = false;
-			root.add( steam );
-			const seeds = Array.from( { length: n }, () => [ R(), R(), R() ] );
-			ctx.updaters.push( ( dt, t ) => {
+						if ( R() < 0.18 ) continue;
+						const px = x + d / 2 - 0.09 - Math.floor( i / 3 ) * ( dep > 0.3 ? 0.1 : 0.07 ), pz = cz - 0.065 + ( i % 3 ) * 0.065;
+						const col = [ 0xa5601f, 0xb87328, 0x8f4d1a, 0xc58a3b ][ ( t + ( y > T + 0.2 ? 2 : 0 ) ) % 4 ];
+						const g = new THREE.IcosahedronGeometry( 1, 2 ), p = g.attributes.position, sq = t === 1 ? [ 0.026, 0.02, 0.036 ] : [ 0.03, 0.024, 0.028 ];
+						for ( let q = 0; q < p.count; q ++ ) { const n = 1 + 0.16 * Math.sin( p.getX( q ) * 5 + i * 3 ) * Math.sin( p.getY( q ) * 6 + t ) * Math.cos( p.getZ( q ) * 5 ); p.setXYZ( q, p.getX( q ) * n * sq[ 0 ], p.getY( q ) * n * sq[ 1 ], p.getZ( q ) * n * sq[ 2 ] ); }
+						g.computeVertexNormals();
+						k.geo( X.matte, new THREE.Color( col ).multiplyScalar( 0.85 + R() * 0.4 ), g, M( px, y + 0.038, pz, 0, R() * 6, 0 ) );
 
-				for ( let i = 0; i < n; i ++ ) {
-
-					const [ a, b, c ] = seeds[ i ];
-					const ph = ( t * 0.25 + a ) % 1;
-					sp[ i * 3 ] = x - 0.15 + b * 0.3 + Math.sin( t + c * 6 ) * 0.03 * ph;
-					sp[ i * 3 + 1 ] = y + 0.2 + ph * 0.55;
-					sp[ i * 3 + 2 ] = z - 0.25 + c * 0.5;
+					}
 
 				}
 
-				sg.attributes.position.needsUpdate = true;
-				sm.opacity = 0.14;
+			}
 
-			} );
-
-		}
-
-		// counter flap gates (block walking behind counter)
-		collide( xf - 0.1, xb + 0.05, za - 0.05, zc + 0.05, 1.05 );
-		collide( xb, 7.85, zc, zc + 0.12, 1.05 );
-		collide( xb, 7.85, za - 0.25, za, 1.05 );
-		collide( 7.1, 7.85, - 9.25, - 4.35, 1.2 );
-		ctx.interactables.push( { id: 'register', label: 'レジ', position: V( 4.35, 1.0, - 5.3 ), radius: 1.1 } );
-		ctx.addHighlight( 'register', 0.9, 0.55, 0.65, 5.2, 1.2, - 5.3 );
-
-	}
-
-	// ================= cigarette shelf (right wall behind counter) =================
-	bx( MAT.intGloss, 0x222428, 7.6, 7.8, 1.25, 2.5, - 8.9, - 4.6 );
-	B.add( new THREE.PlaneGeometry( 4.2, 1.0 ), MAT.cig, M( 7.595, 1.8, - 6.75, 0, - Math.PI / 2, 0 ) );
-	quad( MAT.emitTex, E.tabako, 1.6, 0.22, 7.59, 2.4, - 6.75, - Math.PI / 2, glow( 1.5, 1.5, 1.5 ) );
-	for ( let i = 0; i < 6; i ++ ) bx( MAT.glassInt, 0xffffff, 7.55, 7.56, 1.32 + i * 0.165, 1.33 + i * 0.165, - 8.85, - 4.65 );
-
-	// wall clock (hands animated)
-	{
-
-		quad( MAT.decal, D.clock, 0.4, 0.4, 7.78, 2.72, - 9.6, - Math.PI / 2 );
-		const hm = new THREE.MeshBasicMaterial( { color: 0x111111 } );
-		const hg = new THREE.BoxGeometry( 0.006, 1, 0.012 ).translate( 0, 0.5, 0 );
-		const hh = new THREE.Mesh( hg, hm ), mh = new THREE.Mesh( hg, hm );
-		hh.scale.y = 0.1; mh.scale.y = 0.16;
-		const cg = new THREE.Group();
-		cg.position.set( 7.77, 2.72, - 9.6 );
-		cg.rotation.y = - Math.PI / 2;
-		cg.add( hh, mh );
-		root.add( cg );
-		ctx.updaters.push( () => {
-
-			const d = new Date();
-			const m = d.getMinutes() + d.getSeconds() / 60, h = ( d.getHours() % 12 ) + m / 60;
-			hh.rotation.z = - h / 12 * Math.PI * 2;
-			mh.rotation.z = - m / 60 * Math.PI * 2;
-
-		} );
-
-	}
-
-	// ================= ATM =================
-	{
-
-		const xf = 7.05, xb = 7.8, za = - 2.1, zc = - 1.1, zm = ( za + zc ) / 2;
-		bx( MAT.intGloss, 0xc9ced4, xf, xb, 0, 0.88, za, zc );
-		bx( MAT.intGloss, 0xb4bac2, xf + 0.18, xb, 0.88, 1.58, za, zc );
-		bx( MAT.intGloss, BLUE, xf, xb, 1.58, 1.82, za, zc );
-		quad( MAT.emitTex, E.atmhead, 0.95, 0.22, xf - 0.005, 1.7, zm, - Math.PI / 2, glow( 2.0, 2.0, 2.0 ) );
-		// sloped console with screen
-		const cm = M( xf + 0.12, 0.98, zm - 0.08, 0, - Math.PI / 2, 0 );
-		const g1 = new THREE.BoxGeometry( 0.62, 0.04, 0.3 ); g1.applyMatrix4( M( 0, 0, 0, 0.55, 0, 0 ) ); g1.applyMatrix4( cm ); B.add( g1, MAT.intGloss, null, 0x2b2f35 );
-		const sg = quadGeo( 0.36, 0.27, E.atmscreen ); sg.applyMatrix4( M( - 0.1, 0, 0, - Math.PI / 2 + 0.55, 0, 0 ) ); sg.applyMatrix4( M( 0, 0.024 * Math.cos( 0.55 ), 0.024 * Math.sin( 0.55 ) ) ); sg.applyMatrix4( cm );
-		B.add( sg, MAT.emitTex, null, glow( 1.4, 1.4, 1.4 ) );
-		// keypad (3x4) at right of screen
-		for ( let r = 0; r < 4; r ++ ) for ( let c = 0; c < 3; c ++ ) {
-
-			const kg = new THREE.BoxGeometry( 0.032, 0.012, 0.028 );
-			kg.applyMatrix4( M( 0.16 + c * 0.04, 0, - 0.06 + r * 0.035 ) ); kg.applyMatrix4( M( 0, 0.026 * Math.cos( 0.55 ), 0.026 * Math.sin( 0.55 ), 0.55, 0, 0 ) ); kg.applyMatrix4( cm );
-			B.add( kg, MAT.intGloss, null, r === 3 && c !== 1 ? ( c === 0 ? 0xd7262e : 0x2fb37a ) : 0xe8e8e8 );
+			ctx.glass( w - 0.02, h - 0.1, x - d / 2 + 0.05, T + 0.09 + ( h - 0.1 ) / 2, z, null, Math.PI / 2, 'fridge' );
+			pop( 'pop_hot', 1, x - d / 2 + 0.045, T + 0.2, z + 0.24, 0.8 );
+			ctx.interactables.push( { id: 'hotsnack', position: V( 4.35, 1.1, - 6.75 ), radius: 0.8 } );
 
 		}
 
-		// card slot, passbook slot, cash slot, receipt
-		box( MAT.intGloss, 0x15171a, 0.01, 0.025, 0.12, xf + 0.175, 1.3, zm + 0.28 );
-		box( MAT.emit, glow( 0.2, 2.2, 0.6 ), 0.005, 0.008, 0.11, xf + 0.17, 1.33, zm + 0.28 );
-		box( MAT.intGloss, 0x15171a, 0.01, 0.025, 0.2, xf + 0.175, 1.18, zm + 0.28 );
-		box( MAT.emit, glow( 2.2, 1.3, 0.2 ), 0.005, 0.008, 0.18, xf + 0.17, 1.21, zm + 0.28 );
-		box( MAT.intGloss, 0x2b2f35, 0.2, 0.05, 0.42, xf + 0.08, 0.86, zm - 0.06 );
-		box( MAT.intMetal, 0x8a8f96, 0.16, 0.012, 0.36, xf + 0.09, 0.89, zm - 0.06 );
-		box( MAT.intGloss, 0x15171a, 0.01, 0.015, 0.1, xf + 0.175, 1.45, zm + 0.28 );
-		// privacy side panels
-		for ( const z of [ za - 0.02, zc + 0.02 ] ) bx( MAT.intGloss, 0x8a96a6, xf - 0.32, xf + 0.02, 0.85, 1.75, z - 0.012, z + 0.012 );
-		// little convex mirror on top
-		B.add( new THREE.SphereGeometry( 0.06, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2 ), MAT.chrome, M( xf - 0.02, 1.58, zm, 0, 0, Math.PI / 2 + 0.4 ), 0xe8eef4 );
-		box( MAT.intGloss, 0xffd400, 0.005, 0.06, 0.2, xf - 0.003, 0.7, zm );
-		collide( xf - 0.05, xb, za - 0.05, zc + 0.05, 1.82 );
-		ctx.interactables.push( { id: 'atm', label: 'ATM', position: V( 6.6, 1.1, zm ), radius: 1.0 } );
-		ctx.addHighlight( 'atm', 0.85, 1.9, 1.1, 7.42, 0.95, zm );
+		// oden
+		{
 
-	}
+			const z = - 8.62, x = 5.14, w = 0.72, d = 0.46;
+			k.rbox( X.metal, 0xa8adb0, d, 0.2, w, x, T + 0.1, z, 0.015 );
+			k.bx( X.matte, 0x5a3a1c, x - d / 2 + 0.03, x + d / 2 - 0.03, T + 0.17, T + 0.18, z - w / 2 + 0.03, z + w / 2 - 0.03 );
+			for ( const o of [ - 0.115, 0.115 ] ) k.bx( X.metal, STEEL, x - d / 2 + 0.03, x + d / 2 - 0.03, T + 0.15, T + 0.2, z + o - 0.004, z + o + 0.004 );
+			k.bx( X.metal, STEEL, x - 0.004, x + 0.004, T + 0.15, T + 0.2, z - w / 2 + 0.03, z + w / 2 - 0.03 );
+			for ( let c = 0; c < 6; c ++ ) for ( let i = 0; i < 6; i ++ ) {
 
-	// ================= multi-copy machine =================
-	{
-
-		const xf = 7.08, xb = 7.8, za = - 3.6, zc = - 2.45, zm = ( za + zc ) / 2;
-		bx( MAT.intGloss, 0xeef0f2, xf, xb, 0, 1.0, za, zc );
-		bx( MAT.intGloss, 0x8a96a6, xf, xb, 1.0, 1.08, za, zc );
-		bx( MAT.intGloss, 0x55595e, xf + 0.05, xb - 0.05, 1.08, 1.1, za + 0.05, zc - 0.05 );
-		for ( let i = 0; i < 3; i ++ ) bx( MAT.intGloss, 0xc8ccd0, xf - 0.005, xf, 0.12 + i * 0.22, 0.13 + i * 0.22, za + 0.05, zc - 0.05 );
-		const sg = quadGeo( 0.3, 0.2, E.copyscreen ); sg.applyMatrix4( M( xf - 0.05, 1.18, zm + 0.25, 0, - Math.PI / 2, 0 ) );
-		B.add( sg, MAT.emitTex, null, glow( 1.4, 1.4, 1.4 ) );
-		box( MAT.intGloss, 0x2b2f35, 0.06, 0.24, 0.34, xf - 0.02, 1.18, zm + 0.25 );
-		bx( MAT.intGloss, 0xd8dce0, xf - 0.25, xf, 0.7, 0.72, za + 0.1, za + 0.5 );
-		collide( xf - 0.28, xb, za - 0.05, zc + 0.05, 1.15 );
-
-	}
-
-	// ================= back doors: toilet & staff =================
-	for ( const [ x, key, col ] of [ [ 1.55, 'toilet', 0xd8cbb4 ], [ 6.45, 'staff', 0xb8bec6 ] ] ) {
-
-		bx( MAT.intGloss, 0x6a6e73, x - 0.5, x + 0.5, 0, 2.15, - 11.8, - 11.76 );
-		bx( MAT.intGloss, col, x - 0.45, x + 0.45, 0, 2.1, - 11.77, - 11.74 );
-		box( MAT.intMetal, 0xd8dce2, 0.12, 0.025, 0.04, x + 0.33, 1.0, - 11.72 );
-		const r = D[ key ];
-		quad( MAT.decal, r, key === 'toilet' ? 0.28 : 0.4, key === 'toilet' ? 0.36 : 0.14, x, 1.55, - 11.735 );
-
-	}
-
-	quad( MAT.emitTex, E.exit, 0.4, 0.2, 1.55, 2.4, - 11.75, 0, glow( 1.8, 1.8, 1.8 ) );
-	box( MAT.intGloss, 0xf0f0f0, 0.44, 0.24, 0.05, 1.55, 2.4, - 11.78 );
-	collide( 0.9, 7.8, - 11.85, - 11.7, 2.2 );
-
-	// ================= clerk (stylised) =================
-	{
-
-		const g = new THREE.Group();
-		const uni = new THREE.MeshStandardMaterial( { color: 0x2f7fc4, roughness: 0.6 } );
-		const stripe = new THREE.MeshStandardMaterial( { color: 0x2fb37a, roughness: 0.6 } );
-		const pants = new THREE.MeshStandardMaterial( { color: 0x23262c, roughness: 0.7 } );
-		const hair = new THREE.MeshStandardMaterial( { color: 0x1a1412, roughness: 0.5 } );
-		const lb = new THREE.Group();
-		for ( const s of [ - 1, 1 ] ) {
-
-			const leg = new THREE.Mesh( new THREE.CapsuleGeometry( 0.065, 0.7, 4, 8 ), pants );
-			leg.position.set( 0, 0.43, s * 0.09 );
-			lb.add( leg );
-
-		}
-
-		g.add( lb );
-		const torso = new THREE.Group();
-		torso.position.y = 0.86;
-		const body = new THREE.Mesh( new THREE.CapsuleGeometry( 0.17, 0.42, 6, 12 ), uni );
-		body.scale.set( 0.75, 1, 1.1 );
-		body.position.y = 0.3;
-		torso.add( body );
-		const band = new THREE.Mesh( new THREE.CylinderGeometry( 0.175, 0.175, 0.07, 14 ), stripe );
-		band.scale.set( 0.76, 1, 1.12 );
-		band.position.y = 0.34;
-		torso.add( band );
-		const tag = new THREE.Mesh( new THREE.BoxGeometry( 0.01, 0.04, 0.07 ), new THREE.MeshStandardMaterial( { color: 0xffffff } ) );
-		tag.position.set( - 0.13, 0.5, - 0.08 );
-		torso.add( tag );
-		const head = new THREE.Group();
-		head.position.y = 0.78;
-		const face = new THREE.Mesh( new THREE.SphereGeometry( 0.11, 16, 12 ), MAT.skin );
-		face.scale.set( 1, 1.12, 0.95 );
-		head.add( face );
-		const hr = new THREE.Mesh( new THREE.SphereGeometry( 0.118, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.58 ), hair );
-		hr.position.set( 0.012, 0.02, 0 );
-		hr.rotation.z = - 0.25;
-		head.add( hr );
-		const neck = new THREE.Mesh( new THREE.CylinderGeometry( 0.045, 0.05, 0.1, 8 ), MAT.skin );
-		neck.position.y = - 0.13;
-		head.add( neck );
-		torso.add( head );
-		const arms = [];
-		for ( const s of [ - 1, 1 ] ) {
-
-			const a = new THREE.Group();
-			a.position.set( 0, 0.56, s * 0.2 );
-			const up = new THREE.Mesh( new THREE.CapsuleGeometry( 0.05, 0.26, 4, 8 ), uni );
-			up.position.y = - 0.17;
-			a.add( up );
-			const fore = new THREE.Mesh( new THREE.CapsuleGeometry( 0.04, 0.24, 4, 8 ), MAT.skin );
-			fore.position.set( - 0.1, - 0.38, 0 );
-			fore.rotation.z = - 0.8;
-			a.add( fore );
-			torso.add( a );
-			arms.push( a );
-
-		}
-
-		g.add( torso );
-		g.position.set( 6.2, 0, - 6.55 );
-		g.rotation.y = Math.PI; // local +X faces -X (toward customers)
-		g.traverse( o => {
-
-			if ( o.isMesh ) o.castShadow = false;
-
-		} );
-		root.add( g );
-		ctx.clerkPosition = g.position;
-		let look = 0, lookT = 0;
-		ctx.updaters.push( ( dt, t, p ) => {
-
-			torso.scale.y = 1 + Math.sin( t * 1.6 ) * 0.008;
-			torso.rotation.x = Math.sin( t * 0.4 ) * 0.02;
-			lookT -= dt;
-			if ( lookT < 0 ) {
-
-				lookT = 2 + Math.random() * 4;
-				look = ( Math.random() - 0.5 ) * 0.9;
+				const px = x + ( c % 2 ? 0.1 : - 0.1 ) + ( R() - 0.5 ) * 0.12, pz = z - 0.225 + Math.floor( c / 2 ) * 0.225 + ( R() - 0.5 ) * 0.13, y = T + 0.185 + R() * 0.01;
+				if ( c === 0 ) k.cyl( X.gloss, 0xd8b878, 0.032, 0.032, 0.028, 14, px, y, pz, R() * 0.3 );
+				else if ( c === 1 ) k.geo( X.gloss, 0xc99a5c, new THREE.SphereGeometry( 0.024, 12, 9 ), M( px, y, pz, 0, 0, 0, 1, 1, 1.25 ) );
+				else if ( c === 2 ) k.geo( X.gloss, 0x6c675f, new THREE.CylinderGeometry( 0.036, 0.036, 0.02, 3 ), M( px, y + 0.004, pz, 0.2, R() * 6 ) );
+				else if ( c === 3 ) k.cyl( X.gloss, 0xb5722c, 0.015, 0.015, 0.1, 10, px, y, pz, Math.PI / 2, 0, R() * 0.6 );
+				else if ( c === 4 ) k.geo( X.matte, 0xc07a30, new THREE.SphereGeometry( 0.026, 10, 8 ), M( px, y, pz, 0, 0, 0, 1, 0.8, 1 ) );
+				else k.rbox( X.gloss, 0xe6dcc4, 0.05, 0.022, 0.05, px, y, pz, 0.006, R() * 2 );
 
 			}
 
-			if ( p && p.x > - 1 && p.x < 7.8 && p.z < - 0.5 && p.z > - 11 ) {
+			for ( const o of [ - 0.2, 0.18 ] ) k.rod( X.metal, STEEL, V( x + 0.05, T + 0.19, z + o ), V( x + 0.24, T + 0.36, z + o + 0.05 ), 0.005, 5 );
+			for ( let i = 0; i < 5; i ++ ) k.cyl( X.gloss, 0xf1efe8, 0.062, 0.05, 0.03, 16, 5.0, T + 0.016 + i * 0.022, - 9.12 );
+			k.box( X.paint, C.navy, 0.014, 0.19, 0.84, x - d / 2 - 0.012, T + 0.36, z );
+			k.sign( X.print, 'sg_oden', x - d / 2 - 0.0205, T + 0.36, z, - Math.PI / 2, { s: 0.92 } );
+			for ( const o of [ - 0.4, 0.4 ] ) k.rod( X.metal, STEEL, V( x - d / 2 - 0.004, T, z + o ), V( x - d / 2 - 0.004, T + 0.4, z + o ), 0.006, 5 );
+			ctx.steam.push( { position: V( x, T + 0.22, z ), size: 0.55, rate: 1 } );
+			ctx.interactables.push( { id: 'oden', position: V( 4.35, 1.1, - 8.62 ), radius: 0.8 } );
 
-				// glance at player when inside near the counter
-				const ang = Math.atan2( - ( p.z - g.position.z ), - ( p.x - g.position.x ) );
-				look = THREE.MathUtils.clamp( - ang, - 0.9, 0.9 );
+		}
+
+		// sweets beside the till
+		k.rbox( X.paint, 0xdedcd4, 0.2, 0.02, 0.36, 4.95, T + 0.012, - 5.82, 0.005 );
+		for ( let i = 0; i < 3; i ++ ) for ( let r = 0; r < 2; r ++ ) batches.dry.add( [ 'caramel', 'choco_milk', 'choco_bitter' ][ i ], M( 4.9 + r * 0.055, T + 0.022, - 5.94 + i * 0.118, 0, - Math.PI / 2, 0, 0.85, 0.85, 0.85 ), 1, r ? 2 : 1 );
+		k.rbox( X.gloss, 0xdfe9ec, 0.12, 0.16, 0.12, 4.93, T + 0.08, - 7.28, 0.012 ); // donation box
+		k.cyl( X.gloss, 0x2f343a, 0.03, 0.03, 0.002, 12, 4.93, T + 0.161, - 7.28 );
+
+	}
+
+	// ---------------------------------------------------------------- behind the counter
+	{
+
+		const x0 = 7.2, x1 = 7.87, z0 = - 9.3, z1 = - 4.3;
+		k.bx( X.paint, 0xe6e4dc, x0, x1, 0.08, 0.86, z0, z1 );
+		k.bx( X.rubber, 0x33373c, x0 + 0.04, x1, 0, 0.08, z0, z1 );
+		k.rbox( X.gloss, 0xd8d6cf, x1 - x0 + 0.03, 0.035, z1 - z0 + 0.04, ( x0 + x1 ) / 2, 0.878, ( z0 + z1 ) / 2, 0.01 );
+		for ( let z = z0 + 0.5; z < z1; z += 0.62 ) { k.bx( X.matte, 0xa9aaa6, x0 - 0.002, x0, 0.1, 0.84, z - 0.004, z + 0.004 ); k.rod( X.chrome, STEEL, V( x0 - 0.02, 0.72, z + 0.06 ), V( x0 - 0.02, 0.72, z + 0.22 ), 0.006, 6 ); }
+		collide( x0 - 0.02, x1, z0, z1, 1 );
+		for ( const z of [ - 8.75, - 8.15 ] ) {
+
+			k.rbox( X.metal, 0x9ba1a5, 0.42, 0.34, 0.54, 7.6, 1.07, z, 0.015 );
+			k.rbox( X.gloss, 0x111418, 0.01, 0.25, 0.36, 7.388, 1.08, z + 0.06, 0.004 );
+			k.box( L.small, hdr( 0.25, 1.0, 0.7 ), 0.003, 0.026, 0.09, 7.386, 1.18, z - 0.19 );
+			k.rod( X.chrome, STEEL, V( 7.37, 0.98, z - 0.13 ), V( 7.37, 1.18, z - 0.13 ), 0.008, 6 );
+
+		}
+
+		// numbered cigarette rack, plain packs
+		{
+
+			const a = - 7.7, b = - 5.2, y0 = 1.28, cols = 40, rows = 7, dy = 0.128, pw = ( b - a ) / cols;
+			k.bx( X.paint, 0xe8e6df, 7.72, 7.87, y0 - 0.04, y0 + rows * dy + 0.02, a - 0.03, b + 0.03 );
+			const tones = [ 0xe9e6dd, 0x8fa3ab, 0x3f5a70, 0xc9b98f, 0x8f4c40, 0x5f7d6a, 0xd7d2c6, 0x2f3a48, 0xb7a06a, 0xdcd6c8 ];
+			for ( let r = 0; r < rows; r ++ ) {
+
+				const y = y0 + r * dy;
+				k.bx( X.gloss, 0xf4f3ee, 7.6, 7.72, y - 0.012, y - 0.006, a, b );
+				k.bx( X.paint, 0xf2f1ec, 7.594, 7.6, y - 0.026, y - 0.002, a, b );
+				for ( let c = 0; c < cols; c ++ ) {
+
+					const z = a + ( c + 0.5 ) * pw, i = Math.floor( c / 2 + r * 3 ), col = tones[ i * 7 % tones.length ], col2 = tones[ ( i * 3 + 4 ) % tones.length ];
+					k.sheet( X.gloss, col, pw - 0.004, 0.09, 7.618, y + 0.041, z, - Math.PI / 2 );
+					k.sheet( X.gloss, col2, pw - 0.004, 0.026 + ( i % 3 ) * 0.008, 7.6175, y + 0.052 - ( i % 4 ) * 0.006, z, - Math.PI / 2 );
+					k.sheet( X.gloss, 0xf6f4ee, pw - 0.02, 0.006, 7.617, y + 0.02, z, - Math.PI / 2 );
+					if ( c % 2 ) k.sheet( X.matte, C.navy, 0.034, 0.012, 7.5935, y - 0.014, z - pw / 2, - Math.PI / 2 );
+
+				}
 
 			}
 
-			head.rotation.y += ( look - head.rotation.y ) * Math.min( 1, dt * 3 );
-			arms[ 0 ].rotation.z = Math.sin( t * 0.9 ) * 0.04;
-			arms[ 1 ].rotation.z = Math.sin( t * 0.9 + 1 ) * 0.04;
+			k.sign( L.sign, 'sg_tobacco', 7.59, y0 + rows * dy + 0.09, ( a + b ) / 2, - Math.PI / 2, { s: 0.95, col: hdr( 1.15, 1.12, 1.06 ) } );
+			k.box( X.paint, C.navy, 0.1, 0.2, 0.88, 7.645, y0 + rows * dy + 0.09, ( a + b ) / 2 );
+
+		}
+
+		// lit menu boards over the staff's heads
+		[ [ 'mb_oden', - 8.65 ], [ 'mb_nikuman', - 6.45 ], [ 'mb_coffee', - 4.3 ] ].forEach( ( [ key, z ], i ) => {
+
+			const x = i === 1 ? 7.05 : 7.2, y = 2.6;
+			k.box( X.paint, 0x2b3036, 0.05, 0.56, 0.94, x + 0.03, y, z, 0, 0, 0.0 );
+			k.sign( L.sign, key, x + 0.003, y, z, - Math.PI / 2, { col: hdr( 1.2, 1.16, 1.08 ) } );
+			for ( const o of [ - 0.36, 0.36 ] ) k.rod( X.metal, STEEL, V( x + 0.03, y + 0.28, z + o ), V( x + 0.03, CEIL, z + o ), 0.005, 4 );
 
 		} );
+		for ( let i = 0; i < 6; i ++ ) k.cyl( X.gloss, 0xf1efe8, 0.042, 0.034, 0.1, 14, 7.5 + ( i % 2 ) * 0.1, 0.95 + Math.floor( i / 2 ) * 0.03, - 4.6 - Math.floor( i / 2 ) * 0.11 );
+		k.rbox( X.matte, 0xb98a5a, 0.34, 0.2, 0.26, 7.62, 1.0, - 5.0, 0.004, 0.08 ); // a parcel waiting for pickup
+		k.box( X.paint, 0xf4f2ea, 0.1, 0.003, 0.08, 7.58, 1.102, - 5.0, 0.08 );
+		ctx.clerkPosition = V( 6.25, 0, - 5.3 );
+		ctx.interactables.push( { id: 'register', position: V( 4.3, 1, - 5.3 ), radius: 1.05 } );
 
 	}
 
-	// ================= build instanced products =================
-	for ( const type in buckets ) {
+	// ================================================================ cash machine and copier by the entrance
+	{
 
-		const list = buckets[ type ];
-		const [ geo, mat ] = defs[ type ];
-		const im = new THREE.InstancedMesh( geo, mat, list.length );
-		list.forEach( ( [ m, c ], i ) => {
+		const x = 7.45, z = - 1.55;
+		k.rbox( X.paint, 0xe2e4e3, 0.78, 1.08, 0.92, x, 0.54, z, 0.02 );
+		k.rbox( X.paint, 0xe2e4e3, 0.46, 0.9, 0.92, x + 0.16, 1.5, z, 0.02 );
+		k.bx( X.paint, C.navy, 7.055, 7.062, 0.2, 0.92, z - 0.42, z + 0.42 );
+		k.box( X.gloss, 0x1a1e24, 0.3, 0.03, 0.8, 7.2, 1.09, z );
+		k.rbox( X.matte, 0x23282e, 0.03, 0.36, 0.46, 7.29, 1.33, z + 0.06, 0.01, 0, 0, - 0.22 );
+		k.B.add( new THREE.PlaneGeometry( 0.36, 0.27 ).applyMatrix4( M( 0, 0, 0.0165 ) ).applyMatrix4( M( 0, 0, 0, - 0.22, 0, 0 ) ).applyMatrix4( M( 7.29, 1.33, z + 0.06, 0, - Math.PI / 2, 0 ) ), L.screen, null, hdr( 1.15, 1.15, 1.15 ) );
+		remapLast( k, L.screen, signInfo( 'sc_atm' ) );
+		k.rbox( X.metal, 0x9ba1a5, 0.12, 0.016, 0.16, 7.15, 1.108, z - 0.22, 0.004 );
+		for ( let i = 0; i < 12; i ++ ) k.rbox( X.matte, i === 11 ? 0x3f8a6b : 0x3a4047, 0.02, 0.008, 0.028, 7.115 + ( i % 4 ) * 0.025, 1.118, z - 0.255 + Math.floor( i / 4 ) * 0.036, 0.003 );
+		k.box( L.small, hdr( 0.1, 0.9, 0.45 ), 0.004, 0.014, 0.1, 7.27, 1.18, z - 0.33 );
+		k.rbox( X.gloss, 0x111418, 0.02, 0.04, 0.12, 7.275, 1.2, z - 0.33, 0.006 );
+		k.rbox( X.gloss, 0x111418, 0.02, 0.05, 0.2, 7.275, 1.2, z + 0.3, 0.006 );
+		k.box( X.paint, C.navy, 0.06, 0.24, 0.8, 7.36, 1.82, z );
+		k.sign( L.sign, 'hd_atm', 7.328, 1.82, z, - Math.PI / 2, { w: 0.76, h: 0.235, col: hdr( 1.3, 1.28, 1.2 ) } );
+		for ( const o of [ - 0.48, 0.48 ] ) k.rbox( X.paint, 0xd0d3d3, 0.34, 0.75, 0.02, 7.27, 1.4, z + o, 0.008 );
+		collide( 7.03, 7.9, z - 0.5, z + 0.5, 2 );
+		k.sign( X.print, 'po_atm', 7.868, 1.7, - 2.42, - Math.PI / 2 );
+		ctx.interactables.push( { id: 'atm', position: V( 6.55, 1.1, z ), radius: 1.05 } );
 
-			im.setMatrixAt( i, m ); im.setColorAt( i, c );
-
-		} );
-		im.instanceMatrix.needsUpdate = true;
-		im.computeBoundingSphere();
-		im.name = 'products:' + type;
-		root.add( im );
+		const c = - 3.3;
+		k.rbox( X.paint, 0xe8e9e6, 0.68, 0.78, 0.95, 7.5, 0.42, c, 0.02 );
+		k.rbox( X.paint, 0x4a5057, 0.66, 0.16, 0.95, 7.5, 0.9, c, 0.02 );
+		k.rbox( X.paint, 0xdfe1de, 0.6, 0.11, 0.72, 7.54, 1.06, c - 0.09, 0.02 );
+		for ( let i = 0; i < 3; i ++ ) { k.bx( X.matte, 0x9ca09f, 7.155, 7.162, 0.16 + i * 0.2, 0.166 + i * 0.2, c - 0.44, c + 0.44 ); k.rbox( X.matte, 0x6b7074, 0.012, 0.025, 0.18, 7.158, 0.29 + i * 0.2, c, 0.004 ); }
+		k.rbox( X.matte, 0x23282e, 0.03, 0.24, 0.34, 7.2, 1.16, c + 0.3, 0.01, 0, 0, - 0.5 );
+		k.B.add( new THREE.PlaneGeometry( 0.3, 0.2 ).applyMatrix4( M( 0, 0, 0.0165 ) ).applyMatrix4( M( 0, 0, 0, - 0.5, 0, 0 ) ).applyMatrix4( M( 7.2, 1.16, c + 0.3, 0, - Math.PI / 2, 0 ) ), L.screen, null, hdr( 1.05, 1.05, 1.05 ) );
+		remapLast( k, L.screen, signInfo( 'sc_copy' ) );
+		k.sign( X.print, 'hd_copy', 7.868, 1.95, c, - Math.PI / 2, { s: 1.35 } );
+		collide( 7.1, 7.9, c - 0.5, c + 0.5, 1.2 );
+		ctx.interactables.push( { id: 'copier', position: V( 6.6, 1.0, c ), radius: 0.9 } );
 
 	}
 
-	// fridge hum: subtle flicker of interior lights
-	ctx.updaters.push( ( dt, t ) => {
+	// ================================================================ just inside the door
+	{
 
-		const f = 1 + Math.sin( t * 50 ) * 0.004 + ( Math.sin( t * 0.37 ) > 0.995 ? - 0.08 : 0 );
-		pl[ 1 ].intensity = 14 * f;
+		k.flat( X.rubber, 0x2b3036, 2.55, 4.45, - 1.55, - 0.2, 0.006 );
+		k.flat( X.rubber, 0x3f8583, 2.6, 4.4, - 1.5, - 1.46, 0.007 ); k.flat( X.rubber, 0x3f8583, 2.6, 4.4, - 0.29, - 0.25, 0.007 );
+		// baskets
+		const bx = 1.72, bz = - 0.72;
+		k.rbox( X.metal, 0x5c6268, 0.5, 0.04, 0.38, bx, 0.06, bz, 0.01 );
+		for ( let i = 0; i < 9; i ++ ) {
 
-	} );
+			const y = 0.1 + i * 0.062, t = 0.012;
+			for ( const s of [ - 1, 1 ] ) { k.box( X.paint, i === 8 ? C.teal : 0x47918e, 0.47, 0.03, t, bx, y + 0.028, bz + s * 0.165 ); k.box( X.paint, i === 8 ? C.teal : 0x47918e, t, 0.03, 0.34, bx + s * 0.23, y + 0.028, bz ); }
+
+		}
+
+		k.bx( X.paint, 0x2f6e6b, bx - 0.21, bx + 0.21, 0.5, 0.51, bz - 0.14, bz + 0.14 );
+		k.tube( X.rubber, 0x2b2f36, [ V( bx - 0.2, 0.66, bz - 0.02 ), V( bx - 0.16, 0.72, bz - 0.02 ), V( bx + 0.16, 0.72, bz - 0.02 ), V( bx + 0.2, 0.66, bz - 0.02 ) ], 0.008, 14, 5 );
+		collide( bx - 0.27, bx + 0.27, bz - 0.21, bz + 0.21, 0.8 );
+		// caution board for wet floors
+		for ( const s of [ - 1, 1 ] ) k.box( X.paint, 0xe2b53a, 0.26, 0.56, 0.012, 5.02, 0.28, - 0.72 + s * 0.08, 0, - s * 0.27 );
+		collide( 4.88, 5.16, - 0.9, - 0.55, 0.6 );
+
+	}
+
+	for ( const [ key, z ] of [ [ 'po_nikuman', - 10.3 ], [ 'po_coffee', - 9.7 ] ] ) k.sign( X.print, key, 7.868, 1.6, z, - Math.PI / 2 );
+
+	k.build( root );
+	for ( const [ name, P ] of Object.entries( batches ) ) { const m = P.build( X.product, 'stock:' + name ); root.add( m ); ctx.stock = ( ctx.stock || 0 ) + P.count; }
+
+}
+
+// ---- small shapes
+
+function remapLast( kit, mat, r ) {
+
+	const list = [ ...kit.B.groups.values() ].find( g => g.mat === mat ).geos, uv = list[ list.length - 1 ].attributes.uv;
+	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, r.u0 + uv.getX( i ) * ( r.u1 - r.u0 ), r.v0 + uv.getY( i ) * ( r.v1 - r.v0 ) );
+
+}
+
+const BUN = [ [ 0.001, 0 ], [ 0.03, 0 ], [ 0.046, 0.008 ], [ 0.05, 0.022 ], [ 0.044, 0.038 ], [ 0.028, 0.05 ], [ 0.01, 0.056 ], [ 0.001, 0.055 ] ];
+function bunGeo() {
+
+	const g = new THREE.LatheGeometry( BUN.map( ( [ x, y ] ) => new THREE.Vector2( x, y ) ), 20 ), p = g.attributes.position;
+	for ( let i = 0; i < p.count; i ++ ) { // pleats gathered at the top
+
+		const x = p.getX( i ), y = p.getY( i ), z = p.getZ( i ), a = Math.atan2( z, x ), k = Math.min( 1, Math.max( 0, ( y - 0.026 ) / 0.024 ) );
+		const s = 1 + 0.07 * k * Math.sin( a * 9 + y * 90 );
+		p.setX( i, x * s ); p.setZ( i, z * s );
+
+	}
+
+	g.computeVertexNormals();
+	return g;
+
+}
+
+const bun = ( k, X, x, y, z, a ) => k.geo( X.matte, 0xf1e9d8, bunGeo(), M( x, y, z, 0, a, 0 ) );
+
+const TIN_R = 0.042, TIN_H = 0.033;
+function catTinInto( k, X, x, y, z ) {
+
+	k.cyl( X.metal, 0xc9a94e, TIN_R, TIN_R, TIN_H, 20, x, y + TIN_H / 2, z );
+	k.cyl( X.paint, C.teal, TIN_R + 0.0004, TIN_R + 0.0004, TIN_H * 0.66, 20, x, y + TIN_H / 2, z, 0, 0, 0, true );
+	k.cyl( X.metal, 0xd8d3c4, TIN_R * 0.9, TIN_R * 0.9, 0.002, 20, x, y + TIN_H, z );
+
+}
+
+/** The tin the cat gets. Loose mesh so it can be picked up. */
+export function catTin( X ) {
+
+	const g = new THREE.Group();
+	const add = ( geo, mat, col ) => {
+
+		const c = new THREE.Color( col ), n = geo.attributes.position.count, a = new Float32Array( n * 3 );
+		for ( let i = 0; i < n; i ++ ) c.toArray( a, i * 3 );
+		geo.setAttribute( 'color', new THREE.BufferAttribute( a, 3 ) );
+		g.add( new THREE.Mesh( geo, mat ) );
+
+	};
+
+	add( new THREE.CylinderGeometry( TIN_R, TIN_R, TIN_H, 28 ).translate( 0, TIN_H / 2, 0 ), X.metal, 0xc9a94e );
+	add( new THREE.CylinderGeometry( TIN_R + 0.0005, TIN_R + 0.0005, TIN_H * 0.66, 28, 1, true ).translate( 0, TIN_H / 2, 0 ), X.paint, C.teal );
+	add( new THREE.TorusGeometry( 0.01, 0.0016, 5, 14 ).rotateX( Math.PI / 2 ).translate( 0, TIN_H + 0.002, 0.012 ), X.metal, 0xe0dccf );
+	const r = signInfo( 'pop_cat' ), q = new THREE.PlaneGeometry( 0.05, 0.034 ).rotateX( - Math.PI / 2 ).translate( 0, TIN_H + 0.0008, 0 ), uv = q.attributes.uv;
+	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, r.u0 + uv.getX( i ) * ( r.u1 - r.u0 ), r.v0 + uv.getY( i ) * ( r.v1 - r.v0 ) );
+	add( q, X.print, 0xffffff );
+	return g;
 
 }

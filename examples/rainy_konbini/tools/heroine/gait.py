@@ -11,7 +11,7 @@ from scipy.interpolate import CubicSpline, PchipInterpolator
 N = 48  # samples per cycle
 
 # leg geometry (metres, already scaled); filled in by build_heroine from the rig
-LEG = dict(thigh=0.3534, shank=0.4108, ankle_h=0.1013, heel=0.050, ball=0.1066, toe=0.075, hip_h=0.8640)
+LEG = dict(thigh=0.3534, shank=0.4108, ankle_h=0.1013, heel=0.050, ball=0.1066, toe=0.075, toe_h=0.0390, hip_h=0.8640)
 
 
 def periodic(keys, phase, kind='cubic'):
@@ -82,11 +82,10 @@ def stance_ankle(F, pitch, L=LEG):
 			pz, vz, vy = -L['heel'], L['heel'], L['ankle_h']
 			b = -p
 			z[i] = F[i] + pz + vz * np.cos(b) + vy * np.sin(b); y[i] = vy * np.cos(b) - vz * np.sin(b)
-		else:  # pivot on the ball; past 48 deg the toes stop bending and the tip carries the rest
-			over = max(0.0, -p - np.radians(48)); lift = L['toe'] * np.sin(over); fwd = L['toe'] * (1 - np.cos(over))
-			b = -p
-			pz, vz, vy = L['ball'], -L['ball'], L['ankle_h'] - 0.0
-			z[i] = F[i] + pz + fwd + vz * np.cos(b) + vy * np.sin(b); y[i] = lift + vy * np.cos(b) - vz * np.sin(b)
+		else:  # the toes stay flat and bend at their joint; past 48 deg the whole foot turns over the tip
+			o = max(0.0, -p - np.radians(48)); b = -p; vy = L['ankle_h'] - L['toe_h']
+			jz = L['ball'] + L['toe'] * (1 - np.cos(o)) + L['toe_h'] * np.sin(o); jy = L['toe_h'] * np.cos(o) + L['toe'] * np.sin(o)
+			z[i] = F[i] + jz - L['ball'] * np.cos(b) + vy * np.sin(b); y[i] = jy + vy * np.cos(b) + L['ball'] * np.sin(b)
 	return z, y
 
 

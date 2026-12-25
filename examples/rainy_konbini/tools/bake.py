@@ -16,10 +16,10 @@ from PIL import Image
 
 # ------------------------------------------------------------------------------------------------ what to bake
 
-SHOP = ((-8.0, -0.2, -12.0), (8.0, 3.02, -0.02))
+SHOP = ((-8.0, -0.2, -12.0), (8.0, 4.15, -0.02))
 
 # y of the ground along z (road and car park 0, sidewalks 0.12); used wherever a map follows the terrain
-GROUND = [(-13, 0), (8.7, 0), (9.0, 0.12), (12.0, 0.12), (12.03, 0), (21.97, 0), (22.0, 0.12), (27.5, 0.12)]
+GROUND = [(-13, 0), (8.7, 0), (9.0, 0.12), (11.85, 0.12), (12.0, 0), (22.0, 0), (22.15, 0.12), (27.5, 0.12)]
 
 # Lightmaps, planar in xz. y: height (number or [z, y] profile), up: +1 floor / -1 ceiling, lift: how far off the surface
 MAPS = {

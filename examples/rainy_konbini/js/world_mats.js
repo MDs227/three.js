@@ -3,13 +3,24 @@
 // them really is, because what looks right on screen is far dimmer than what lights the room.
 import * as THREE from 'three';
 
+// road paint: thermoplastic over the grain of the asphalt, worn through on the stones that stand out
+const wornPaint = s => {
+
+	s.fragmentShader = s.fragmentShader.replace( '#include <map_fragment>', `
+		float pg = dot( texture2D( map, vMapUv ).rgb, vec3( 0.333 ) ), pw = dot( texture2D( map, vMapUv * 0.17 + 0.37 ).rgb, vec3( 0.333 ) );
+		diffuseColor.rgb *= 0.6 + 2.2 * min( pg, 0.2 );
+		diffuseColor.a *= 0.95 * smoothstep( 0.012, 0.05, pg * 0.6 + pw * 0.45 );` );
+
+};
+
 export function makeMaterials( T, A, gi, U ) {
 
 	const all = { out: [], in: [] };
-	const std = ( side, name, o = {}, light = {} ) => {
+	const std = ( side, name, o = {}, light = {}, hook = null ) => {
 
 		const m = new THREE.MeshStandardMaterial( { vertexColors: true, ...o } );
 		m.name = side + '.' + name;
+		if ( hook ) { m.onBeforeCompile = hook; m.customProgramCacheKey = () => name; }
 		if ( gi ) gi.patch( m, light );
 		all[ side ].push( m );
 		return m;
@@ -43,7 +54,7 @@ export function makeMaterials( T, A, gi, U ) {
 		pave: tiled( std( 'out', 'pave', { map: T.pave, roughness: 0.85 }, { mode: 'ground', spec: 0 } ), 1.2 ),
 		tactile: tiled( std( 'out', 'tactile', { map: T.tactile, roughness: 0.8 }, { mode: 'ground', spec: 0 } ), 0.3 ),
 		curb: tiled( std( 'out', 'curb', { map: T.concrete, roughness: 0.8 }, { mode: 'ground', spec: 0.2 } ), 2 ),
-		line: std( 'out', 'line', { map: A.asphalt, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 }, { mode: 'ground', spec: 0 } ),
+		line: std( 'out', 'line', { map: A.asphalt, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 }, { mode: 'ground', spec: 0 }, wornPaint ),
 		road: std( 'out', 'road', { map: A.signs, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 3, polygonOffsetUnits: - 3 }, { mode: 'ground', spec: 0 } ),
 		cloth: std( 'out', 'cloth', { map: A.signs, roughness: 0.9, side: THREE.DoubleSide } ),
 		decal: std( 'out', 'decal', { map: A.signs, roughness: 0.4, transparent: true, depthWrite: false } )
@@ -70,13 +81,13 @@ export function makeMaterials( T, A, gi, U ) {
 	};
 
 	const L = {
-		ceiling: lit( 'ceiling', 4.2 ),				// shop ceiling lamps
+		ceiling: lit( 'ceiling', 8.6 ),				// shop ceiling lamps
 		soffit: lit( 'soffit', 5 ),					// round lamps under the eave
 		fascia: lit( 'fascia', 1.6, { map: A.signs } ),
 		sign: lit( 'sign', 1.1, { map: A.signs } ),		// back-lit panels in the shop
 		screen: lit( 'screen', 0.8, { map: A.signs } ),
 		case: lit( 'case', 3 ),						// strips in fridges and food cases
-		lamp: lit( 'lamp', 10 ),						// street lamps (their beam is a separate light)
+		lamp: lit( 'lamp', 1 ),						// street lamps (their beam is a separate light)
 		small: lit( 'small', 1 ),
 		vending: lit( 'vending', 1.6, { map: A.vending } )
 	};
@@ -92,7 +103,12 @@ export function makeMaterials( T, A, gi, U ) {
 			s.uniforms.uFlash = U.flash;
 			s.fragmentShader = s.fragmentShader
 				.replace( '#include <common>', '#include <common>\nuniform vec3 uFlash;' )
-				.replace( '#include <opaque_fragment>', 'outgoingLight *= 1.0 + uFlash * 5.0;\n#include <opaque_fragment>' );
+				// night haze is grey more than blue; lit windows keep their colour
+				.replace( '#include <opaque_fragment>', `
+					float fl = dot( outgoingLight, vec3( 0.2126, 0.7152, 0.0722 ) );
+					outgoingLight = mix( outgoingLight, fl * vec3( 0.90, 1.0, 1.16 ), 0.72 * smoothstep( 0.0, 0.35, ( outgoingLight.b - outgoingLight.r ) / max( outgoingLight.b, 1e-4 ) ) );
+					outgoingLight *= 1.0 + uFlash * 5.0;
+					#include <opaque_fragment>` );
 
 		};
 

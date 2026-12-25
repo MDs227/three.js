@@ -219,6 +219,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 	.menu button { padding-block: .3rem; min-height: 44px; display: flex; align-items: center; }
 	.menu button::before { top: 50%; }
 	.ti-tag { margin-bottom: 6px; }
+	.title::before { background: linear-gradient(90deg, rgba(7, 12, 20, .8), rgba(7, 12, 20, .72) 42%, rgba(7, 12, 20, .3) 66%, rgba(7, 12, 20, 0) 80%); }
 	.ti-load { margin-top: .6rem; }
 
 }
@@ -412,6 +413,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 .say { display: flex; align-items: flex-end; justify-content: center; padding: 25vh var(--right) 0 var(--left); overflow-y: auto; background: linear-gradient(0deg, rgba(7, 12, 20, .93), rgba(7, 12, 20, .8) 24%, rgba(7, 12, 20, .4) 46%, rgba(7, 12, 20, 0) 66%); cursor: default; }
 .say-box { position: relative; width: 100%; max-width: 44rem; margin-top: auto; padding: 0 2rem calc(var(--sab) + clamp(30px, 8vh, 84px)) 0; min-height: clamp(150px, 31vh, 300px); }
 .say .who { min-height: 1.6em; color: var(--gold); font-size: .9375rem; line-height: 1.6; letter-spacing: .08em; margin-bottom: .3rem; }
+.say-box { text-shadow: 0 0 8px var(--night), 0 0 3px var(--night); }
 .say-text { font-size: 1.5rem; line-height: 1.7; letter-spacing: .02em; text-wrap: balance; }
 .say-text .p { display: block; }
 .say-text .s { font-size: .64em; line-height: 1.6; margin-top: .3rem; color: #c3ced8; letter-spacing: 0; animation: ink .5s .1s both; }
@@ -890,8 +892,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 /* ------------------------------------------------------------------ pause */
 
 .veil.halt { background: linear-gradient(90deg, rgba(7, 12, 20, .93), rgba(7, 12, 20, .84) 34%, rgba(7, 12, 20, .56)); padding-left: calc(var(--sal) + clamp(24px, 8vw, 130px)); }
-.veil > .halt-box { margin: auto auto auto 0; }
-.halt-box h2 { font-size: 2.25rem; line-height: 1.4; letter-spacing: .14em; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); min-width: min(18rem, 100%); }
+.veil > .halt-box { margin: auto auto auto 0; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.halt-box h2 { text-wrap: balance; max-width: 100%; font-size: min(2.25rem, 8.5vw); line-height: 1.4; letter-spacing: .14em; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); min-width: min(18rem, 100%); }
 .halt-box h2 .s { font-family: var(--chinese); font-weight: 400; font-size: .875rem; color: var(--rain); }
 
 @media (max-height: 559px) and (orientation: landscape) {
@@ -1020,6 +1022,14 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 	.memo li { padding: 3px 0 2px; font-size: .875rem; line-height: 1.3; }
 	.memo .name .s { display: inline; margin-left: .5em; }
 	.memo-money { padding-top: 4px; }
+
+}
+
+@media (max-height: 640px) and (orientation: portrait) {
+
+	[data-device="touch"] .memo { top: calc(var(--sat) + 80px); }
+	.memo li { padding: 3px 0 2px; line-height: 1.3; }
+	.memo .name .s { display: inline; margin-left: .5em; }
 
 }
 

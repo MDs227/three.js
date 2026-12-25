@@ -62,7 +62,7 @@ def build(rig, vrm, first, occ):
 		nonlocal nb
 		c = R.mean(1); s = arclen(c); n = SEGS[kd]
 		# where the lock leaves the skull
-		y0 = {BACK: 1.462, INNER: 1.440, SIDE: 1.488, BANG: 1.535, STRAY: 1.50, WISP: 1.44}[kd]
+		y0 = {BACK: 1.432, INNER: 1.405, SIDE: 1.412, BANG: 1.535, STRAY: 1.47, WISP: 1.425}[kd]
 		below = np.nonzero(c[:, 1] < y0)[0]; s0 = s[below[0]] if len(below) else s[-1] * .5; s0 = min(s0, s[-1] * .7)
 		g = np.linspace(0, 1, n + 1); sj = s0 + (s[-1] - s0) * (g if kd == BANG else g ** 1.06)
 		J = at(c, s, sj)
@@ -82,7 +82,7 @@ def build(rig, vrm, first, occ):
 		locks[k] = (R, U, V)
 		add(R, U, V, kd, {BACK: 5, INNER: 3, SIDE: 5, BANG: 4, STRAY: 3}[kd], {BACK: 19, INNER: 14, SIDE: 13, BANG: 8, STRAY: 11}[kd], k, {INNER: .5, STRAY: .3}.get(kd, 1.0))
 	# a few loose strands
-	for j, k in enumerate([19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 40]):
+	for j, k in enumerate([19, 20, 22, 23, 25, 26, 28, 29]):
 		R, U, V = locks[k]; c = R.mean(1); e = R[:, 2] - R[:, 0]; w = np.linalg.norm(e, axis=1, keepdims=True); e = e / np.maximum(w, 1e-5); o = R[:, 3] - R[:, 1]; o /= np.maximum(1e-6, np.linalg.norm(o, axis=1, keepdims=True))
 		f = rng.uniform(-.42, .42); y = c[:, 1]; free = np.clip((1.46 - y) / .3, 0, 1)[:, None]
 		q = c + e * w * f + o * (.0035 + .010 * free) + e * free * rng.uniform(-.012, .012); q[:, 1] -= free[:, 0] ** 2 * rng.uniform(-.05, .055)
@@ -110,4 +110,5 @@ def links(chains):
 	for i, c in enumerate(chains):
 		if c['kind'] == INNER:  # and to the nearest outer lock
 			o = min((j for j, d in enumerate(chains) if d['kind'] == BACK), key=lambda j: np.linalg.norm(chains[j]['J'][3] - c['J'][2])); out.append((i, o))
+		if c['kind'] == WISP: out.append((i, min((j for j, d in enumerate(chains) if d['kind'] == BACK), key=lambda j: np.linalg.norm(chains[j]['J'][4] - c['J'][4]))))
 	return out

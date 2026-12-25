@@ -352,7 +352,8 @@ export class UI {
 
 		} else {
 
-			// nearest in that direction; sideways offset counts double so that columns stay columns
+			// nearest in that direction. Columns are judged by overlap, not centres: menu lines differ a lot in
+			// length. Left and right stay in their row when there is something in it.
 			const c = cur.getBoundingClientRect(), cx = c.left + c.width / 2, cy = c.top + c.height / 2;
 			const vertical = dir === 'up' || dir === 'down', sign = dir === 'down' || dir === 'right' ? 1 : - 1;
 			let best = Infinity, far = null, farBest = Infinity;
@@ -361,18 +362,20 @@ export class UI {
 
 				if ( e === cur ) continue;
 				const b = e.getBoundingClientRect(), dx = b.left + b.width / 2 - cx, dy = b.top + b.height / 2 - cy;
-				const along = ( vertical ? dy : dx ) * sign, across = Math.abs( vertical ? dx : dy );
+				const along = ( vertical ? dy : dx ) * sign;
+				const gap = vertical ? Math.max( 0, c.left - b.right, b.left - c.right ) : Math.max( 0, c.top - b.bottom, b.top - c.bottom );
+				const across = gap * ( vertical ? 2 : 6 ) + Math.abs( vertical ? dx : dy ) * ( vertical ? 0.1 : 1 ) + ( gap && ! vertical ? 600 : 0 );
 
-				if ( along > 4 && along + across * 2 < best ) {
+				if ( along > 4 && along + across < best ) {
 
-					best = along + across * 2; next = e;
+					best = along + across; next = e;
 
 				}
 
 				// wrap around at the end of a column
-				if ( vertical && along < - 4 && along + across * 2 < farBest ) {
+				if ( vertical && along < - 4 && along + across < farBest ) {
 
-					farBest = along + across * 2; far = e;
+					farBest = along + across; far = e;
 
 				}
 
@@ -1525,7 +1528,7 @@ export class UI {
 					h( 'p.rc-shop', null, 'TSUKI MART' ),
 					h( 'p.rc-center', null, tx( 'rc.branch', { one: true } ) ),
 					h( 'hr' ),
-					...bought.map( l => row( l.label, yen( l.price ) ) ),
+					...bought.map( l => row( l.label, yen( l.price ), '.item' ) ),
 					h( 'hr' ),
 					row( 'rc.total', yen( due ), '.big' ),
 					row( 'rc.cash', yen( due + change ) ),
@@ -2307,6 +2310,7 @@ export class UI {
 				return true;
 
 			},
+			onConfirm: shoot, // after a drag nothing has the focus
 			keys: { KeyP: exit, KeyH: () => hide( ! bare() ) },
 			first: this.device === 'touch' ? null : shutter
 		} );

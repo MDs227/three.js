@@ -1,0 +1,461 @@
+import { mulberry } from './heroine_math.js';
+
+// Hair locks and the pleated skirt: chains of particles in a frame that travels with her (world axes, origin at her
+// feet), so running speed only appears as wind and as inertia. All state is in flat arrays, nothing is allocated per step.
+
+const BACK = 0, INNER = 1, SIDE = 2, BANG = 3, STRAY = 4, WISP = 5;
+//          hang: 1 = falls freely, 0 = keeps its place on the head; stiff: pull towards that; damp: against its parent; air: drag; bend: share of the parent's direction
+const KIND = {
+	[ BACK ]: { hang: 1.0, stiff: 1.10, damp: 6.5, air: 1.0, bend: 0.50 },
+	[ INNER ]: { hang: 0.95, stiff: 1.20, damp: 7.0, air: 0.85, bend: 0.50 },
+	[ SIDE ]: { hang: 0.55, stiff: 3.0, damp: 7.0, air: 0.75, bend: 0.35 },
+	[ BANG ]: { hang: 0.10, stiff: 9.0, damp: 9.0, air: 0.55, bend: 0 },
+	[ STRAY ]: { hang: 0.15, stiff: 7.0, damp: 8.0, air: 0.5, bend: 0.2 },
+	[ WISP ]: { hang: 1.0, stiff: 1.0, damp: 6.0, air: 1.1, bend: 0.50 }
+};
+
+function rotv( q, o, x, y, z, out, i ) {
+
+	const qx = q[ o ], qy = q[ o + 1 ], qz = q[ o + 2 ], qw = q[ o + 3 ];
+	const tx = 2 * ( qy * z - qz * y ), ty = 2 * ( qz * x - qx * z ), tz = 2 * ( qx * y - qy * x );
+	out[ i ] = x + qw * tx + qy * tz - qz * ty;
+	out[ i + 1 ] = y + qw * ty + qz * tx - qx * tz;
+	out[ i + 2 ] = z + qw * tz + qx * ty - qy * tx;
+
+}
+
+/** rigid transform matrix (column major, 16 floats) that turns rest position r into position p with rotation q */
+export function writeBone( M, b, q, o, px, py, pz, rx, ry, rz ) {
+
+	const x = q[ o ], y = q[ o + 1 ], z = q[ o + 2 ], w = q[ o + 3 ], m = b * 16;
+	const a = 1 - 2 * ( y * y + z * z ), d = 2 * ( x * y - z * w ), g = 2 * ( x * z + y * w );
+	const e = 2 * ( x * y + z * w ), f = 1 - 2 * ( x * x + z * z ), h = 2 * ( y * z - x * w );
+	const i = 2 * ( x * z - y * w ), j = 2 * ( y * z + x * w ), k = 1 - 2 * ( x * x + y * y );
+	M[ m ] = a; M[ m + 1 ] = e; M[ m + 2 ] = i; M[ m + 3 ] = 0;
+	M[ m + 4 ] = d; M[ m + 5 ] = f; M[ m + 6 ] = j; M[ m + 7 ] = 0;
+	M[ m + 8 ] = g; M[ m + 9 ] = h; M[ m + 10 ] = k; M[ m + 11 ] = 0;
+	M[ m + 12 ] = px - ( a * rx + d * ry + g * rz ); M[ m + 13 ] = py - ( e * rx + f * ry + h * rz ); M[ m + 14 ] = pz - ( i * rx + j * ry + k * rz ); M[ m + 15 ] = 1;
+
+}
+
+/** torso, arms and head as seen by the hair; filled by the heroine every step (positions relative to her feet, world axes) */
+export class Body {
+
+	constructor( torso ) {
+
+		this.torso = torso; // rows [ y, half width, back, front ] of the cardigan at rest
+		this.frames = [ { q: new Float64Array( 4 ), p: new Float64Array( 3 ), r: [ 0, 0, 0 ] }, { q: new Float64Array( 4 ), p: new Float64Array( 3 ), r: [ 0, 0, 0 ] } ]; // upper chest, spine
+		this.caps = []; // { a, b, ra, rb } capsules: arms, neck
+		this.head = { q: new Float64Array( 4 ), p: new Float64Array( 3 ), r: [ 0, 0, 0 ] };
+		this.legs = [ { a: new Float64Array( 3 ), b: new Float64Array( 3 ) }, { a: new Float64Array( 3 ), b: new Float64Array( 3 ) } ];
+
+	}
+
+	row( y, k ) {
+
+		const t = this.torso; let i = 1;
+		while ( i < t.length - 1 && t[ i ][ 0 ] < y ) i ++;
+		const a = t[ i - 1 ], b = t[ i ], f = Math.min( 1, Math.max( 0, ( y - a[ 0 ] ) / ( b[ 0 ] - a[ 0 ] ) ) );
+		return a[ k ] + ( b[ k ] - a[ k ] ) * f;
+
+	}
+
+}
+
+const T3 = new Float64Array( 9 ), Q4 = new Float64Array( 8 );
+
+export class Hair {
+
+	constructor( def, bones ) {
+
+		const n = this.count = def.chains.length; this.gust = 1;
+		this.first = new Int32Array( n ); this.len = new Int32Array( n ); this.at = new Int32Array( n ); this.kind = new Uint8Array( n );
+		let N = 0;
+		def.chains.forEach( ( c, i ) => { this.first[ i ] = c.first; this.len[ i ] = c.n; this.kind[ i ] = c.k; this.at[ i ] = N; N += c.n + 1; } );
+		this.N = N;
+		this.rest = new Float64Array( N * 3 ); this.seg = new Float64Array( N * 3 ); this.L = new Float64Array( N );
+		this.x = new Float64Array( N * 3 ); this.v = new Float64Array( N * 3 ); this.o = new Float64Array( N * 3 );
+		this.w2 = new Float64Array( N ); this.hang = new Float64Array( N ); this.damp = new Float64Array( N ); this.air = new Float64Array( N ); this.bend = new Float64Array( N ); this.seed = new Float64Array( n );
+		this.pre = new Float64Array( n * 3 );
+		this.headRest = bones.pos[ bones.names.indexOf( 'head' ) ];
+		const rnd = mulberry( 77 );
+		def.chains.forEach( ( c, i ) => {
+
+			const K = KIND[ c.k ], own = 0.78 + 0.44 * rnd(); // some locks fly higher than others
+			this.seed[ i ] = c.J[ 0 ][ 0 ] * 9 + ( rnd() - 0.5 ) * ( c.k === WISP ? 1.6 : 0.5 ); // neighbours move together
+			for ( let j = 0; j <= c.n; j ++ ) {
+
+				const p = this.at[ i ] + j, t = j / c.n;
+				for ( let q = 0; q < 3; q ++ ) { this.rest[ p * 3 + q ] = c.J[ j ][ q ]; if ( j ) this.seg[ p * 3 + q ] = c.J[ j ][ q ] - c.J[ j - 1 ][ q ]; }
+				this.L[ p ] = Math.hypot( this.seg[ p * 3 ], this.seg[ p * 3 + 1 ], this.seg[ p * 3 + 2 ] );
+				this.w2[ p ] = j ? 9.81 / Math.max( 0.03, this.L[ p ] ) * K.stiff * ( 1 + 2.2 * Math.pow( 1 - t, 3 ) ) : 0;
+				this.hang[ p ] = K.hang * Math.min( 1, t * 1.35 );
+				this.bend[ p ] = j > 1 ? K.bend : 0; this.damp[ p ] = K.damp * ( 1.25 - 0.4 * t ); this.air[ p ] = K.air * ( 0.75 + 0.45 * t ) * own;
+
+			}
+
+		} );
+		// neighbouring back locks hold together
+		const l = [];
+		for ( const [ a, b ] of def.links ) for ( let j = 1; j <= Math.min( this.len[ a ], this.len[ b ] ); j ++ ) {
+
+			const p = this.at[ a ] + j, q = this.at[ b ] + j;
+			l.push( [ p, q, Math.hypot( this.rest[ p * 3 ] - this.rest[ q * 3 ], this.rest[ p * 3 + 1 ] - this.rest[ q * 3 + 1 ], this.rest[ p * 3 + 2 ] - this.rest[ q * 3 + 2 ] ) ] );
+
+		}
+
+		this.links = l.length; this.la = new Int32Array( l.map( x => x[ 0 ] ) ); this.lb = new Int32Array( l.map( x => x[ 1 ] ) ); this.ld = new Float64Array( l.map( x => x[ 2 ] ) );
+
+	}
+
+	/** put every lock into its hanging rest pose */
+	reset( body, yq ) {
+
+		const { x, v, rest, seg } = this, H = body.head;
+		v.fill( 0 );
+		for ( let i = 0; i < this.count; i ++ ) {
+
+			const a = this.at[ i ] * 3;
+			rotv( H.q, 0, rest[ a ] - H.r[ 0 ], rest[ a + 1 ] - H.r[ 1 ], rest[ a + 2 ] - H.r[ 2 ], x, a );
+			for ( let q = 0; q < 3; q ++ ) this.pre[ i * 3 + q ] = x[ a + q ] += H.p[ q ];
+			for ( let j = 1; j <= this.len[ i ]; j ++ ) { const p = a + j * 3; rotv( yq, 0, seg[ p ], seg[ p + 1 ], seg[ p + 2 ], x, p ); x[ p ] += x[ p - 3 ]; x[ p + 1 ] += x[ p - 2 ]; x[ p + 2 ] += x[ p - 1 ]; }
+
+		}
+
+	}
+
+	/** wind: air velocity seen from her frame; acc: inertial acceleration of the frame (negated already) */
+	step( h, m, body, yq, wind, acc, time ) {
+
+		const { x, v, o, seg, L, w2, hang, damp, air, bend, rest, pre, gust } = this, H = body.head, hs = h / m;
+		const wl = Math.hypot( wind[ 0 ], wind[ 1 ], wind[ 2 ] ), base = 0.95 + 0.45 * wl, lee = 0.55, // she shields her own hair
+			 ux = wl > 1e-3 ? wind[ 0 ] / wl : 0, uz = wl > 1e-3 ? wind[ 2 ] / wl : 0;
+		for ( let sub = 1; sub <= m; sub ++ ) {
+
+			const f = sub / m, tm = time - h + hs * sub;
+			o.set( x );
+			for ( let i = 0; i < this.count; i ++ ) {
+
+				const p0 = this.at[ i ], a = p0 * 3, n = this.len[ i ], sd = this.seed[ i ];
+				rotv( H.q, 0, rest[ a ] - H.r[ 0 ], rest[ a + 1 ] - H.r[ 1 ], rest[ a + 2 ] - H.r[ 2 ], T3, 0 );
+				for ( let q = 0; q < 3; q ++ ) { const e = T3[ q ] + H.p[ q ]; x[ a + q ] = pre[ i * 3 + q ] + ( e - pre[ i * 3 + q ] ) * f; if ( sub === m ) pre[ i * 3 + q ] = e; }
+				for ( let j = 1; j <= n; j ++ ) {
+
+					const p = ( p0 + j ) * 3, k = p0 + j, g = hang[ k ];
+					rotv( H.q, 0, seg[ p ], seg[ p + 1 ], seg[ p + 2 ], T3, 0 ); rotv( yq, 0, seg[ p ], seg[ p + 1 ], seg[ p + 2 ], T3, 3 );
+					// waves run down the locks
+					const gu = gust * wl * 0.15 * Math.sin( tm * 6.3 + sd - j * 0.75 ), gv = gust * wl * 0.13 * Math.sin( tm * 8.1 + sd * 1.3 - j * 0.95 ), wx = ( wind[ 0 ] + uz * gu ) * lee, wy = ( wind[ 1 ] + gv ) * lee, wz = ( wind[ 2 ] - ux * gu ) * lee;
+					let tx = T3[ 0 ] + ( T3[ 3 ] - T3[ 0 ] ) * g, ty = T3[ 1 ] + ( T3[ 4 ] - T3[ 1 ] ) * g, tz = T3[ 2 ] + ( T3[ 5 ] - T3[ 2 ] ) * g;
+					const bd = bend[ k ]; if ( bd ) { const r = L[ k ] / L[ k - 1 ]; tx += ( ( x[ p - 3 ] - x[ p - 6 ] ) * r - tx ) * bd; ty += ( ( x[ p - 2 ] - x[ p - 5 ] ) * r - ty ) * bd; tz += ( ( x[ p - 1 ] - x[ p - 4 ] ) * r - tz ) * bd; }
+					tx += x[ p - 3 ]; ty += x[ p - 2 ]; tz += x[ p - 1 ];
+					const c = base * air[ k ], d = damp[ k ], s = w2[ k ], den = 1 / ( 1 + hs * ( c + d ) );
+					// own damping acts against the motion relative to the parent particle
+					const vx = v[ p - 3 ], vy = v[ p - 2 ], vz = v[ p - 1 ];
+					v[ p ] = ( v[ p ] + hs * ( ( tx - x[ p ] ) * s + acc[ 0 ] + c * wx + d * vx ) ) * den;
+					v[ p + 1 ] = ( v[ p + 1 ] + hs * ( ( ty - x[ p + 1 ] ) * s + acc[ 1 ] + c * wy + d * vy ) ) * den;
+					v[ p + 2 ] = ( v[ p + 2 ] + hs * ( ( tz - x[ p + 2 ] ) * s + acc[ 2 ] + c * wz + d * vz ) ) * den;
+					x[ p ] += v[ p ] * hs; x[ p + 1 ] += v[ p + 1 ] * hs; x[ p + 2 ] += v[ p + 2 ] * hs;
+
+				}
+
+			}
+
+			for ( let i = 0; i < this.links; i ++ ) {
+
+				const p = this.la[ i ] * 3, q = this.lb[ i ] * 3, dx = x[ q ] - x[ p ], dy = x[ q + 1 ] - x[ p + 1 ], dz = x[ q + 2 ] - x[ p + 2 ], l = Math.hypot( dx, dy, dz ) || 1e-6, d0 = this.ld[ i ];
+				const lo = d0 * 0.70, hi = d0 * 1.12 + 0.006, e = l < lo ? l - lo : l > hi ? l - hi : 0;
+				if ( e ) { const c = e / l * 0.32; x[ p ] += dx * c; x[ p + 1 ] += dy * c; x[ p + 2 ] += dz * c; x[ q ] -= dx * c; x[ q + 1 ] -= dy * c; x[ q + 2 ] -= dz * c; }
+
+			}
+
+			for ( let i = 0; i < this.count; i ++ ) {
+
+				const p0 = this.at[ i ], n = this.len[ i ], kd = this.kind[ i ];
+				for ( let j = 1; j <= n; j ++ ) {
+
+					const p = ( p0 + j ) * 3;
+					if ( j > 1 ) this.unkink( p, 0.83 );
+					this.length( p, L[ p0 + j ] );
+					if ( kd !== BANG && ( j > 1 || kd === WISP ) ) { this.collide( p, body, kd === INNER ? 0.006 : kd === BACK ? 0.013 : 0.010 ); this.length( p, L[ p0 + j ] ); }
+
+				}
+
+			}
+
+			for ( let i = 0, e = this.N * 3; i < e; i ++ ) { let q = ( x[ i ] - o[ i ] ) / hs; if ( q > 14 ) q = 14; else if ( q < - 14 ) q = - 14; v[ i ] = q; }
+
+		}
+
+	}
+
+	/** hair bends in wide arcs: limit the angle to the segment above */
+	unkink( p, lim ) {
+
+		const x = this.x, ax = x[ p - 3 ] - x[ p - 6 ], ay = x[ p - 2 ] - x[ p - 5 ], az = x[ p - 1 ] - x[ p - 4 ], bx = x[ p ] - x[ p - 3 ], by = x[ p + 1 ] - x[ p - 2 ], bz = x[ p + 2 ] - x[ p - 1 ];
+		const la = 1 / ( Math.sqrt( ax * ax + ay * ay + az * az ) || 1e-9 ), lb = Math.sqrt( bx * bx + by * by + bz * bz ) || 1e-9, c = ( ax * bx + ay * by + az * bz ) * la / lb;
+		if ( c >= lim ) return;
+		// keep the plane of the bend, set the angle
+		const k = c * lb * la; let ex = bx - ax * k, ey = by - ay * k, ez = bz - az * k; const le = Math.sqrt( ex * ex + ey * ey + ez * ez ); if ( le < 1e-7 ) return;
+		const s = Math.sqrt( 1 - lim * lim ) * lb / le, m = lim * lb * la;
+		x[ p ] = x[ p - 3 ] + ax * m + ex * s; x[ p + 1 ] = x[ p - 2 ] + ay * m + ey * s; x[ p + 2 ] = x[ p - 1 ] + az * m + ez * s;
+
+	}
+
+	length( p, L ) {
+
+		const x = this.x, dx = x[ p ] - x[ p - 3 ], dy = x[ p + 1 ] - x[ p - 2 ], dz = x[ p + 2 ] - x[ p - 1 ], c = L / ( Math.sqrt( dx * dx + dy * dy + dz * dz ) || 1e-9 );
+		x[ p ] = x[ p - 3 ] + dx * c; x[ p + 1 ] = x[ p - 2 ] + dy * c; x[ p + 2 ] = x[ p - 1 ] + dz * c;
+
+	}
+
+	collide( p, body, r ) {
+
+		const x = this.x;
+		// torso: a soft rectangle whose size follows the knit
+		let F = body.frames[ 0 ];
+		local( F, x, p );
+		if ( T3[ 1 ] < 1.10 ) { F = body.frames[ 1 ]; local( F, x, p ); }
+		if ( T3[ 1 ] > 0.80 && T3[ 1 ] < 1.33 ) {
+
+			const y = T3[ 1 ], hx = body.row( y, 1 ) + r, zb = body.row( y, 2 ) - r, zf = body.row( y, 3 ) + r, cz = ( zf + zb ) / 2, hz = ( zf - zb ) / 2, a = T3[ 0 ] / hx, b = ( T3[ 2 ] - cz ) / hz;
+			const e = Math.pow( Math.abs( a ), 2.5 ) + Math.pow( Math.abs( b ), 2.5 );
+			if ( e < 1 && e > 1e-6 ) {
+
+				// leave through the back or the front unless it is right at the side
+				const s = Math.pow( e, - 0.4 ), zw = Math.min( 1, Math.abs( T3[ 2 ] - cz ) / hz + 0.35 );
+				let nx = T3[ 0 ] * ( 1 + ( s - 1 ) * ( 1 - 0.55 * zw ) ), nz = cz + ( T3[ 2 ] - cz ) * s;
+				const a2 = Math.min( 0.999, Math.abs( nx ) / hx ), lim = hz * Math.pow( 1 - Math.pow( a2, 2.5 ), 0.4 );
+				if ( Math.abs( nz - cz ) < lim ) nz = cz + Math.sign( nz - cz || - 1 ) * lim;
+				world( F, nx, y, nz, x, p );
+
+			}
+
+		}
+
+		// head
+		F = body.head; local( F, x, p );
+		{
+
+			const a = T3[ 0 ] / ( 0.076 + r ), b = ( T3[ 1 ] - 1.462 ) / ( 0.098 + r ), c = ( T3[ 2 ] - 0.004 ) / ( 0.086 + r ), e = a * a + b * b + c * c;
+			if ( e < 1 && e > 1e-6 ) { const s = 1 / Math.sqrt( e ); world( F, T3[ 0 ] * s, 1.462 + ( T3[ 1 ] - 1.462 ) * s, 0.004 + ( T3[ 2 ] - 0.004 ) * s, x, p ); }
+
+		}
+
+		for ( const c of body.caps ) {
+
+			const A = c.a, B = c.b, dx = B[ 0 ] - A[ 0 ], dy = B[ 1 ] - A[ 1 ], dz = B[ 2 ] - A[ 2 ];
+			let t = ( ( x[ p ] - A[ 0 ] ) * dx + ( x[ p + 1 ] - A[ 1 ] ) * dy + ( x[ p + 2 ] - A[ 2 ] ) * dz ) / ( dx * dx + dy * dy + dz * dz ); t = t < 0 ? 0 : t > 1 ? 1 : t;
+			const ex = x[ p ] - A[ 0 ] - dx * t, ey = x[ p + 1 ] - A[ 1 ] - dy * t, ez = x[ p + 2 ] - A[ 2 ] - dz * t, R = c.ra + ( c.rb - c.ra ) * t + r, d2 = ex * ex + ey * ey + ez * ez;
+			if ( d2 < R * R && d2 > 1e-9 ) { const s = R / Math.sqrt( d2 ) - 1; x[ p ] += ex * s; x[ p + 1 ] += ey * s; x[ p + 2 ] += ez * s; }
+
+		}
+
+	}
+
+	/** bone matrices relative to the root; yi = inverse heading quaternion */
+	write( M, body, yi ) {
+
+		const { x, seg, rest } = this, q = Q4;
+		for ( let i = 0; i < this.count; i ++ ) {
+
+			const a = this.at[ i ] * 3, b0 = this.first[ i ];
+			// start with the head's rotation (root space), then turn by the smallest angle from joint to joint
+			mul( yi, body.head.q, q );
+			rotv( yi, 0, x[ a ], x[ a + 1 ], x[ a + 2 ], T3, 0 );
+			for ( let j = 0; j < this.len[ i ]; j ++ ) {
+
+				const p = a + j * 3; rotv( yi, 0, x[ p + 3 ], x[ p + 4 ], x[ p + 5 ], T3, 3 );
+				rotv( q, 0, seg[ p + 3 ], seg[ p + 4 ], seg[ p + 5 ], T3, 6 );
+				turnTo( q, T3[ 6 ], T3[ 7 ], T3[ 8 ], T3[ 3 ] - T3[ 0 ], T3[ 4 ] - T3[ 1 ], T3[ 5 ] - T3[ 2 ] );
+				writeBone( M, b0 + j, q, 0, T3[ 0 ], T3[ 1 ], T3[ 2 ], rest[ p ], rest[ p + 1 ], rest[ p + 2 ] );
+				T3[ 0 ] = T3[ 3 ]; T3[ 1 ] = T3[ 4 ]; T3[ 2 ] = T3[ 5 ];
+
+			}
+
+		}
+
+	}
+
+}
+
+function local( F, x, p ) { // -> T3[ 0..2 ], rest space of that bone
+
+	const q = F.q, ax = x[ p ] - F.p[ 0 ], ay = x[ p + 1 ] - F.p[ 1 ], az = x[ p + 2 ] - F.p[ 2 ], qx = - q[ 0 ], qy = - q[ 1 ], qz = - q[ 2 ], qw = q[ 3 ];
+	const tx = 2 * ( qy * az - qz * ay ), ty = 2 * ( qz * ax - qx * az ), tz = 2 * ( qx * ay - qy * ax );
+	T3[ 0 ] = ax + qw * tx + qy * tz - qz * ty + F.r[ 0 ]; T3[ 1 ] = ay + qw * ty + qz * tx - qx * tz + F.r[ 1 ]; T3[ 2 ] = az + qw * tz + qx * ty - qy * tx + F.r[ 2 ];
+
+}
+
+function world( F, a, b, c, x, p ) { rotv( F.q, 0, a - F.r[ 0 ], b - F.r[ 1 ], c - F.r[ 2 ], x, p ); x[ p ] += F.p[ 0 ]; x[ p + 1 ] += F.p[ 1 ]; x[ p + 2 ] += F.p[ 2 ]; }
+
+export function mul( a, b, o ) {
+
+	const ax = a[ 0 ], ay = a[ 1 ], az = a[ 2 ], aw = a[ 3 ], bx = b[ 0 ], by = b[ 1 ], bz = b[ 2 ], bw = b[ 3 ];
+	o[ 0 ] = aw * bx + ax * bw + ay * bz - az * by; o[ 1 ] = aw * by - ax * bz + ay * bw + az * bx; o[ 2 ] = aw * bz + ax * by - ay * bx + az * bw; o[ 3 ] = aw * bw - ax * bx - ay * by - az * bz;
+
+}
+
+/** q <- smallest rotation taking ( a, b, c ) to ( x, y, z ), times q */
+function turnTo( q, a, b, c, x, y, z ) {
+
+	const l = Math.sqrt( ( a * a + b * b + c * c ) * ( x * x + y * y + z * z ) ) || 1e-12;
+	let cx = b * z - c * y, cy = c * x - a * z, cz = a * y - b * x, w = l + a * x + b * y + c * z;
+	if ( w < l * 1e-4 ) w = l * 1e-4;
+	const s = 1 / Math.sqrt( cx * cx + cy * cy + cz * cz + w * w ); cx *= s; cy *= s; cz *= s; w *= s;
+	const bx = q[ 0 ], by = q[ 1 ], bz = q[ 2 ], bw = q[ 3 ];
+	q[ 0 ] = w * bx + cx * bw + cy * bz - cz * by; q[ 1 ] = w * by - cx * bz + cy * bw + cz * bx; q[ 2 ] = w * bz + cx * by - cy * bx + cz * bw; q[ 3 ] = w * bw - cx * bx - cy * by - cz * bz;
+
+}
+
+// ---------------------------------------------------------------- skirt
+
+export class Skirt {
+
+	constructor( def, bones ) {
+
+		const C = this.C = def.chains, J = this.J = def.joints, N = this.N = C * ( J + 1 );
+		this.first = def.first;
+		this.rest = new Float64Array( N * 3 ); this.x = new Float64Array( N * 3 ); this.v = new Float64Array( N * 3 ); this.o = new Float64Array( N * 3 ); this.pre = new Float64Array( C * 3 );
+		this.L = new Float64Array( N ); this.R = new Float64Array( N );
+		this.hipRest = bones.pos[ 0 ];
+		for ( let c = 0; c < C; c ++ ) for ( let j = 0; j <= J; j ++ ) for ( let q = 0; q < 3; q ++ ) this.rest[ ( c * ( J + 1 ) + j ) * 3 + q ] = def.J[ c ][ j ][ q ];
+		const d = ( a, b ) => Math.hypot( this.rest[ a * 3 ] - this.rest[ b * 3 ], this.rest[ a * 3 + 1 ] - this.rest[ b * 3 + 1 ], this.rest[ a * 3 + 2 ] - this.rest[ b * 3 + 2 ] );
+		for ( let c = 0; c < C; c ++ ) for ( let j = 0; j <= J; j ++ ) { const p = c * ( J + 1 ) + j; if ( j ) this.L[ p ] = d( p, p - 1 ); this.R[ p ] = d( p, ( ( c + 1 ) % C ) * ( J + 1 ) + j ); }
+
+	}
+
+	reset( hip ) {
+
+		this.v.fill( 0 );
+		for ( let p = 0; p < this.N; p ++ ) { const r = this.rest, i = p * 3; rotv( hip.q, 0, r[ i ] - hip.r[ 0 ], r[ i + 1 ] - hip.r[ 1 ], r[ i + 2 ] - hip.r[ 2 ], this.x, i ); for ( let q = 0; q < 3; q ++ ) this.x[ i + q ] += hip.p[ q ]; }
+		for ( let c = 0; c < this.C; c ++ ) for ( let q = 0; q < 3; q ++ ) this.pre[ c * 3 + q ] = this.x[ c * ( this.J + 1 ) * 3 + q ];
+
+	}
+
+	step( h, m, hip, legs, yq, wind, acc, time, floor ) {
+
+		const { x, v, o, rest, L, R, C, J, pre } = this, S = J + 1, hs = h / m, wl = Math.hypot( wind[ 0 ], wind[ 2 ] ), air = 0.4 + 0.16 * wl;
+		for ( let sub = 1; sub <= m; sub ++ ) {
+
+			const f = sub / m, tm = time - h + hs * sub;
+			o.set( x );
+			for ( let c = 0; c < C; c ++ ) {
+
+				const a = c * S * 3;
+				rotv( hip.q, 0, rest[ a ] - hip.r[ 0 ], rest[ a + 1 ] - hip.r[ 1 ], rest[ a + 2 ] - hip.r[ 2 ], T3, 0 );
+				for ( let q = 0; q < 3; q ++ ) { const e = T3[ q ] + hip.p[ q ]; x[ a + q ] = pre[ c * 3 + q ] + ( e - pre[ c * 3 + q ] ) * f; if ( sub === m ) pre[ c * 3 + q ] = e; }
+				const gu = 1 + 0.35 * Math.sin( tm * 9 + c * 1.9 ) + 0.2 * Math.sin( tm * 15.7 + c * 2.7 );
+				for ( let j = 1; j <= J; j ++ ) {
+
+					const p = a + j * 3, sx = rest[ p ] - rest[ p - 3 ], sy = rest[ p + 1 ] - rest[ p - 2 ], sz = rest[ p + 2 ] - rest[ p - 1 ];
+					rotv( hip.q, 0, sx, sy, sz, T3, 0 ); rotv( yq, 0, sx, sy, sz, T3, 3 );
+					const s = 9.81 / L[ c * S + j ] * ( j === 1 ? 2.2 : 1.25 ), g = 0.7, d = 6.5, den = 1 / ( 1 + hs * ( air + d ) );
+					v[ p ] = ( v[ p ] + hs * ( ( x[ p - 3 ] + T3[ 0 ] + ( T3[ 3 ] - T3[ 0 ] ) * g - x[ p ] ) * s + acc[ 0 ] * 0.8 + air * wind[ 0 ] * gu + d * v[ p - 3 ] ) ) * den;
+					v[ p + 1 ] = ( v[ p + 1 ] + hs * ( ( x[ p - 2 ] + T3[ 1 ] + ( T3[ 4 ] - T3[ 1 ] ) * g - x[ p + 1 ] ) * s + acc[ 1 ] * 0.8 + d * v[ p - 2 ] ) ) * den;
+					v[ p + 2 ] = ( v[ p + 2 ] + hs * ( ( x[ p - 1 ] + T3[ 2 ] + ( T3[ 5 ] - T3[ 2 ] ) * g - x[ p + 2 ] ) * s + acc[ 2 ] * 0.8 + air * wind[ 2 ] * gu + d * v[ p - 1 ] ) ) * den;
+					x[ p ] += v[ p ] * hs; x[ p + 1 ] += v[ p + 1 ] * hs; x[ p + 2 ] += v[ p + 2 ] * hs;
+
+				}
+
+			}
+
+			for ( let it = 0; it < 2; it ++ ) {
+
+				// thighs push the cloth outwards
+				for ( let c = 0; c < C; c ++ ) {
+
+					const a = c * S * 3; let ox = x[ a ] - hip.p[ 0 ], oz = x[ a + 2 ] - hip.p[ 2 ]; const ol = Math.hypot( ox, oz ) || 1; ox /= ol; oz /= ol;
+					for ( let j = 1; j <= J; j ++ ) {
+
+						const p = a + j * 3;
+						for ( let k = 0; k < 2; k ++ ) this.thigh( legs[ k ], p, ox, oz );
+						if ( x[ p + 1 ] < floor + 0.015 ) x[ p + 1 ] = floor + 0.015;
+
+					}
+
+				}
+
+				// pleats give, but the ring stays a ring
+				for ( let c = 0; c < C; c ++ ) for ( let j = 1; j <= J; j ++ ) {
+
+					const i = c * S + j, p = i * 3, q = ( ( c + 1 ) % C * S + j ) * 3, dx = x[ q ] - x[ p ], dy = x[ q + 1 ] - x[ p + 1 ], dz = x[ q + 2 ] - x[ p + 2 ], l = Math.sqrt( dx * dx + dy * dy + dz * dz ) || 1e-6;
+					const lo = R[ i ] * 0.62, hi = R[ i ] * 1.42, e = l < lo ? l - lo : l > hi ? l - hi : ( l - R[ i ] ) * 0.10, k = e / l * 0.5;
+					x[ p ] += dx * k; x[ p + 1 ] += dy * k; x[ p + 2 ] += dz * k; x[ q ] -= dx * k; x[ q + 1 ] -= dy * k; x[ q + 2 ] -= dz * k;
+
+				}
+
+				for ( let c = 0; c < C; c ++ ) for ( let j = 1; j <= J; j ++ ) {
+
+					const i = c * S + j, p = i * 3, dx = x[ p ] - x[ p - 3 ], dy = x[ p + 1 ] - x[ p - 2 ], dz = x[ p + 2 ] - x[ p - 1 ], k = L[ i ] / ( Math.sqrt( dx * dx + dy * dy + dz * dz ) || 1e-9 );
+					x[ p ] = x[ p - 3 ] + dx * k; x[ p + 1 ] = x[ p - 2 ] + dy * k; x[ p + 2 ] = x[ p - 1 ] + dz * k;
+
+				}
+
+			}
+
+			for ( let i = 0, e = this.N * 3; i < e; i ++ ) { let q = ( x[ i ] - o[ i ] ) / hs; if ( q > 9 ) q = 9; else if ( q < - 9 ) q = - 9; v[ i ] = q; }
+
+		}
+
+	}
+
+	thigh( leg, p, ox, oz ) {
+
+		const x = this.x, A = leg.a, B = leg.b, dx = B[ 0 ] - A[ 0 ], dy = B[ 1 ] - A[ 1 ], dz = B[ 2 ] - A[ 2 ];
+		let t = ( ( x[ p ] - A[ 0 ] ) * dx + ( x[ p + 1 ] - A[ 1 ] ) * dy + ( x[ p + 2 ] - A[ 2 ] ) * dz ) / ( dx * dx + dy * dy + dz * dz ); t = t < 0 ? 0 : t > 1 ? 1 : t;
+		let ex = x[ p ] - A[ 0 ] - dx * t, ey = x[ p + 1 ] - A[ 1 ] - dy * t, ez = x[ p + 2 ] - A[ 2 ] - dz * t; const r = 0.090 - 0.012 * t, d2 = ex * ex + ey * ey + ez * ez;
+		if ( d2 >= r * r ) return;
+		// always leave on the side of the skirt the point belongs to
+		const out = ex * ox + ez * oz; if ( out < 0 ) { ex -= 2 * out * ox; ez -= 2 * out * oz; }
+		const l = Math.sqrt( ex * ex + ey * ey + ez * ez ) || 1e-6, s = r / l;
+		x[ p ] = A[ 0 ] + dx * t + ex * s; x[ p + 1 ] = A[ 1 ] + dy * t + ey * s; x[ p + 2 ] = A[ 2 ] + dz * t + ez * s;
+
+	}
+
+	write( M, yi ) {
+
+		const { x, rest, C, J } = this, S = J + 1, q = Q4;
+		for ( let c = 0; c < C; c ++ ) {
+
+			const n = ( c + 1 ) % C, l = ( c + C - 1 ) % C;
+			for ( let j = 0; j < J; j ++ ) {
+
+				const p = ( c * S + j ) * 3, e = p + 3, a = ( n * S + j + 1 ) * 3, b = ( l * S + j + 1 ) * 3;
+				frame( rest[ e ] - rest[ p ], rest[ e + 1 ] - rest[ p + 1 ], rest[ e + 2 ] - rest[ p + 2 ], rest[ a ] - rest[ b ], rest[ a + 1 ] - rest[ b + 1 ], rest[ a + 2 ] - rest[ b + 2 ], FA );
+				frame( x[ e ] - x[ p ], x[ e + 1 ] - x[ p + 1 ], x[ e + 2 ] - x[ p + 2 ], x[ a ] - x[ b ], x[ a + 1 ] - x[ b + 1 ], x[ a + 2 ] - x[ b + 2 ], FB );
+				frameQuat( FA, FB, q, 4 ); const r4 = QT; r4[ 0 ] = q[ 4 ]; r4[ 1 ] = q[ 5 ]; r4[ 2 ] = q[ 6 ]; r4[ 3 ] = q[ 7 ];
+				mul( yi, r4, q ); rotv( yi, 0, x[ p ], x[ p + 1 ], x[ p + 2 ], T3, 0 );
+				writeBone( M, this.first + c * J + j, q, 0, T3[ 0 ], T3[ 1 ], T3[ 2 ], rest[ p ], rest[ p + 1 ], rest[ p + 2 ] );
+
+			}
+
+		}
+
+	}
+
+}
+
+const FA = new Float64Array( 9 ), FB = new Float64Array( 9 ), QT = new Float64Array( 4 );
+
+/** orthonormal rows: d, s made perpendicular to d, d x s */
+export function frame( x, y, z, a, b, c, o ) {
+
+	let l = 1 / ( Math.sqrt( x * x + y * y + z * z ) || 1e-12 ); x *= l; y *= l; z *= l;
+	const d = a * x + b * y + c * z; a -= d * x; b -= d * y; c -= d * z; l = 1 / ( Math.sqrt( a * a + b * b + c * c ) || 1e-12 ); a *= l; b *= l; c *= l;
+	o[ 0 ] = x; o[ 1 ] = y; o[ 2 ] = z; o[ 3 ] = a; o[ 4 ] = b; o[ 5 ] = c; o[ 6 ] = y * c - z * b; o[ 7 ] = z * a - x * c; o[ 8 ] = x * b - y * a;
+
+}
+
+/** quaternion of the rotation that takes frame A to frame B */
+export function frameQuat( A, B, q, o = 0 ) {
+
+	const r = ( i, j ) => B[ i ] * A[ j ] + B[ 3 + i ] * A[ 3 + j ] + B[ 6 + i ] * A[ 6 + j ];
+	const m00 = r( 0, 0 ), m11 = r( 1, 1 ), m22 = r( 2, 2 ), t = m00 + m11 + m22;
+	let x, y, z, w;
+	if ( t > 0 ) { const s = 0.5 / Math.sqrt( t + 1 ); w = 0.25 / s; x = ( r( 2, 1 ) - r( 1, 2 ) ) * s; y = ( r( 0, 2 ) - r( 2, 0 ) ) * s; z = ( r( 1, 0 ) - r( 0, 1 ) ) * s; }
+	else if ( m00 > m11 && m00 > m22 ) { const s = 2 * Math.sqrt( 1 + m00 - m11 - m22 ); w = ( r( 2, 1 ) - r( 1, 2 ) ) / s; x = 0.25 * s; y = ( r( 0, 1 ) + r( 1, 0 ) ) / s; z = ( r( 0, 2 ) + r( 2, 0 ) ) / s; }
+	else if ( m11 > m22 ) { const s = 2 * Math.sqrt( 1 + m11 - m00 - m22 ); w = ( r( 0, 2 ) - r( 2, 0 ) ) / s; x = ( r( 0, 1 ) + r( 1, 0 ) ) / s; y = 0.25 * s; z = ( r( 1, 2 ) + r( 2, 1 ) ) / s; }
+	else { const s = 2 * Math.sqrt( 1 + m22 - m00 - m11 ); w = ( r( 1, 0 ) - r( 0, 1 ) ) / s; x = ( r( 0, 2 ) + r( 2, 0 ) ) / s; y = ( r( 1, 2 ) + r( 2, 1 ) ) / s; z = 0.25 * s; }
+	q[ o ] = x; q[ o + 1 ] = y; q[ o + 2 ] = z; q[ o + 3 ] = w;
+
+}

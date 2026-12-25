@@ -29,11 +29,11 @@ export function buildStreet( ctx ) {
 
 	// kerb stones with joints
 	const s = ctx.kit( 'street' );
-	const kerb = ( x0, x1, z0, z1, h = 0.14 ) => { s.bx( X.curb, 0xa9aaa7, x0, x1, 0, h, z0, z1 ); for ( let x = Math.ceil( x0 ); x < Math.min( x1, 30 ); x += 1 ) if ( x > - 30 ) s.bx( X.matte, 0x2b2d2f, x - 0.004, x + 0.004, 0, h + 0.001, z0 - 0.001, z1 + 0.001 ); };
+	const kerb = ( x0, x1, z0, z1, h = 0.14 ) => { g.bx( X.curb, 0xa9aaa7, x0, x1, 0, h, z0, z1 ); for ( let x = Math.ceil( x0 ); x < Math.min( x1, 30 ); x += 1 ) if ( x > - 30 ) s.bx( X.matte, 0x2b2d2f, x - 0.004, x + 0.004, 0, h + 0.001, z0 - 0.001, z1 + 0.001 ); };
 	kerb( - 80, - 19.6, 11.85, 12.02 ); kerb( 11.4, 80, 11.85, 12.02 );
-	s.bx( X.curb, 0x9b9d9b, - 19.6, 11.4, 0, 0.03, 11.98, 12.06 ); // dropped kerb along the lot
+	g.bx( X.curb, 0x9b9d9b, - 19.6, 11.4, 0, 0.03, 11.98, 12.06 ); // dropped kerb along the lot
 	kerb( - 80, 0.8, 21.98, 22.15 ); kerb( 5.2, 80, 21.98, 22.15 );
-	s.bx( X.curb, 0x9b9d9b, 0.8, 5.2, 0, 0.13, 22.0, 22.15 );
+	g.bx( X.curb, 0x9b9d9b, 0.8, 5.2, 0, 0.13, 22.0, 22.15 );
 
 	// ---------------------------------------------------------------- road paint
 	const W = 0xc9cbc8;
@@ -77,7 +77,7 @@ export function buildStreet( ctx ) {
 
 	};
 
-	lamp( - 12.2, 11.6, 1 ); lamp( 19.5, 11.6, 1 ); lamp( - 31, 11.6, 1 ); lamp( 42, 11.6, 1 );
+	lamp( - 12.2, 11.6, 1 ); lamp( 19.5, 11.6, 1 ); lamp( - 31, 11.6, 1 ); lamp( 42, 11.6, 1 ); lamp( 6.1, 22.6, - 1 );
 
 	// ---------------------------------------------------------------- poles and wires
 	const poles = {};
@@ -180,7 +180,7 @@ export function buildStreet( ctx ) {
 
 	};
 
-	rail( - 34, - 20.4, 11.72, 0.12 ); rail( 12.2, 33, 11.72, 0.12 ); rail( - 15, - 0.6, 22.32, 0.12 ); rail( 6.6, 21, 22.32, 0.12 );
+	rail( - 34, - 20.4, 11.72, 0.12 ); rail( 12.2, 33, 11.72, 0.12 ); rail( - 15, 0.2, 22.32, 0.12 ); rail( 6.7, 21, 22.32, 0.12 );
 
 	// ---------------------------------------------------------------- lot boundary: block wall, mesh fence, old banner
 	const bwall = ( x0, x1, z0, z1, h ) => { s.bx( X.block, 0xb9bab4, x0, x1, 0, h, z0, z1 ); s.bx( X.concrete, 0x8d8f8b, x0 - 0.02, x1 + 0.02, h, h + 0.06, z0 - 0.02, z1 + 0.02 ); };
@@ -213,11 +213,11 @@ export function buildStreet( ctx ) {
 
 	const ZEL = [ 20, 36, 548, 917 ], CAM = [ 508, 242, 1044, 917 ], GIN = [ 1028, 40, 1380, 917 ], HEDGE = [ 34, 1048, 970, 1290 ], BUSH = [ 1042, 1022, 1348, 1300 ];
 	const tree = ( r, h, x, z, a = 0.2, col = 0xffffff ) => { card( r, h, x, z, a, col ); card( r, h * 0.96, x, z + 0.05, a + Math.PI / 2, col ); };
-	tree( ZEL, 8.6, - 12.2, - 4.0, 0.15, 0xc9d2da ); tree( CAM, 5.6, - 17.4, - 3.6, - 0.3, 0xb9c4cc ); tree( CAM, 4.4, - 9.4, - 3.9, 0.4, 0xaab6be );
-	tree( ZEL, 9.4, - 23.5, 3.4, 0.5, 0x9aa6b0 );
-	for ( let x = - 19; x < - 9.4; x += 3.1 ) card( HEDGE, 0.95, x + 1.4, - 1.98, 0, 0xaeb9bf, 1.0 );
-	for ( const [ x, z, h ] of [ [ - 20.6, 8.0, 0.9 ], [ - 21.6, 8.1, 0.7 ], [ 13.2, 3.1, 0.75 ], [ 18.6, 3.0, 0.7 ] ] ) card( BUSH, h, x, z, 0, 0xc4ccd0 );
-	tree( GIN, 6.4, 30, 9.6, 0.2, 0x8f8a80 );
+	tree( ZEL, 8.6, - 12.2, - 4.0, 0.15, 0x6a706e ); tree( CAM, 5.6, - 17.4, - 3.6, - 0.3, 0x5c6361 ); tree( CAM, 4.4, - 9.4, - 3.9, 0.4, 0x565d5b );
+	tree( ZEL, 9.4, - 23.5, 3.4, 0.5, 0x545b5a );
+	for ( let x = - 19; x < - 9.4; x += 3.1 ) card( HEDGE, 0.95, x + 1.4, - 1.98, 0, 0x676e6b, 1.0 );
+	for ( const [ x, z, h ] of [ [ - 20.6, 8.0, 0.9 ], [ - 21.6, 8.1, 0.7 ], [ 13.2, 3.1, 0.75 ], [ 18.6, 3.0, 0.7 ] ] ) card( BUSH, h, x, z, 0, 0x6f7673 );
+	tree( GIN, 6.4, 30, 9.6, 0.2, 0x605c56 );
 
 	// ================================================================ houses
 	const H = ctx.kit( 'houses' );
@@ -333,7 +333,20 @@ export function buildStreet( ctx ) {
 
 	// ---- left of the lot
 	house( F.c, 'c', [ 2, 872, 64 ], 1 / 70, - 15.6, - 7.2, { depth: 6 } );
-	house( F.c, 'c', [ 884, 1326, 0 ], 1 / 64, - 23.4, 1.2, { depth: 9, side: 0x232126 } );
+	house( F.c, 'c', [ 884, 1326, 0 ], 1 / 64, - 23.4, 1.2, { depth: 9, side: 0x14161a } );
+	{
+
+		const x = - 19.93, h = 5.1;
+		H.bx( X.concrete, 0x7f7c74, x - 0.04, x + 0.02, 0, h, - 7.7, 1.16 );
+		H.bx( X.concrete, 0x5d5a55, x - 0.03, x + 0.05, 0, 0.7, - 7.7, 1.17 );
+		for ( const z of [ 0.75, - 4.2 ] ) H.rod( X.paint, 0x6a6d6c, V( x + 0.08, 0, z ), V( x + 0.08, h, z ), 0.04, 7 );
+		H.bx( X.metal, 0x4b4f52, x + 0.01, x + 0.05, 2.9, 3.9, - 2.6, - 1.3 ); H.bx( L.small, ctx.hdr( 0.5, 0.33, 0.16 ), x + 0.045, x + 0.056, 2.97, 3.83, - 2.52, - 1.38 );
+		H.bx( X.metal, 0x4b4f52, x + 0.045, x + 0.07, 2.9, 3.9, - 1.97, - 1.93 );
+		ctx.condenser( H, x + 0.3, 0.02, - 3.2, Math.PI / 2 );
+		H.rod( X.paint, 0x8a8d8b, V( x + 0.06, 0.5, - 2.95 ), V( x + 0.06, 2.8, - 2.95 ), 0.03, 6 );
+
+	}
+
 	H.pic( F.c, [ 1230 / SHEET, 1 - 498 / 501, 1312 / SHEET, 1 - 425 / 501 ], 0.95, 0.85, - 20.5, 0.43, 1.75, 0.2 );
 	house( F.b, 'b', [ 12, 318, 10 ], 0.037, - 33.6, 0.4, { tint: 0xc4ccd6 } );
 	house( F.b, 'b', [ 336, 594, 153 ], 0.026, - 43.6, 0.4, { tint: 0xaab2bc } );
@@ -388,7 +401,7 @@ export function buildStreet( ctx ) {
 	// and across the street
 	{ const w = 50, h = w * 866 / 2048; H.pic( F.danchi, [ 0, 0, 1, 1 ], w, h, 6, h / 2 - 1, 52, Math.PI, { col: 0xb8c0cc } ); H.bx( F.plain, 0x151b24, 6 - w / 2, 6 + w / 2, 0, h * 0.8, 52.05, 58 ); }
 
-	H.bx( F.plain, 0x0c1016, - 90, 90, - 0.1, - 0.04, - 60, 80 );
+	g.bx( F.plain, 0x0c1016, - 90, 90, - 0.1, - 0.04, - 60, 80 );
 	H.build( root );
 
 	// ---------------------------------------------------------------- lights far down the road

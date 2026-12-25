@@ -111,7 +111,8 @@ const BODY_FRAG = /* glsl */`
 		if ( ! gl_FrontFacing ) { N = - N; ao *= 0.4; }
 		if ( vPar.y > 0.0 ) {
 			float h = dot( texture2D( detail, vDuv * vPar.x ), vDet );
-			N = bump( N, vWorld, h, vPar.y );
+			vec2 fw = fwidth( vDuv ) * vPar.x * 9.0; // stitches per pixel: no relief once they are too small to see
+			N = bump( N, vWorld, h, vPar.y * ( 1.0 - smoothstep( 0.25, 0.75, max( fw.x, fw.y ) ) ) );
 			albedo *= 1.0 + ( h - 0.55 ) * vPar.z;
 		}
 		float wet = uWet * vFx.w * ( 0.55 + 0.45 * smoothstep( - 0.2, 0.6, N.y ) );
@@ -171,7 +172,7 @@ const HAIR_FRAG = /* glsl */`
 		vec3 Ts = normalize( T + N * ( ( m.b - 0.5 ) * 0.42 - 0.06 ) );
 		float th = dot( Ts, normalize( normalize( uKeyDir + vec3( 0.0, 0.8, 0.0 ) ) + V ) );
 		float band = pow( sqrt( max( 0.0, 1.0 - th * th ) ), mix( 90.0, 60.0, uWet ) ) * saturate( dot( N, V ) * 1.4 );
-		c += ( amb * 0.9 + uKeyColor * 0.30 ) * vec3( 0.62, 0.74, 0.92 ) * smoothstep( 0.28, 0.80, band * ( 0.55 + 0.75 * m.b ) ) * ( 0.26 + 0.22 * uWet ) * ao;
+		c += ( amb * 0.9 + uKeyColor * 0.30 ) * vec3( 0.62, 0.74, 0.92 ) * smoothstep( 0.28, 0.80, band * ( 0.55 + 0.75 * m.b ) ) * ( 0.26 + 0.22 * uWet ) * ( 1.0 - 0.72 * smoothstep( 0.25, 0.75, along ) ) * ao;
 		// light from behind: thin silhouettes glow, strands catch it
 		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.25, 0.6, dot( N, uRimDir ) );
 		c += uRimColor * ( smoothstep( 0.46, 0.92, fres + ( m.b - 0.5 ) * 0.22 ) * side * 0.42 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
@@ -181,11 +182,12 @@ const HAIR_FRAG = /* glsl */`
 `;
 
 const FACE_VERT = /* glsl */`
-	attribute float aMat, aLine;
+	attribute float aMat;
+	attribute vec2 aFace; // ( occlusion, outline )
 	varying float vMat, vAo;
 	${ SKIN_PARS }
 	void main() {
-		vUv = uv; vMat = aMat; vAo = aLine;
+		vUv = uv; vMat = aMat; vAo = aFace.x;
 		${ SKIN_VERT }
 		vN = mat3( modelMatrix ) * objectNormal;
 		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
@@ -239,7 +241,7 @@ const LINE_VERT = /* glsl */`
 	#elif LINE == 1
 		attribute vec4 aHair;
 	#else
-		attribute float aLine2;
+		attribute vec2 aFace;
 	#endif
 	void main() {
 		vUv = uv;
@@ -252,7 +254,7 @@ const LINE_VERT = /* glsl */`
 		#elif LINE == 1
 			w = aHair.w; vLine = vec3( 0.0045, 0.0050, 0.0075 );
 		#else
-			w = aLine2; vLine = vec3( 0.17, 0.060, 0.052 );
+			w = aFace.y; vLine = vec3( 0.17, 0.060, 0.052 );
 		#endif
 		vN = vec3( 0.0 ); vWorld = vec3( 0.0 );
 		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );

@@ -1,92 +1,55 @@
+// Night sky full of low cloud that carries the glow of the town, and the light that metal and glass reflect.
 import * as THREE from 'three';
 
-// Night sky dome: low rain clouds lit from below by the city (sodium/neon light pollution).
-export function createSky( scene ) {
+export const HAZE = 0x17222f; // what everything far away fades into
 
-	const mat = new THREE.ShaderMaterial( {
-		uniforms: { uTime: { value: 0 }, uFlash: { value: 0 } },
-		vertexShader: /* glsl */`
-			varying vec3 vDir;
-			void main() {
-				vDir = normalize( position );
-				vec4 p = projectionMatrix * modelViewMatrix * vec4( position, 1.0 );
-				gl_Position = p.xyww;
-			}
-		`,
-		fragmentShader: /* glsl */`
-			uniform float uTime;
-			uniform float uFlash;
-			varying vec3 vDir;
-			float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
-			float n( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
-				return mix( mix( h( i ), h( i + vec2( 1, 0 ) ), f.x ), mix( h( i + vec2( 0, 1 ) ), h( i + vec2( 1, 1 ) ), f.x ), f.y ); }
-			float fbm( vec2 p ) { float s = 0.0, a = 0.5; for ( int i = 0; i < 5; i ++ ) { s += a * n( p ); p *= 2.1; a *= 0.5; } return s; }
-			void main() {
-				vec3 d = normalize( vDir );
-				float y = max( d.y, 0.0 );
-				vec2 cp = d.xz / ( d.y + 0.15 ) * 1.4 + vec2( uTime * 0.012, uTime * 0.004 );
-				float c = fbm( cp );
-				vec3 top = vec3( 0.006, 0.010, 0.020 );
-				vec3 horizon = vec3( 0.045, 0.050, 0.075 );
-				vec3 glow = vec3( 0.11, 0.065, 0.045 ); // city light pollution under clouds
-				vec3 col = mix( horizon, top, pow( y, 0.55 ) );
-				col += glow * pow( 1.0 - y, 6.0 ) * 0.9;
-				col += vec3( 0.03, 0.035, 0.05 ) * smoothstep( 0.35, 0.85, c ) * ( 1.0 - y * 0.6 );
-				col += vec3( 0.55, 0.62, 0.85 ) * uFlash * ( 0.25 + smoothstep( 0.3, 0.8, c ) ) * ( 1.0 - y * 0.5 );
-				if ( d.y < 0.0 ) col = horizon * 0.6;
-				gl_FragColor = vec4( col, 1.0 );
-				#include <colorspace_fragment>
-			}
-		`,
-		side: THREE.BackSide,
-		depthWrite: false,
-		fog: false
-	} );
-	const sky = new THREE.Mesh( new THREE.SphereGeometry( 400, 32, 16 ), mat );
-	sky.renderOrder = - 10;
-	sky.frustumCulled = false;
-	scene.add( sky );
-	return sky;
+export class Sky {
 
-}
+	constructor( scene, { T, flash } ) {
 
-// Environment map for glossy/wet reflections: dark blue surroundings with a few warm & cold light panels.
-export function createEnvironment( renderer ) {
-
-	const env = new THREE.Scene();
-	const room = new THREE.Mesh( new THREE.SphereGeometry( 20, 32, 16 ), new THREE.MeshBasicMaterial( { side: THREE.BackSide, vertexColors: true } ) );
-	const pos = room.geometry.attributes.position;
-	const col = new Float32Array( pos.count * 3 );
-	for ( let i = 0; i < pos.count; i ++ ) {
-
-		const y = pos.getY( i ) / 20;
-		const t = THREE.MathUtils.smoothstep( y, - 0.3, 0.8 );
-		col[ i * 3 ] = THREE.MathUtils.lerp( 0.03, 0.012, t );
-		col[ i * 3 + 1 ] = THREE.MathUtils.lerp( 0.035, 0.02, t );
-		col[ i * 3 + 2 ] = THREE.MathUtils.lerp( 0.05, 0.045, t );
+		this.uniforms = { uTime: { value: 0 }, uFlash: flash, tNoise: { value: T.noise }, uHaze: { value: new THREE.Color( HAZE ) }, uTop: { value: new THREE.Color( 0x080c13 ) }, uGlow: { value: new THREE.Color( 0x2c3138 ) } };
+		const m = new THREE.ShaderMaterial( {
+			uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, fog: false,
+			vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4( mat3( modelViewMatrix ) ) * vec4( position, 1.0 ); gl_Position = p.xyww; }',
+			fragmentShader: `varying vec3 vD; uniform float uTime; uniform vec3 uFlash, uHaze, uTop, uGlow; uniform sampler2D tNoise;
+				void main() {
+					vec3 d = normalize( vD ); float h = max( d.y, 0.0 );
+					vec2 p = d.xz / ( h + 0.16 ) * 0.055 + vec2( uTime * 0.0011, uTime * 0.0004 );
+					float n = texture2D( tNoise, p ).r * 0.65 + texture2D( tNoise, p * 2.7 + 0.3 ).g * 0.35;
+					float cloud = smoothstep( 0.30, 0.74, n );
+					vec3 c = mix( uHaze, uTop, smoothstep( 0.02, 0.62, h ) );
+					c = mix( c, uGlow, cloud * ( 0.62 - 0.42 * smoothstep( 0.1, 0.8, h ) ) );
+					c = mix( c, uHaze, smoothstep( 0.16, 0.0, h ) * 0.85 );
+					c += uFlash * ( 0.10 + 0.9 * cloud ) * 1.4;
+					gl_FragColor = vec4( c, 1.0 );
+				}` } );
+		this.mesh = new THREE.Mesh( new THREE.SphereGeometry( 1, 32, 20 ), m );
+		this.mesh.name = 'sky'; this.mesh.frustumCulled = false; this.mesh.renderOrder = - 10;
+		this.mesh.userData.bake = { skip: true };
+		scene.add( this.mesh );
+		scene.background = null;
+		scene.fog = new THREE.FogExp2( HAZE, 0.0165 );
 
 	}
 
-	room.geometry.setAttribute( 'color', new THREE.BufferAttribute( col, 3 ) );
-	env.add( room );
-	const panel = ( w, h, color, intensity, x, y, z ) => {
+	update( dt ) { this.uniforms.uTime.value += dt; }
 
-		const m = new THREE.Mesh( new THREE.PlaneGeometry( w, h ), new THREE.MeshBasicMaterial( { color: new THREE.Color( color ).multiplyScalar( intensity ), side: THREE.DoubleSide } ) );
-		m.position.set( x, y, z );
-		m.lookAt( 0, 0, 0 );
-		env.add( m );
+}
 
-	};
+/** Picture of the surroundings from one point, filtered for rough and smooth reflections. */
+export function captureEnvironment( renderer, scene, position, size = 256 ) {
 
-	panel( 14, 4, 0xffd9a0, 3.0, 0, 2, - 12 ); // store glow
-	panel( 6, 1.5, 0x9fd0ff, 2.0, - 12, 5, 4 ); // street LED
-	panel( 3, 3, 0xff5a3a, 1.2, 10, 2, 12 ); // red lantern
-	panel( 20, 2, 0x5b7db8, 0.6, 0, 14, 0 ); // overcast sky
-	panel( 4, 8, 0xe8f4ff, 1.4, 12, 3, - 6 ); // vending machines
-
-	const pmrem = new THREE.PMREMGenerator( renderer );
-	const tex = pmrem.fromScene( env, 0.02 ).texture;
-	pmrem.dispose();
-	return tex;
+	const rt = new THREE.WebGLCubeRenderTarget( size, { type: THREE.HalfFloatType, generateMipmaps: false } );
+	const cam = new THREE.CubeCamera( 0.1, 150, rt );
+	cam.position.copy( position );
+	cam.layers.enable( 2 );
+	cam.children.forEach( c => c.layers.enable( 2 ) );
+	const tone = renderer.toneMapping;
+	renderer.toneMapping = THREE.NoToneMapping;
+	cam.update( renderer, scene );
+	renderer.toneMapping = tone;
+	const pm = new THREE.PMREMGenerator( renderer ), env = pm.fromCubemap( rt.texture );
+	rt.dispose(); pm.dispose();
+	return env.texture;
 
 }

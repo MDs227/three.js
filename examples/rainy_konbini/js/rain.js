@@ -1,542 +1,236 @@
+// Rain: streaks near the camera, a curtain further out, splashes, drips from the eave and the umbrella, steam in the shop.
+// Every drop is lit by the baked light of the place it falls through, seen against what is behind it.
 import * as THREE from 'three';
+import { giChunk } from './gi.js';
 
-// GPU rain: world-stable streaks wrapped around the camera, lit by nearby light sources,
-// culled under roofs / eaves / the umbrella; ground splashes; CPU drips & footstep splashes.
+const COUNT = { low: [ 1500, 220 ], medium: [ 3200, 420 ], high: [ 5200, 700 ] };
+const ROOF = [ - 8.32, 8.32, - 12, 1.29, 3.98 ]; // minX maxX minZ maxZ y
+const EAVE = { z: 1.29, y: 3.0, n: 84 }, DRIPS = 24;
 
-const MAX_LIGHTS = 8;
-const MAX_BLOCKERS = 8;
-
-const sharedUniforms = {
-	uTime: { value: 0 },
-	uCenter: { value: new THREE.Vector3() },
-	uLightPos: { value: Array.from( { length: MAX_LIGHTS }, () => new THREE.Vector4( 0, - 100, 0, 1 ) ) },
-	uLightCol: { value: Array.from( { length: MAX_LIGHTS }, () => new THREE.Vector3() ) },
-	uBlock: { value: Array.from( { length: MAX_BLOCKERS }, () => new THREE.Vector4( 1e5, 1e5, 1e5, 1e5 ) ) },
-	uBlockY: { value: new Array( MAX_BLOCKERS ).fill( - 100 ) },
-	uUmbrella: { value: new THREE.Vector4( 0, - 100, 0, 0 ) },
-	uIntensity: { value: 1 },
-	uAmbient: { value: new THREE.Color( 0.16, 0.22, 0.33 ) }
-};
-
-const commonGLSL = /* glsl */`
-	#define MAX_LIGHTS ${MAX_LIGHTS}
-	#define MAX_BLOCKERS ${MAX_BLOCKERS}
-	uniform float uTime;
-	uniform vec3 uCenter;
-	uniform vec4 uLightPos[ MAX_LIGHTS ];
-	uniform vec3 uLightCol[ MAX_LIGHTS ];
-	uniform vec4 uBlock[ MAX_BLOCKERS ];
-	uniform float uBlockY[ MAX_BLOCKERS ];
-	uniform vec4 uUmbrella;
-	uniform float uIntensity;
-	uniform vec3 uAmbient;
-
-	float hash11( float p ) { p = fract( p * .1031 ); p *= p + 33.33; p *= p + p; return fract( p ); }
-	vec2 hash21( float p ) { vec3 p3 = fract( vec3( p ) * vec3( .1031, .1030, .0973 ) ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.xx + p3.yz ) * p3.zy ); }
-
-	bool rainBlocked( vec3 p ) {
-		for ( int i = 0; i < MAX_BLOCKERS; i ++ ) {
-			vec4 b = uBlock[ i ];
-			if ( p.x > b.x && p.x < b.y && p.z > b.z && p.z < b.w && p.y < uBlockY[ i ] ) return true;
-		}
-		vec2 d = p.xz - uUmbrella.xz;
-		if ( uUmbrella.w > 0.0 && p.y < uUmbrella.y && dot( d, d ) < uUmbrella.w * uUmbrella.w ) return true;
-		return false;
+const common = /* glsl */`
+	${ giChunk }
+	uniform vec3 uCam; uniform float uTime, uLevel, uGain; uniform vec4 uUmb; uniform vec2 uPixel;
+	bool sheltered( vec3 p ) {
+		if ( p.x > ${ ROOF[ 0 ].toFixed( 2 ) } && p.x < ${ ROOF[ 1 ].toFixed( 2 ) } && p.z > ${ ROOF[ 2 ].toFixed( 2 ) } && p.z < ${ ROOF[ 3 ].toFixed( 2 ) } && p.y < ${ ROOF[ 4 ].toFixed( 2 ) } ) return true;
+		return uUmb.w > 0.0 && p.y < uUmb.y && distance( p.xz, uUmb.xz ) < uUmb.w;
 	}
-
-	vec3 rainLight( vec3 p ) {
-		vec3 c = uAmbient;
-		for ( int i = 0; i < MAX_LIGHTS; i ++ ) {
-			vec3 d = p - uLightPos[ i ].xyz;
-			float r = uLightPos[ i ].w;
-			float k = max( 0.0, 1.0 - dot( d, d ) / ( r * r ) );
-			c += uLightCol[ i ] * k * k;
-		}
-		return c;
-	}
-
-	float groundY( vec2 xz ) {
-		return ( ( xz.y > 9.0 && xz.y < 12.0 ) || ( xz.y > 22.0 && xz.y < 25.0 ) ) ? 0.12 : 0.0;
+	float hash1( float n ) { return fract( sin( n ) * 43758.5453 ); }
+	/** light that reaches the eye through a drop: what comes from behind it, and a little from above */
+	vec3 dropLight( vec3 p ) {
+		vec3 v = normalize( p - uCam );
+		return ( giCubeOut( p, v ).rgb * 0.75 + giCubeOut( p, vec3( 0.0, 1.0, 0.0 ) ).rgb * 0.35 ) * uGiOut + giCubeOut( p, vec3( 0.0, 1.0, 0.0 ) ).a * uFlash * 0.4 + vec3( 0.010, 0.0125, 0.0155 );
 	}
 `;
 
-function makeStreaks( count ) {
+const quad = ( n, seeds ) => {
 
-	const quad = new THREE.PlaneGeometry( 1, 1 );
-	quad.translate( 0, 0.5, 0 );
-	const geo = new THREE.InstancedBufferGeometry();
-	geo.index = quad.index;
-	geo.setAttribute( 'position', quad.getAttribute( 'position' ) );
-	geo.setAttribute( 'uv', quad.getAttribute( 'uv' ) );
-	const off = new Float32Array( count * 4 );
-	for ( let i = 0; i < count; i ++ ) {
+	const g = new THREE.InstancedBufferGeometry();
+	g.setAttribute( 'position', new THREE.Float32BufferAttribute( [ - 1, 0, 0, 1, 0, 0, 1, 1, 0, - 1, 1, 0 ], 3 ) );
+	g.setIndex( [ 0, 1, 2, 0, 2, 3 ] );
+	g.setAttribute( 'aSeed', new THREE.InstancedBufferAttribute( seeds, 4 ) );
+	g.instanceCount = n;
+	g.boundingSphere = new THREE.Sphere( new THREE.Vector3(), 1e5 );
+	return g;
 
-		off[ i * 4 ] = Math.random();
-		off[ i * 4 + 1 ] = Math.random();
-		off[ i * 4 + 2 ] = Math.random();
-		off[ i * 4 + 3 ] = Math.random();
+};
 
-	}
-
-	geo.setAttribute( 'aOff', new THREE.InstancedBufferAttribute( off, 4 ) );
-	geo.instanceCount = count;
-
-	const mat = new THREE.ShaderMaterial( {
-		uniforms: {
-			...sharedUniforms,
-			uBox: { value: new THREE.Vector3( 36, 16, 36 ) },
-			uWind: { value: new THREE.Vector3( 1.2, 0, 0.5 ) },
-			uSpeed: { value: 10.5 }
-		},
-		vertexShader: commonGLSL + /* glsl */`
-			uniform vec3 uBox;
-			uniform vec3 uWind;
-			uniform float uSpeed;
-			attribute vec4 aOff;
-			varying vec2 vUv;
-			varying vec3 vCol;
-			varying float vAlpha;
-			void main() {
-				float spd = uSpeed * ( 0.8 + 0.4 * aOff.w );
-				vec3 vel = vec3( uWind.x, - spd, uWind.z );
-				vec3 base = aOff.xyz * uBox + vel * uTime;
-				vec3 origin = uCenter - uBox * 0.5;
-				vec3 head = origin + mod( base - origin, uBox );
-				vec3 dir = normalize( vel );
-				float len = 0.38 + 0.3 * aOff.w;
-				vec3 toCam = cameraPosition - head;
-				float dist = length( toCam );
-				vec3 side = normalize( cross( dir, toCam ) );
-				float width = 0.007 + dist * 0.0009;
-				vec3 p = head - dir * ( 1.0 - position.y ) * len + side * position.x * width;
-				vAlpha = smoothstep( 0.35, 1.6, dist ) * ( 1.0 - smoothstep( uBox.x * 0.32, uBox.x * 0.5, length( head.xz - uCenter.xz ) ) );
-				if ( rainBlocked( head ) || head.y < groundY( head.xz ) ) vAlpha = 0.0;
-				vCol = rainLight( head ) * uIntensity;
-				vUv = uv;
-				gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
-				if ( vAlpha <= 0.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
-			}
-		`,
-		fragmentShader: /* glsl */`
-			varying vec2 vUv;
-			varying vec3 vCol;
-			varying float vAlpha;
-			void main() {
-				float a = smoothstep( 0.0, 0.35, vUv.y ) * ( 1.0 - abs( vUv.x - 0.5 ) * 2.0 );
-				gl_FragColor = vec4( vCol * a * vAlpha * 0.38, 1.0 );
-			}
-		`,
-		transparent: true,
-		depthWrite: false,
-		blending: THREE.AdditiveBlending
-	} );
-
-	const mesh = new THREE.Mesh( geo, mat );
-	mesh.frustumCulled = false;
-	mesh.renderOrder = 10;
-	return mesh;
-
-}
-
-function makeSplashes( count ) {
-
-	const geo = new THREE.BufferGeometry();
-	const seeds = new Float32Array( count * 2 );
-	for ( let i = 0; i < count; i ++ ) {
-
-		seeds[ i * 2 ] = Math.random() * 1000;
-		seeds[ i * 2 + 1 ] = Math.random();
-
-	}
-
-	geo.setAttribute( 'position', new THREE.BufferAttribute( new Float32Array( count * 3 ), 3 ) );
-	geo.setAttribute( 'aSeed', new THREE.BufferAttribute( seeds, 2 ) );
-
-	const mat = new THREE.ShaderMaterial( {
-		uniforms: {
-			...sharedUniforms,
-			uRadius: { value: 16 },
-			uScale: { value: 600 }
-		},
-		vertexShader: commonGLSL + /* glsl */`
-			uniform float uRadius;
-			uniform float uScale;
-			attribute vec2 aSeed;
-			varying float vT;
-			varying vec3 vCol;
-			void main() {
-				float rate = 2.2 + aSeed.y * 1.6;
-				float cyc = uTime * rate + aSeed.y * 7.0;
-				float id = floor( cyc );
-				vT = fract( cyc );
-				vec2 h = hash21( aSeed.x + id * 17.31 );
-				float ang = h.x * 6.2831853;
-				float r = sqrt( h.y ) * uRadius;
-				vec3 p = vec3( uCenter.x + cos( ang ) * r, 0.0, uCenter.z + sin( ang ) * r );
-				p.y = groundY( p.xz ) + 0.012;
-				vec4 mv = viewMatrix * vec4( p, 1.0 );
-				gl_Position = projectionMatrix * mv;
-				gl_PointSize = uScale * ( 0.05 + 0.05 * aSeed.y ) / max( 0.5, - mv.z );
-				vCol = rainLight( p + vec3( 0.0, 0.4, 0.0 ) ) * uIntensity;
-				if ( rainBlocked( p + vec3( 0.0, 0.05, 0.0 ) ) || vT > 0.35 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );
-			}
-		`,
-		fragmentShader: /* glsl */`
-			varying float vT;
-			varying vec3 vCol;
-			void main() {
-				float t = vT / 0.35;
-				vec2 c = gl_PointCoord * 2.0 - 1.0;
-				c.y *= 2.2; // flattened crown, seen at grazing angles
-				c.y += 0.6;
-				float d = length( c );
-				float ring = smoothstep( 0.12, 0.0, abs( d - t * 0.9 ) );
-				// tiny droplets thrown upward
-				vec2 q = gl_PointCoord * 2.0 - 1.0;
-				float drops = 0.0;
-				for ( int i = 0; i < 4; i ++ ) {
-					float fi = float( i );
-					float ax = ( fi - 1.5 ) * 0.35;
-					vec2 dp = vec2( ax * t * 1.6, 0.6 - ( t * 1.4 - t * t * 1.6 ) * 1.6 );
-					drops += smoothstep( 0.09, 0.0, length( q - dp ) );
-				}
-				float a = ( ring * 0.8 + drops ) * ( 1.0 - t );
-				if ( a < 0.01 ) discard;
-				gl_FragColor = vec4( vCol * a * 0.9, 1.0 );
-			}
-		`,
-		transparent: true,
-		depthWrite: false,
-		blending: THREE.AdditiveBlending
-	} );
-
-	const pts = new THREE.Points( geo, mat );
-	pts.frustumCulled = false;
-	pts.renderOrder = 11;
-	return pts;
-
-}
-
-// CPU particles for drips (eave edge, umbrella rib tips), footstep splashes, tyre spray.
-class DropPool {
-
-	constructor( max ) {
-
-		this.max = max;
-		this.pos = new Float32Array( max * 3 );
-		this.vel = new Float32Array( max * 3 );
-		this.life = new Float32Array( max );
-		this.kind = new Uint8Array( max ); // 0 = drip (makes ripple on landing), 1 = spray
-		this.cursor = 0;
-
-		const quad = new THREE.PlaneGeometry( 1, 1 );
-		const geo = new THREE.InstancedBufferGeometry();
-		geo.index = quad.index;
-		geo.setAttribute( 'position', quad.getAttribute( 'position' ) );
-		geo.setAttribute( 'uv', quad.getAttribute( 'uv' ) );
-		this.aPos = new THREE.InstancedBufferAttribute( new Float32Array( max * 4 ), 4 );
-		this.aVel = new THREE.InstancedBufferAttribute( new Float32Array( max * 3 ), 3 );
-		this.aPos.setUsage( THREE.DynamicDrawUsage );
-		this.aVel.setUsage( THREE.DynamicDrawUsage );
-		geo.setAttribute( 'aPos', this.aPos );
-		geo.setAttribute( 'aVel', this.aVel );
-		geo.instanceCount = 0;
-		this.geo = geo;
-
-		const mat = new THREE.ShaderMaterial( {
-			uniforms: { ...sharedUniforms },
-			vertexShader: commonGLSL + /* glsl */`
-				attribute vec4 aPos;
-				attribute vec3 aVel;
-				varying vec2 vUv;
-				varying vec3 vCol;
-				varying float vA;
-				void main() {
-					vec3 head = aPos.xyz;
-					vec3 v = aVel;
-					float sp = length( v );
-					vec3 dir = sp > 0.01 ? v / sp : vec3( 0.0, - 1.0, 0.0 );
-					float len = clamp( sp * 0.035, 0.02, 0.22 );
-					vec3 toCam = cameraPosition - head;
-					vec3 side = normalize( cross( dir, toCam ) );
-					float w = 0.011 + length( toCam ) * 0.0007;
-					vec3 p = head - dir * ( 0.5 - position.y ) * len + side * position.x * w;
-					vUv = uv;
-					vA = aPos.w;
-					vCol = rainLight( head ) * uIntensity;
-					gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
-				}
-			`,
-			fragmentShader: /* glsl */`
-				varying vec2 vUv;
-				varying vec3 vCol;
-				varying float vA;
-				void main() {
-					float a = ( 1.0 - abs( vUv.x - 0.5 ) * 2.0 ) * smoothstep( 0.0, 0.3, vUv.y ) * vA;
-					gl_FragColor = vec4( vCol * a * 1.1, 1.0 );
-				}
-			`,
-			transparent: true,
-			depthWrite: false,
-			blending: THREE.AdditiveBlending
-		} );
-
-		this.mesh = new THREE.Mesh( geo, mat );
-		this.mesh.frustumCulled = false;
-		this.mesh.renderOrder = 12;
-
-	}
-
-	spawn( x, y, z, vx, vy, vz, life, kind = 0 ) {
-
-		const i = this.cursor;
-		this.cursor = ( this.cursor + 1 ) % this.max;
-		this.pos[ i * 3 ] = x; this.pos[ i * 3 + 1 ] = y; this.pos[ i * 3 + 2 ] = z;
-		this.vel[ i * 3 ] = vx; this.vel[ i * 3 + 1 ] = vy; this.vel[ i * 3 + 2 ] = vz;
-		this.life[ i ] = life;
-		this.kind[ i ] = kind;
-
-	}
-
-	update( dt, groundY, onLand ) {
-
-		let n = 0;
-		const P = this.aPos.array, V = this.aVel.array;
-		for ( let i = 0; i < this.max; i ++ ) {
-
-			if ( this.life[ i ] <= 0 ) continue;
-			this.life[ i ] -= dt;
-			const k = i * 3;
-			this.vel[ k + 1 ] -= 9.8 * dt;
-			this.vel[ k ] *= 0.995; this.vel[ k + 2 ] *= 0.995;
-			this.pos[ k ] += this.vel[ k ] * dt;
-			this.pos[ k + 1 ] += this.vel[ k + 1 ] * dt;
-			this.pos[ k + 2 ] += this.vel[ k + 2 ] * dt;
-			const gy = groundY( this.pos[ k ], this.pos[ k + 2 ] );
-			if ( this.pos[ k + 1 ] < gy ) {
-
-				if ( this.kind[ i ] === 0 && onLand ) onLand( this.pos[ k ], gy, this.pos[ k + 2 ] );
-				this.life[ i ] = 0;
-				continue;
-
-			}
-
-			P[ n * 4 ] = this.pos[ k ]; P[ n * 4 + 1 ] = this.pos[ k + 1 ]; P[ n * 4 + 2 ] = this.pos[ k + 2 ];
-			P[ n * 4 + 3 ] = Math.min( 1, this.life[ i ] * 3 );
-			V[ n * 3 ] = this.vel[ k ]; V[ n * 3 + 1 ] = this.vel[ k + 1 ]; V[ n * 3 + 2 ] = this.vel[ k + 2 ];
-			n ++;
-
-		}
-
-		this.geo.instanceCount = n;
-		this.aPos.needsUpdate = true;
-		this.aVel.needsUpdate = true;
-
-	}
-
-}
-
-// Soft additive light cone (volumetric look) with rain streaks sparkling inside it.
-export function makeLightCone( { position, target, angle = 0.6, color = 0xffffff, strength = 0.35, length } ) {
-
-	const dir = new THREE.Vector3().subVectors( target, position );
-	const L = length || dir.length();
-	dir.normalize();
-	const radius = Math.tan( angle ) * L;
-	const geo = new THREE.CylinderGeometry( 0.05, radius, L, 40, 1, true );
-	geo.translate( 0, - L / 2, 0 );
-	const mat = new THREE.ShaderMaterial( {
-		uniforms: {
-			uColor: { value: new THREE.Color( color ) },
-			uStrength: { value: strength },
-			uTime: sharedUniforms.uTime,
-			uLen: { value: L }
-		},
-		vertexShader: /* glsl */`
-			varying vec3 vN;
-			varying vec3 vW;
-			varying float vY;
-			uniform float uLen;
-			void main() {
-				vN = normalize( mat3( modelMatrix ) * normal );
-				vec4 w = modelMatrix * vec4( position, 1.0 );
-				vW = w.xyz;
-				vY = - position.y / uLen;
-				gl_Position = projectionMatrix * viewMatrix * w;
-			}
-		`,
-		fragmentShader: /* glsl */`
-			uniform vec3 uColor;
-			uniform float uStrength;
-			uniform float uTime;
-			varying vec3 vN;
-			varying vec3 vW;
-			varying float vY;
-			float h( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
-			void main() {
-				vec3 V = normalize( cameraPosition - vW );
-				float edge = pow( abs( dot( V, vN ) ), 1.6 );
-				float fall = pow( 1.0 - vY, 1.4 ) * smoothstep( 0.0, 0.08, vY );
-				// streaky rain shimmer inside the beam
-				vec2 g = vec2( atan( vN.z, vN.x ) * 24.0, vW.y * 2.0 + uTime * 14.0 );
-				float s = h( floor( g ) );
-				float streak = 0.75 + 0.5 * step( 0.86, s );
-				float a = edge * fall * uStrength * streak;
-				gl_FragColor = vec4( uColor * a, 1.0 );
-			}
-		`,
-		transparent: true,
-		depthWrite: false,
-		side: THREE.DoubleSide,
-		blending: THREE.AdditiveBlending
-	} );
-	const mesh = new THREE.Mesh( geo, mat );
-	mesh.position.copy( position );
-	mesh.quaternion.setFromUnitVectors( new THREE.Vector3( 0, - 1, 0 ), dir );
-	mesh.renderOrder = 9;
-	mesh.frustumCulled = false;
-	return mesh;
-
-}
+const rand = n => Float32Array.from( { length: n * 4 }, Math.random );
 
 export class Rain {
 
-	constructor( scene, { quality = 'high' } = {} ) {
+	constructor( scene, { quality = 'high', gi, T } ) {
 
-		const n = quality === 'low' ? 4000 : quality === 'medium' ? 7000 : 11000;
-		this.streaks = makeStreaks( n );
-		this.splashes = makeSplashes( quality === 'low' ? 500 : 1300 );
-		this.drops = new DropPool( 900 );
-		scene.add( this.streaks, this.splashes, this.drops.mesh );
-		this.uniforms = sharedUniforms;
-		this.eaveTimer = 0;
-		this.umbTimer = 0;
-		this.eave = null; // {minX,maxX,z,y}
-		this.onRipple = null; // (x, z, strength) callback for wet ground ripples
-		this.groundY = ( x, z ) => ( ( z > 9 && z < 12 ) || ( z > 22 && z < 25 ) ) ? 0.12 : 0;
+		const [ nStreak, nSplash ] = COUNT[ quality ];
+		this.max = { streak: nStreak, splash: nSplash };
+		this.group = new THREE.Group(); this.group.name = 'rain';
+		scene.add( this.group );
+		const u = this.uniforms = {
+			...gi.uniforms, uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uLevel: { value: 1 }, uGain: { value: 1 }, uUmb: { value: new THREE.Vector4( 0, 0, 0, 0 ) },
+			uPixel: { value: new THREE.Vector2( 0.001, 0 ) }, uWind: { value: new THREE.Vector2( - 0.9, 0.35 ) }, tNoise: { value: T.noise },
+			uDrip: { value: Array.from( { length: DRIPS }, () => new THREE.Vector4( 0, - 1, 0, - 10 ) ) }
+		};
+		const add = ( name, geo, vertexShader, fragmentShader, o = {} ) => {
+
+			const m = new THREE.Mesh( geo, new THREE.ShaderMaterial( { uniforms: u, vertexShader: common + vertexShader, fragmentShader, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, ...o } ) );
+			m.name = 'rain:' + name; m.frustumCulled = false; m.renderOrder = 10; m.layers.set( 2 ); m.userData.bake = { skip: true };
+			this.group.add( m );
+			return m;
+
+		};
+
+		const line = /* glsl */`
+			varying vec3 vC; varying vec2 vUv;
+			void main() { float a = ( 1.0 - vUv.x * vUv.x ) * smoothstep( 0.0, 0.25, vUv.y ) * smoothstep( 1.0, 0.55, vUv.y ); gl_FragColor = vec4( vC * a, 1.0 ); }`;
+
+		// ---- streaks around the camera
+		this.streaks = add( 'streaks', quad( nStreak, rand( nStreak ) ), /* glsl */`
+			attribute vec4 aSeed; uniform vec2 uWind; varying vec3 vC; varying vec2 vUv;
+			void main() {
+				vec3 box = vec3( 19.0, 10.0, 19.0 );
+				vec3 vel = vec3( uWind.x, -8.6, uWind.y ) * ( 0.86 + 0.28 * aSeed.w );
+				vec3 p = mod( aSeed.xyz * box + vel * uTime - uCam + box * 0.5, box ) - box * 0.5 + uCam;
+				vec3 d = normalize( vel );
+				float dist = distance( p, uCam ), len = 0.15 + 0.16 * aSeed.w;
+				vUv = vec2( position.x, position.y );
+				vC = vec3( 0.0 );
+				gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
+				if ( p.y < 0.0 || fract( aSeed.w * 91.7 ) > uLevel || sheltered( p ) ) return;
+				float w = 0.0007 + 0.0005 * aSeed.w, px = uPixel.x * dist, ww = max( w, px * 0.62 );
+				float fade = smoothstep( 0.5, 1.7, dist ) * smoothstep( 9.6, 6.5, dist );
+				if ( fade <= 0.0 ) return;
+				vC = dropLight( p ) * uGain * fade * ( w / ww ) * ( 1.0 + 1.3 * fract( aSeed.w * 37.0 ) );
+				vec3 side = normalize( cross( d, p - uCam ) );
+				gl_Position = projectionMatrix * viewMatrix * vec4( p - d * len * position.y + side * ww * position.x, 1.0 );
+			}`, line );
+
+		// ---- further out single drops cannot be told apart: scrolling streaks on two cylinders
+		const cyl = new THREE.CylinderGeometry( 1, 1, 1, 48, 1, true );
+		for ( const [ r, h, sx, a ] of [ [ 12, 16, 26, 0.5 ], [ 23, 24, 34, 0.42 ] ] ) {
+
+			const m = add( 'curtain', cyl, /* glsl */`
+				uniform vec3 uSize; varying vec3 vP; varying vec2 vT; varying vec3 vC;
+				void main() {
+					vP = vec3( uCam.x, 0.0, uCam.z ) + position * vec3( uSize.x, uSize.y, uSize.x ) + vec3( 0.0, uSize.y * 0.5 - 1.0, 0.0 );
+					vT = vec2( uv.x, uv.y );
+					vC = dropLight( vec3( vP.x, min( vP.y, 7.0 ), vP.z ) );
+					gl_Position = projectionMatrix * viewMatrix * vec4( vP, 1.0 );
+				}`, /* glsl */`
+				uniform sampler2D tNoise; uniform float uTime, uLevel, uGain; uniform vec3 uSize; uniform vec2 uCurtain; varying vec3 vP; varying vec2 vT; varying vec3 vC;
+				void main() {
+					if ( vP.x > ${ ROOF[ 0 ].toFixed( 2 ) } && vP.x < ${ ROOF[ 1 ].toFixed( 2 ) } && vP.z > -12.0 && vP.z < 1.29 && vP.y < 3.98 ) discard;
+					vec2 p = vec2( vT.x * uCurtain.x, vP.y * 0.045 );
+					float a = texture2D( tNoise, vec2( p.x, p.y + uTime * 0.41 + floor( p.x * 256.0 ) * 0.37 ) ).b;
+					float b = texture2D( tNoise, vec2( p.x * 1.7 + 0.31, p.y * 0.8 + uTime * 0.36 + floor( p.x * 435.0 ) * 0.61 ) ).a;
+					float s = smoothstep( 0.80, 1.0, a ) + smoothstep( 0.84, 1.0, b );
+					float veil = 0.55 + 0.9 * texture2D( tNoise, vec2( vT.x * 3.0 + uTime * 0.012, vP.y * 0.03 + uTime * 0.05 ) ).r;
+					gl_FragColor = vec4( vC * s * veil * uCurtain.y * uLevel * uGain * smoothstep( 0.0, 0.6, vP.y ), 1.0 );
+				}` );
+			m.material.uniforms = { ...u, uSize: { value: new THREE.Vector3( r, h, r ) }, uCurtain: { value: new THREE.Vector2( sx, a ) } };
+
+		}
+
+		// ---- where they land
+		this.splashes = add( 'splashes', quad( nSplash, rand( nSplash ) ), /* glsl */`
+			attribute vec4 aSeed; varying vec3 vC; varying vec3 vUv;
+			void main() {
+				float life = 0.20 + 0.10 * aSeed.z, k = uTime / life + aSeed.w * 13.0, n = floor( k ), a = k - n;
+				vec2 r = vec2( hash1( n * 1.31 + aSeed.x * 71.0 ), hash1( n * 2.17 + aSeed.y * 53.0 ) ) - 0.5;
+				vec2 c = floor( uCam.xz / 15.0 + 0.5 - r ) * 15.0 + r * 15.0; // stays put while the camera moves
+				vec3 p = vec3( c.x, 0.004, c.y );
+				float z = p.z;
+				p.y += 0.12 * ( z > 8.85 && z < 11.93 ? 1.0 : z > 22.07 ? 1.0 : 0.0 );
+				vUv = vec3( position.xy, a ); vC = vec3( 0.0 );
+				gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
+				float dist = distance( p, uCam );
+				if ( hash1( aSeed.w * 17.0 ) > uLevel || sheltered( p ) || z > 25.7 ) return;
+				float s = 0.020 + 0.022 * aSeed.z, fade = smoothstep( 8.6, 5.0, dist );
+				if ( fade <= 0.0 ) return;
+				vC = ( dropLight( p + vec3( 0.0, 0.3, 0.0 ) ) * 1.1 ) * fade * uGain;
+				vec4 v = viewMatrix * vec4( p, 1.0 );
+				v.xy += vec2( position.x, position.y * 1.5 ) * s;
+				gl_Position = projectionMatrix * v;
+			}`, /* glsl */`
+			varying vec3 vC; varying vec3 vUv;
+			void main() {
+				float a = vUv.z, v = 0.0;
+				for ( int i = 0; i < 5; i ++ ) {
+					float t = float( i ) / 4.0 * 2.0 - 1.0;
+					vec2 q = vec2( t * ( 0.15 + 0.8 * a ), ( 1.0 - t * t * 0.35 ) * 3.2 * a * ( 1.0 - a ) );
+					vec2 d = ( vUv.xy - q ) * vec2( 1.0, 1.5 );
+					v += smoothstep( 0.16, 0.02, length( d ) );
+				}
+				vec2 e = vec2( vUv.x, vUv.y * 5.0 );
+				v += 0.5 * smoothstep( 0.22, 0.0, abs( length( e ) - 0.25 - 0.7 * a ) );
+				gl_FragColor = vec4( vC * v * ( 1.0 - a ), 1.0 );
+			}` );
+
+		// ---- water running off the edge of the eave
+		this.eave = add( 'eave', quad( EAVE.n, rand( EAVE.n ) ), /* glsl */`
+			attribute vec4 aSeed; varying vec3 vC; varying vec2 vUv;
+			void main() {
+				float T = 0.78, k = uTime / ( T + 0.5 * aSeed.y ) + aSeed.z * 9.0, n = floor( k ), t = ( k - n ) * ( T + 0.5 * aSeed.y );
+				float y = ${ EAVE.y.toFixed( 2 ) } - 4.9 * t * t, sp = 9.8 * t;
+				vec3 p = vec3( ( aSeed.x * 2.0 - 1.0 ) * 8.28 + 0.02 * hash1( n ), y, ${ EAVE.z.toFixed( 2 ) } );
+				vUv = position.xy; vC = vec3( 0.0 ); gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
+				if ( y < 0.0 || hash1( n + aSeed.x * 31.0 ) > 0.55 + 0.4 * uLevel ) return;
+				float dist = distance( p, uCam ), w = 0.0022, ww = max( w, uPixel.x * dist * 0.7 ), len = 0.012 + sp * 0.018;
+				vC = dropLight( p ) * 2.6 * ( w / ww ) * uGain;
+				vec3 side = normalize( cross( vec3( 0.0, 1.0, 0.0 ), p - uCam ) );
+				gl_Position = projectionMatrix * viewMatrix * vec4( p + vec3( 0.0, len * position.y, 0.0 ) + side * ww * position.x, 1.0 );
+			}`, line );
+
+		// ---- drops that let go of the umbrella: ( x, y, z, start time )
+		this.drips = add( 'drips', quad( DRIPS, Float32Array.from( { length: DRIPS * 4 }, ( _, i ) => i >> 2 ) ), /* glsl */`
+			attribute vec4 aSeed; uniform vec4 uDrip[ ${ DRIPS } ]; varying vec3 vC; varying vec2 vUv;
+			void main() {
+				vec4 d = uDrip[ int( aSeed.x + 0.5 ) ];
+				float t = uTime - d.w, y = d.y - 4.9 * t * t;
+				vUv = position.xy; vC = vec3( 0.0 ); gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
+				if ( t < 0.0 || y < 0.0 || t > 1.2 ) return;
+				vec3 p = vec3( d.x, y, d.z );
+				float dist = distance( p, uCam ), w = 0.0024, ww = max( w, uPixel.x * dist * 0.7 );
+				vC = dropLight( p ) * 2.4 * ( w / ww ) * uGain;
+				vec3 side = normalize( cross( vec3( 0.0, 1.0, 0.0 ), p - uCam ) );
+				gl_Position = projectionMatrix * viewMatrix * vec4( p + vec3( 0.0, ( 0.012 + t * 0.17 ) * position.y, 0.0 ) + side * ww * position.x, 1.0 );
+			}`, line );
+		this.nextDrip = 0; this.dripClock = 0;
 
 	}
 
-	setLights( list ) {
+	/** thin the rain out on slow machines: k 0..1 */
+	setDensity( k ) { this.streaks.geometry.instanceCount = Math.round( this.max.streak * k ); this.splashes.geometry.instanceCount = Math.round( this.max.splash * k ); }
 
-		// list: [{position, color, intensity, radius}]
-		const P = sharedUniforms.uLightPos.value, C = sharedUniforms.uLightCol.value;
-		for ( let i = 0; i < MAX_LIGHTS; i ++ ) {
+	/** cover: { center, radius, open }, points: where the umbrella drips from */
+	update( dt, camera, viewHeight, { level = 1, gain = 1, cover = null, points = null, dripRate = 7 } = {} ) {
 
-			const l = list[ i ];
-			if ( ! l ) {
+		const u = this.uniforms;
+		u.uTime.value = ( u.uTime.value + dt ) % 3600;
+		u.uCam.value.setFromMatrixPosition( camera.matrixWorld );
+		u.uLevel.value = level; u.uGain.value = gain;
+		u.uPixel.value.x = 2 / ( camera.projectionMatrix.elements[ 5 ] * viewHeight );
+		if ( cover && cover.open > 0.5 ) u.uUmb.value.set( cover.center.x, cover.center.y, cover.center.z, cover.radius ); else u.uUmb.value.w = 0;
+		if ( points && points.length && cover?.open > 0.5 && level > 0.05 ) {
 
-				P[ i ].set( 0, - 1000, 0, 1 ); C[ i ].set( 0, 0, 0 ); continue;
+			this.dripClock += dt * dripRate * level;
+			while ( this.dripClock > 1 ) {
+
+				this.dripClock -= 1;
+				const p = points[ Math.floor( Math.random() * points.length ) ];
+				u.uDrip.value[ this.nextDrip ].set( p.x, p.y, p.z, u.uTime.value );
+				this.nextDrip = ( this.nextDrip + 1 ) % DRIPS;
 
 			}
 
-			P[ i ].set( l.position.x, l.position.y, l.position.z, l.radius );
-			const c = l.color.isColor ? l.color : new THREE.Color( l.color );
-			C[ i ].set( c.r, c.g, c.b ).multiplyScalar( l.intensity );
-
 		}
 
 	}
 
-	setBlockers( list ) {
+}
 
-		const B = sharedUniforms.uBlock.value, Y = sharedUniforms.uBlockY.value;
-		for ( let i = 0; i < MAX_BLOCKERS; i ++ ) {
+/** Warm vapour over the oden and the steamer */
+export class Steam {
 
-			const b = list[ i ];
-			if ( ! b ) {
+	constructor( scene, spots, { T } ) {
 
-				B[ i ].set( 1e5, 1e5, 1e5, 1e5 ); Y[ i ] = - 100; continue;
-
-			}
-
-			B[ i ].set( b.minX, b.maxX, b.minZ, b.maxZ );
-			Y[ i ] = b.y;
-
-		}
-
-	}
-
-	setUmbrella( cover ) {
-
-		if ( ! cover || cover.open < 0.5 ) sharedUniforms.uUmbrella.value.set( 0, - 100, 0, 0 );
-		else sharedUniforms.uUmbrella.value.set( cover.center.x, cover.center.y, cover.center.z, cover.radius * 1.05 );
-
-	}
-
-	footSplash( p, strength = 1, wet = true ) {
-
-		if ( ! wet ) return;
-		const n = Math.round( 6 + 10 * strength );
-		for ( let i = 0; i < n; i ++ ) {
-
-			const a = Math.random() * Math.PI * 2;
-			const s = ( 0.4 + Math.random() * 1.1 ) * ( 0.6 + strength * 0.6 );
-			this.drops.spawn( p.x + Math.cos( a ) * 0.05, p.y + 0.02, p.z + Math.sin( a ) * 0.05,
-				Math.cos( a ) * s, 1.1 + Math.random() * 1.6 * strength, Math.sin( a ) * s, 0.8, 1 );
-
-		}
-
-		if ( this.onRipple ) this.onRipple( p.x, p.z, 0.8 + strength * 0.6 );
+		const n = 7, N = spots.length * n, seeds = new Float32Array( N * 4 ), pos = new Float32Array( N * 4 );
+		spots.forEach( ( s, i ) => { for ( let j = 0; j < n; j ++ ) { const o = ( i * n + j ) * 4; seeds.set( [ Math.random(), Math.random(), j / n, s.rate ], o ); pos.set( [ s.position.x, s.position.y, s.position.z, s.size ], o ); } } );
+		const g = quad( N, seeds );
+		g.setAttribute( 'aPos', new THREE.InstancedBufferAttribute( pos, 4 ) );
+		this.uniforms = { uTime: { value: 0 }, tNoise: { value: T.noise } };
+		this.mesh = new THREE.Mesh( g, new THREE.ShaderMaterial( { uniforms: this.uniforms, transparent: true, depthWrite: false,
+			vertexShader: `attribute vec4 aSeed, aPos; uniform float uTime; varying vec2 vUv; varying float vA; varying float vS;
+				void main() { float k = fract( uTime * 0.22 + aSeed.z ); vUv = position.xy; vS = aSeed.x * 7.0 + aSeed.z;
+					vA = smoothstep( 0.0, 0.2, k ) * smoothstep( 1.0, 0.35, k ) * aSeed.w;
+					vec3 p = aPos.xyz + vec3( ( aSeed.x - 0.5 ) * aPos.w * 0.5 + 0.03 * sin( uTime * 0.9 + aSeed.y * 9.0 + k * 3.0 ), k * 0.42, ( aSeed.y - 0.5 ) * aPos.w * 0.9 );
+					vec4 v = viewMatrix * vec4( p, 1.0 ); v.xy += vec2( position.x, position.y * 2.0 - 1.0 ) * ( 0.05 + 0.13 * k ) * ( 0.7 + aPos.w ); gl_Position = projectionMatrix * v; }`,
+			fragmentShader: `uniform sampler2D tNoise; uniform float uTime; varying vec2 vUv; varying float vA; varying float vS;
+				void main() { vec2 q = vec2( vUv.x, vUv.y * 2.0 - 1.0 ); float r = 1.0 - dot( q, q ); if ( r <= 0.0 ) discard;
+					float n = texture2D( tNoise, q * 0.11 + vS + vec2( 0.0, - uTime * 0.02 ) ).r; float a = r * r * smoothstep( 0.35, 0.8, n ) * vA * 0.30; gl_FragColor = vec4( vec3( 0.86, 0.80, 0.72 ), a ); }` } ) );
+		this.mesh.name = 'steam'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 8; this.mesh.layers.set( 2 ); this.mesh.userData.bake = { skip: true };
+		scene.add( this.mesh );
 
 	}
 
-	spray( x, y, z, vx, vz, amount ) {
-
-		for ( let i = 0; i < amount; i ++ ) {
-
-			this.drops.spawn( x + ( Math.random() - 0.5 ) * 0.3, y, z + ( Math.random() - 0.5 ) * 0.3,
-				vx * ( 0.2 + Math.random() * 0.4 ) + ( Math.random() - 0.5 ) * 1.5,
-				0.8 + Math.random() * 2.2,
-				vz * ( 0.2 + Math.random() * 0.4 ) + ( Math.random() - 0.5 ) * 1.5, 0.9, 1 );
-
-		}
-
-	}
-
-	update( dt, t, camera, { dripPoints = [], focus } = {} ) {
-
-		sharedUniforms.uTime.value = t;
-		const c = focus || camera.position;
-		sharedUniforms.uCenter.value.set( c.x, 8, c.z );
-		this.splashes.material.uniforms.uScale.value = window.innerHeight * 1.2;
-
-		// curtain of drips falling off the eave edge
-		if ( this.eave ) {
-
-			this.eaveTimer += dt;
-			const rate = 0.012;
-			while ( this.eaveTimer > rate ) {
-
-				this.eaveTimer -= rate;
-				const e = this.eave;
-				const x = e.minX + Math.random() * ( e.maxX - e.minX );
-				if ( Math.abs( x - c.x ) < 22 ) this.drops.spawn( x, e.y - 0.02, e.z + Math.random() * 0.03, 0, - 0.5 - Math.random(), 0.05, 3, 0 );
-
-			}
-
-		}
-
-		// drips from umbrella rib tips
-		if ( dripPoints.length ) {
-
-			this.umbTimer += dt;
-			while ( this.umbTimer > 0.05 ) {
-
-				this.umbTimer -= 0.05;
-				const p = dripPoints[ ( Math.random() * dripPoints.length ) | 0 ];
-				this.drops.spawn( p.x, p.y - 0.01, p.z, 0, - 0.3, 0, 2, 0 );
-
-			}
-
-		}
-
-		this.drops.update( dt, this.groundY, ( x, y, z ) => {
-
-			if ( this.onRipple && Math.random() < 0.5 ) this.onRipple( x, z, 0.35 );
-
-		} );
-
-	}
+	update( dt ) { this.uniforms.uTime.value = ( this.uniforms.uTime.value + dt ) % 3600; }
 
 }

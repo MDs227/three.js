@@ -260,6 +260,7 @@ class Drawing:
 
 	def solve( self ):
 
+		import bpy  # noqa: F401  (makes mathutils importable)
 		from mathutils import Vector
 		from mathutils.geometry import delaunay_2d_cdt
 		lines = [ shapely.segmentize( l, self.seg ) for l in boundary_lines( self.outline ) + self.linework() ]

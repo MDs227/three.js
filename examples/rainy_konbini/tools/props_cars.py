@@ -119,7 +119,7 @@ def wheel( m, node, R, w, rim, holes, hole_r, cap, spin=0.0, n=26, face_mat='chr
 	"""Tyre, rim lip and a pressed disc. holes: ( count, width at the inner end, at the outer end )."""
 	h = w / 2
 	tyre = [ ( - h + 0.004, 0.80 * R ), ( - h + 0.016, 0.965 * R ), ( - h + 0.034, R ), ( h - 0.034, R ), ( h - 0.016, 0.965 * R ), ( h, 0.83 * R ), ( h - 0.006, rim + 0.012 ), ( h - 0.018, rim ) ]
-	m.add( 'rubber', lathe( tyre[ ::- 1 ], n, sharp=50 ), node=node )
+	m.add( 'rubber', lathe( tyre, n, sharp=50 ), node=node )
 	lip = [ ( h - 0.018, rim + 0.001 ), ( h - 0.004, rim - 0.002 ), ( h - 0.005, rim - 0.010 ), ( h - 0.024, rim - 0.018 ) ]
 	m.add( 'chrome', lathe( lip, n, sharp=50 ), node=node )
 	r1 = rim - 0.018

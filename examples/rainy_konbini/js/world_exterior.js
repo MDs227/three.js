@@ -285,7 +285,7 @@ export function buildExterior( ctx ) {
 
 		for ( const o of [ - 0.52, 0.52 ] ) {
 
-			f.geo( X.curb, 0x9a9c9b, new THREE.CylinderGeometry( 0.115, 0.15, 0.6, 4, 1 ).applyMatrix4( M( 0, 0, 0, 0, Math.PI / 4 ) ).applyMatrix4( M( 0, 0, 0, 0, 0, Math.PI / 2, 0.75, 1, 1 ) ), M( x + o, 0.05, z ) );
+			f.geo( X.concrete, 0xb4b6b5, new THREE.CylinderGeometry( 0.115, 0.15, 0.6, 4, 1 ).applyMatrix4( M( 0, 0, 0, 0, Math.PI / 4 ) ).applyMatrix4( M( 0, 0, 0, 0, 0, Math.PI / 2, 0.75, 1, 1 ) ), M( x + o, 0.05, z ) );
 			f.box( L.small, ctx.hdr( 0.5, 0.3, 0.06 ), 0.07, 0.03, 0.004, x + o, 0.07, z + 0.095 );
 
 		}
@@ -323,12 +323,12 @@ export function buildExterior( ctx ) {
 		f.box( X.paint, FRAME, w + 0.12, h + 0.12, 0.34, x, 5.2, z, a );
 		for ( const s of [ 1, - 1 ] ) { const [ px, pz ] = at( 0, s * 0.173 ); f.sign( L.fascia, 'pylon', px, 5.2, pz, a + ( s < 0 ? Math.PI : 0 ), { w, h, col: ctx.hdr( 1.05, 1.0, 0.92 ) } ); }
 		collide( x - 0.4, x + 0.4, z - 0.4, z + 0.4, 7 );
-		f.cyl( X.paint, 0xb9bdbf, 0.025, 0.025, 2.1, 8, - 9.6, 1.05, 8.3 );
-		f.cyl( X.concrete, 0x84878a, 0.16, 0.2, 0.16, 12, - 9.6, 0.08, 8.3 );
-		f.box( X.paint, 0xdfe1e0, 0.6, 0.8, 0.02, - 9.6, 1.75, 8.33 );
-		f.sign( X.print, 'p_sign', - 9.6, 1.75, 8.342 );
-		f.sign( X.print, 'p_sign', - 9.6, 1.75, 8.318, Math.PI );
-		collide( - 9.75, - 9.45, 8.15, 8.45, 2 );
+		f.cyl( X.paint, 0xb9bdbf, 0.025, 0.025, 2.1, 8, - 19.1, 1.05, 8.2 );
+		f.cyl( X.concrete, 0x84878a, 0.16, 0.2, 0.16, 12, - 19.1, 0.08, 8.2 );
+		f.box( X.paint, 0xdfe1e0, 0.6, 0.8, 0.02, - 19.1, 1.75, 8.23 );
+		f.sign( X.print, 'p_sign', - 19.1, 1.75, 8.242 );
+		f.sign( X.print, 'p_sign', - 19.1, 1.75, 8.218, Math.PI );
+		collide( - 19.3, - 18.9, 8.0, 8.4, 2 );
 
 	}
 
@@ -347,7 +347,7 @@ export function buildExterior( ctx ) {
 		geo.setAttribute( 'color', new THREE.BufferAttribute( col, 3 ) );
 		const cloth = new THREE.Mesh( geo, X.cloth ), rest = geo.attributes.position.array.slice();
 		cloth.position.set( 0.3, 1.73, 0 );
-		cloth.name = 'banner';
+		cloth.name = 'banner'; cloth.userData.bake = { skip: true };
 		g.add( cloth );
 		g.position.set( x, 0, z );
 		root.add( g );
