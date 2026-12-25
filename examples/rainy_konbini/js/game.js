@@ -285,8 +285,8 @@ export class Game {
 
 		const c = this.world.clerkPosition;
 		this.rig.shot( close
-			? { pos: [ 3.35, 1.52, c.z + 1.35 ], look: [ c.x, 1.36, c.z - 0.05 ], fov: 34, blend: 0.9, time: 20, to: { pos: [ 3.5, 1.5, c.z + 1.2 ] }, ease: 'out' }
-			: { pos: [ 2.55, 1.56, c.z + 1.9 ], look: [ 5.3, 1.22, c.z - 0.1 ], fov: 40, blend: 1.0, time: 20, to: { pos: [ 2.75, 1.52, c.z + 1.7 ] }, ease: 'out' } );
+			? { pos: [ 3.3, 1.5, c.z - 0.86 ], look: [ c.x, 1.33, c.z + 0.05 ], fov: 30, blend: 0.9, time: 20, to: { pos: [ 3.45, 1.49, c.z - 0.78 ] }, ease: 'out' }
+			: { pos: [ 2.4, 1.6, c.z - 1.4 ], look: [ 5.6, 1.2, c.z + 0.12 ], fov: 40, blend: 1.0, time: 20, to: { pos: [ 2.62, 1.57, c.z - 1.28 ] }, ease: 'out' } ); // from the side of the hot snacks: nothing stands between them there
 		this.mode = 'film';
 
 	}

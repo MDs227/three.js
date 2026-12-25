@@ -59,7 +59,7 @@ export const ACTIONS = {
 
 	tap: { in: 0.36, hold: 0.20, out: 0.36, pose( H, O, w, A ) {
 
-		const s = A.opts.hand, k = side( s ), t = local( H, A.opts.target, V( k * 0.05, 1.08, 0.42 ), A );
+		const s = A.opts.hand, k = side( s ), t = local( H, A.opts.target, H.clerk ? V( k * 0.03, 1.07, 0.56 ) : V( k * 0.05, 1.08, 0.42 ), A );
 		assist( H, O, s, t, w * 0.8, A );
 		_u.copy( t ).sub( H.B[ 'upperArm' + s ].p ); _u.y *= 0.45; _u.normalize();
 		const press = Math.sin( Math.PI * smooth( 0.32, 0.56, A.t ) ), p = V().copy( t ).addScaledVector( _u, - 0.152 - 0.030 * ( 1 - press ) );
@@ -81,8 +81,8 @@ export const ACTIONS = {
 		const a = A.opts.deep ? 1.5 : 1;
 		O.pitch += 0.50 * a * w; O.hipPitch += 0.30 * a * w; O.hipZ -= 0.065 * a * w; O.headPitch += 0.42 * a * w; O.noSwing = Math.max( O.noSwing, w );
 		const c = H.B.hips.p;
-		for ( const s of [ 'L', 'R' ] ) if ( free( H, s ) ) { const k = side( s ); arm( O, s, w, V( k * 0.052, c.y - 0.030 - 0.05 * w, 0.215 + 0.10 * a * w ), V( - k * 0.55, - 0.80, 0.18 ), V( - k * 0.15, - 0.1, - 1 ), V( k * 0.9, - 0.3, - 0.35 ) ); hand( O, s, 'relax', w ); }
-		if ( w > 0.7 ) mood( O, 'closed', ( w - 0.7 ) * 1.6 );
+		for ( const s of [ 'L', 'R' ] ) if ( free( H, s ) ) { const k = side( s ); arm( O, s, w, H.clerk ? V( k * 0.066, c.y + 0.020 - 0.02 * w, 0.196 + 0.045 * w - k * 0.013 ) : V( k * 0.052, c.y - 0.030 - 0.05 * w, 0.215 + 0.10 * a * w ), V( - k * 0.55, - 0.80, 0.18 ), V( - k * 0.15, - 0.1, - 1 ), H.clerk ? V( k, - 0.10, - 0.15 ) : V( k * 0.9, - 0.3, - 0.35 ) ); hand( O, s, 'relax', w ); }
+		if ( w > 0.7 ) mood( O, 'closed', ( w - 0.7 ) * ( H.clerk ? 3.33 : 1.6 ) );
 
 	} },
 
@@ -134,10 +134,23 @@ export const ACTIONS = {
 
 };
 
+/** how the clerk waits: hands folded low in front, the right one over the left */
+export function folded( H, O ) {
+
+	const c = H.B.hips.p; O.noSwing = 1;
+	for ( const s of [ 'L', 'R' ] ) {
+
+		const k = side( s );
+		arm( O, s, 1, V( c.x + k * 0.076, c.y + 0.046, c.z + ( k > 0 ? 0.146 : 0.172 ) ), V( - k * 0.80, - 0.56, 0.20 ), V( - k * 0.12, - 0.22, - 1 ), V( k * 0.85, - 0.35, - 0.42 ) ); hand( O, s, 'relax', 1 );
+
+	}
+
+}
+
 function local( H, t, fallback, A ) {
 
 	if ( ! t ) return fallback;
-	const r = H._root || { x: 0, y: 0, z: 0, cy: 1, sy: 0 }; H._toLocal( t.x, t.z, _t ); _t.y = t.y - r.y;
+	const r = H._root || { x: 0, y: 0, z: 0, cy: 1, sy: 0 }; H._toLocal( t.x, t.z, _t ); _t.y = ( t.y - r.y ) / H.size;
 	return ( A._l || ( A._l = V() ) ).copy( _t );
 
 }

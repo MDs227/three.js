@@ -198,6 +198,17 @@ export function buildStreet( ctx ) {
 	fence( - 19.6, - 8.5, - 1.675, 1.45, 2.5 );
 	s.sign( X.decal, 'fence_banner', - 14.9, 1.98, - 1.64, 0, { h: 0.95, w: 0.95 * signInfo( 'fence_banner' ).w / signInfo( 'fence_banner' ).h } );
 	collide( - 19.8, - 8.4, - 1.8, - 1.5, 2.6 ); collide( - 19.8, - 19.5, - 1.8, 8.6, 1.4 );
+	// lamps on the fence posts: for the notice, the hedge and the parked car
+	for ( const x of [ - 10.4, - 16.6 ] ) {
+
+		s.rod( X.paint, 0x9aa0a4, V( x, 1.4, - 1.72 ), V( x, 4.3, - 1.72 ), 0.03, 7 );
+		s.rod( X.paint, 0x9aa0a4, V( x, 4.28, - 1.72 ), V( x, 4.42, - 1.0 ), 0.02, 6 );
+		s.rbox( X.paint, 0xb9bdbf, 0.2, 0.07, 0.4, x, 4.43, - 0.86, 0.02, 0, 0.16 );
+		s.box( L.lamp, ctx.hdr( 3.2, 3.5, 3.9 ), 0.14, 0.01, 0.28, x, 4.39, - 0.85, 0, 0.16 );
+		ctx.lamps.push( { position: V( x, 4.35, - 0.84 ), target: V( x, 0, - 0.35 ), color: new THREE.Color( 0xd6e4ff ), power: 15, angle: 1.15, blend: 0.9, size: 0.12 } );
+
+	}
+
 	s.bx( X.block, 0xb9bab4, - 8.5, - 8.35, 0, 1.4, - 12, - 1.6 );
 	// gate in the gap beside the shop
 	s.bx( X.paint, 0x59635d, - 8.35, - 8.0, 0.08, 1.7, - 1.0, - 0.96 );
@@ -388,15 +399,30 @@ export function buildStreet( ctx ) {
 		for ( const [ z, y ] of [ [ - 2.4, 3.4 ], [ - 2.4, 6.6 ], [ - 7.2, 6.6 ] ] ) {
 
 			H.bx( X.metal, 0x55595e, x0 - 0.05, x0 - 0.02, y, y + 0.95, z - 0.6, z + 0.6 );
-			H.bx( y > 6 && z > - 5 ? L.small : X.gloss, y > 6 && z > - 5 ? ctx.hdr( 0.62, 0.42, 0.22 ) : 0x0f141a, x0 - 0.06, x0 - 0.045, y + 0.05, y + 0.9, z - 0.55, z + 0.55 );
+			if ( z < - 5 ) { H.bx( X.gloss, 0x0f141a, x0 - 0.06, x0 - 0.045, y + 0.05, y + 0.9, z - 0.55, z + 0.55 ); continue; }
+			// lit from the room, behind curtains: folds and a gap
+			const lit = y > 6 ? 1.5 : 1;
+			for ( let i = 0; i < 24; i ++ ) {
+
+				const c = z - 0.55 + ( i + 0.5 ) * 1.1 / 24, v = lit * ( 0.55 + 0.45 * Math.abs( Math.sin( i * 1.7 + y ) ) ) * ( Math.abs( i - 13.5 ) < 1 ? 1.6 : 1 );
+				H.bx( L.small, ctx.hdr( 0.20 * v, 0.125 * v, 0.055 * v ), x0 - 0.06, x0 - 0.045, y + 0.42, y + 0.9, c - 0.023, c + 0.023 );
+				H.bx( L.small, ctx.hdr( 0.14 * v, 0.084 * v, 0.036 * v ), x0 - 0.06, x0 - 0.045, y + 0.05, y + 0.42, c - 0.023, c + 0.023 );
+
+			}
+
+			H.bx( X.metal, 0x4b4f52, x0 - 0.075, x0 - 0.045, y, y + 0.95, z - 0.02, z + 0.02 );
 
 		}
 
 		// small lamp over the back door of the alley
 		H.rbox( X.paint, 0x8a8f93, 0.14, 0.16, 0.3, x0 - 0.1, 2.75, - 3.6, 0.03 );
 		H.box( L.small, ctx.hdr( 2.6, 2.3, 1.7 ), 0.02, 0.1, 0.24, x0 - 0.18, 2.74, - 3.6 );
-		ctx.lamps.push( { position: V( x0 - 0.3, 2.65, - 3.6 ), target: V( x0 - 1.2, 0, - 3.6 ), color: new THREE.Color( 0xffdfb0 ), power: 2.4, angle: 1.2, blend: 1, size: 0.12 } );
+		ctx.lamps.push( { position: V( x0 - 0.3, 2.65, - 3.6 ), target: V( x0 - 1.2, 0, - 3.6 ), color: new THREE.Color( 0xffdfb0 ), power: 6, angle: 1.3, blend: 1, size: 0.12 } );
 		H.bx( X.paint, 0x5d6a66, x0 - 0.05, x0 - 0.01, 0.05, 2.1, - 4.1, - 3.1 );
+		// and a cold one at the corner, for the meters
+		H.rbox( X.paint, 0x8a8f93, 0.16, 0.12, 0.34, x0 - 0.1, 3.15, 0.9, 0.03 );
+		H.box( L.small, ctx.hdr( 2.4, 2.7, 3.2 ), 0.1, 0.02, 0.26, x0 - 0.12, 3.08, 0.9 );
+		ctx.lamps.push( { position: V( x0 - 0.3, 3.0, 0.9 ), target: V( x0 - 0.75, 0, 0.9 ), color: new THREE.Color( 0xd6e4ff ), power: 7, angle: 1.3, blend: 1, size: 0.12 } );
 		collide( x0 - 0.5, 27, - 12, 2.6, 9 );
 		s.bx( X.block, 0xb2b3ae, 8.0, x0, 0, 1.9, - 12.2, - 12.05 );
 		collide( 8, x0, - 12.3, - 12, 2 );

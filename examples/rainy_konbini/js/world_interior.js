@@ -188,8 +188,9 @@ export function buildInterior( ctx ) {
 
 			} );
 			if ( s < 0 ) continue; // no board at the back: it would stand in front of the drinks
-			k.sign( X.print, def[ 3 ], cx, 1.735, zf - s * 0.12, s > 0 ? 0 : Math.PI, { w: 0.45, h: 0.31 } );
+			k.sign( X.print, def[ 3 ], cx, 1.735, zf - s * 0.12, 0, { w: 0.45, h: 0.31 } );
 			k.box( X.paint, 0xe9e8e2, 0.47, 0.33, 0.004, cx, 1.735, zf - s * 0.1235, 0 );
+			k.sign( X.print, def[ 3 ] === 'pop_new' ? 'pop_two' : 'pop_new', cx, 1.735, zf - s * 0.127, Math.PI, { w: 0.45, h: 0.31 } );
 			for ( const o of [ - 0.18, 0.18 ] ) k.rod( X.metal, STEEL, V( cx + o, 1.5, zf - s * 0.127 ), V( cx + o, 1.8, zf - s * 0.127 ), 0.004, 4 );
 
 		}
@@ -458,6 +459,17 @@ export function buildInterior( ctx ) {
 		k.bx( X.wood, 0xffffff, x0 - 0.012, x0, 0.12, 0.62, z0, z1 );
 		for ( const [ c, a, b ] of [ [ C.navy, 0.79, 0.85 ], [ C.gold, 0.76, 0.78 ], [ C.teal, 0.73, 0.75 ] ] ) k.bx( X.paint, c, x0 - 0.006, x0, a, b, z0, z1 );
 		for ( let z = z0; z <= z1 + 0.01; z += 1.02 ) k.bx( X.metal, 0x8f959a, x0 - 0.016, x0 - 0.002, 0.1, T - 0.04, z - 0.006, z + 0.006 );
+		// the end that faces the entrance, and the half door beside it
+		for ( const [ a, b, z ] of [ [ x0 - 0.012, x1, z1 ], [ x1 + 0.02, 7.13, z1 - 0.03 ] ] ) {
+
+			k.bx( X.wood, 0xffffff, a, b, 0.12, 0.62, z, z + 0.012 );
+			for ( const [ c, u, v ] of [ [ C.navy, 0.79, 0.85 ], [ C.gold, 0.76, 0.78 ], [ C.teal, 0.73, 0.75 ] ] ) k.bx( X.paint, c, a, b, u, v, z, z + 0.006 );
+			for ( const x of [ a + 0.006, b - 0.006 ] ) k.bx( X.metal, 0x8f959a, x - 0.006, x + 0.006, 0.1, T - 0.05, z, z + 0.016 );
+
+		}
+
+		k.bx( X.rubber, 0x33373c, x1, 7.13, 0, 0.1, z1 - 0.1, z1 - 0.034 );
+		k.sign( X.print, 'lb_staff', 6.35, 0.405, z1 - 0.014, 0, { s: 1.15 } );
 		k.rbox( X.gloss, 0xe3e1da, x1 - x0 + 0.1, 0.04, z1 - z0 + 0.08, ( x0 + x1 ) / 2, T - 0.02, ( z0 + z1 ) / 2, 0.012 );
 		collide( x0 - 0.05, x1 + 0.05, z0 - 0.04, z1 + 0.04, 1.1 );
 		collide( x1, 7.9, z1 - 0.12, z1 + 0.04, 1.1 );
@@ -492,6 +504,7 @@ export function buildInterior( ctx ) {
 		k.rbox( X.gloss, 0x202429, 0.46, 0.62, 0.36, 5.2, T + 0.31, - 4.52, 0.02 );
 		k.sign( L.screen, 'sc_coffee', 4.968, T + 0.42, - 4.52, - Math.PI / 2, { s: 0.92, col: hdr( 1.05, 1.0, 0.95 ) } );
 		k.rbox( X.metal, 0x8f959a, 0.12, 0.015, 0.3, 4.93, T + 0.02, - 4.52, 0.004 );
+		k.sign( X.print, 'po_coffee', 5.2, T + 0.335, - 4.3385, 0, { s: 0.66 } ); // on the side that is seen from the door
 		k.bx( X.rubber, 0x0c0e10, 4.955, 4.972, T + 0.03, T + 0.23, - 4.62, - 4.42 );
 		for ( const o of [ - 0.03, 0.03 ] ) k.cyl( X.metal, STEEL, 0.008, 0.006, 0.03, 8, 4.95, T + 0.225, - 4.52 + o );
 		k.cyl( X.gloss, 0xf3f1ea, 0.04, 0.03, 0.095, 16, 4.93, T + 0.076, - 4.52 );
@@ -715,6 +728,14 @@ export function buildInterior( ctx ) {
 		collide( bx - 0.27, bx + 0.27, bz - 0.21, bz + 0.21, 0.8 );
 		// caution board for wet floors
 		for ( const s of [ - 1, 1 ] ) k.box( X.paint, 0xe2b53a, 0.26, 0.56, 0.012, 5.02, 0.28, - 0.72 + s * 0.08, 0, - s * 0.27 );
+		for ( const s of [ - 1, 1 ] ) {
+
+			const sign = new THREE.PlaneGeometry( 0.25, 0.5 );
+			k.geo( X.print, 0xffffff, sign, M( 5.02, 0.285, - 0.72 + s * 0.0875, - s * 0.27, s > 0 ? 0 : Math.PI, 0 ) );
+			remapLast( k, X.print, signInfo( 'lb_wet' ) );
+
+		}
+
 		collide( 4.88, 5.16, - 0.9, - 0.55, 0.6 );
 
 	}

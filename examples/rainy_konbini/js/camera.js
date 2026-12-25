@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { clamp, damp, ease, lerp, smooth, wrap } from './util.js';
 
 const SHOP = { x0: - 7.62, x1: 7.62, z0: - 11.55, z1: - 0.32, y1: 2.72 };
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _up = new THREE.Vector3( 0, 1, 0 );
+const DOOR = [ 2.55, 4.45 ]; // the camera may follow her through the open door
+const LIFTS = [ 0, 0.15, 0.3, 0.45, 0.6, 0.75 ], BOOMS = [ 1, 0.82, 0.66, 0.52 ], SWING = [ 0.35, - 0.35, 0.7, - 0.7, 1.05, - 1.05, 1.4, - 1.4 ];
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _up = new THREE.Vector3( 0, 1, 0 );
 
 export class Rig {
 
@@ -16,7 +18,9 @@ export class Rig {
 		this.target = new THREE.Vector3(); this.pos = new THREE.Vector3(); this.look = new THREE.Vector3();
 		this.fov = 45; this.inside = 0; this.idle = 9; this.shotNow = null; this.blend = 0; this.from = null;
 		this.shake = 0; this.calm = false; this.time = 0; this.side = 0.32; this.portrait = 0;
-		this.lift = 0; // more height where shelves are in the way
+		this.lift = 0; // looks down more steeply where shelves are in the way
+		this.view = { up: 0, len: 1 }; // the place it has chosen between the shelves
+		this.swing = 0; // where to turn when there is no room behind her at all
 		this.photoView = null; // { fov, roll } while she takes photographs
 		this.cutNow = false; // the picture jumped: eyes adapt at once
 		this.shift = 0; this._shift = 0; // moves the picture sideways without turning the camera, 1 = half its width
@@ -70,27 +74,100 @@ export class Rig {
 
 	}
 
+	_side() { return this.side * lerp( 1, 0.55, this.inside ) * ( 1 - this.portrait ); }
+
+	/** a point beside her at shoulder height, seen from behind at this yaw */
+	_pivot( yaw, out ) { const side = this._side(); return out.set( this.target.x - Math.cos( yaw ) * side, this.target.y, this.target.z + Math.sin( yaw ) * side ); }
+
+	/**
+	 * The best place between the shelves: as far and as level as it can be while she is seen from the waist up.
+	 * → its cost, or Infinity if there is none; this.view gets the angle and the length
+	 */
+	_among( p, yaw, view = null ) {
+
+		const want = this._dist(), o = this._pivot( yaw, _c ), sx = - Math.sin( yaw ), sz = - Math.cos( yaw ), waist = p.y + 0.98;
+		let cost = Infinity;
+		for ( const up of LIFTS ) for ( const len of BOOMS ) {
+
+			const c = ( 1 - len ) * 1.1 + up * 0.62 - ( view && view.up === up && view.len === len ? 0.05 : 0 );
+			if ( c >= cost ) continue;
+			const a = this.pitch + up, h = Math.cos( a ) * want * len, x = o.x + sx * h, y = o.y + Math.sin( a ) * want * len, z = o.z + sz * h;
+			if ( y > SHOP.y1 || y < 0.2 || x < SHOP.x0 || x > SHOP.x1 || z < SHOP.z0 || z > SHOP.z1 && ! this._doorway( o.x + sx * h * ( o.z / ( o.z - z ) ) ) ) continue;
+			if ( ! this._sees( x, y, z, o.x, o.y, o.z ) || ! this._sees( x, y, z, this.target.x, waist, this.target.z ) ) continue;
+			cost = c;
+			if ( view ) { this._up = up; this._len = len; }
+
+		}
+
+		if ( view && cost < Infinity ) { view.up = this._up; view.len = this._len; }
+		return cost;
+
+	}
+
+	/** nothing solid between two points */
+	_sees( x, y, z, tx, ty, tz ) {
+
+		const dx = tx - x, dy = ty - y, dz = tz - z;
+		for ( const c of this.world.colliders ) {
+
+			if ( c.off || c.maxY < 0.98 || c.maxY > 90 && c.limit ) continue;
+			let t0 = 0, t1 = 1;
+			for ( let i = 0; i < 3 && t0 < t1; i ++ ) {
+
+				const v = i === 0 ? x : i === 1 ? z : y, d = i === 0 ? dx : i === 1 ? dz : dy;
+				const a = i === 0 ? c.minX - 0.05 : i === 1 ? c.minZ - 0.05 : - 1, b = i === 0 ? c.maxX + 0.05 : i === 1 ? c.maxZ + 0.05 : c.maxY + 0.02;
+				if ( Math.abs( d ) < 1e-6 ) { if ( v < a || v > b ) t0 = 2; continue; }
+				const p = ( a - v ) / d, q = ( b - v ) / d;
+				t0 = Math.max( t0, Math.min( p, q ) ); t1 = Math.min( t1, Math.max( p, q ) );
+
+			}
+
+			if ( t0 < t1 ) return false;
+
+		}
+
+		return true;
+
+	}
+
 	_place( p, dt ) {
 
-		const side = this.side * lerp( 1, 0.55, this.inside ) * ( 1 - this.portrait );
-		_b.copy( this.target ); _b.x -= Math.cos( this.yaw ) * side; _b.z += Math.sin( this.yaw ) * side;
-		const want = this._dist(), ray = up => { const a = this.pitch + up, c = Math.cos( a ); return this._free( _b, - Math.sin( this.yaw ) * c, Math.sin( a ), - Math.cos( this.yaw ) * c, want, p.inside ); };
-		// a shelf behind her: look over it instead of squeezing in between
-		let up = 0;
-		if ( p.inside ) for ( let i = 0, best = 0; i < 5 && best < want * 0.8; i ++ ) { const f = ray( i * 0.13 ) * Math.cos( this.pitch + i * 0.13 ); if ( f > best * 1.12 + 0.05 ) { best = f; up = i * 0.13; } }
-		this.lift = dt ? damp( this.lift, up, up > this.lift ? 6 : 2.2, dt ) : up;
-		const pitch = this.pitch + this.lift, cp = Math.cos( pitch ), dx = - Math.sin( this.yaw ) * cp, dy = Math.sin( pitch ), dz = - Math.cos( this.yaw ) * cp, free = ray( this.lift );
+		const want = this._dist(), room = p.inside ? this._among( p, this.yaw, this.view ) : Infinity, found = room < Infinity;
+		// no room behind her at all: turn until there is some along the aisle
+		if ( p.inside && dt && ( ! found || this.swing ) && this.idle > 0.35 && p.speed < 0.5 ) {
+
+			if ( ! this.swing ) { let best = Infinity; for ( const d of SWING ) { const c = this._among( p, this.yaw + d ) + Math.abs( d ) * 0.3; if ( c < best ) { best = c; this.swing = d; } } }
+			const step = this.swing * ( 1 - Math.exp( - 2.4 * dt ) );
+			this.yaw = wrap( this.yaw + step ); this.swing -= step;
+			if ( Math.abs( this.swing ) < 0.02 ) this.swing = 0;
+
+		} else this.swing = 0;
+
+		this._pivot( this.yaw, _b );
+		const up = found ? this.view.up : 0;
+		this.lift = dt ? damp( this.lift, up, up > this.lift ? 8 : 2.6, dt ) : up;
+		const a = this.pitch + this.lift, cp = Math.cos( a ), dx = - Math.sin( this.yaw ) * cp, dy = Math.sin( a ), dz = - Math.cos( this.yaw ) * cp;
+		const free = found ? want * this.view.len : this._free( _b, dx, dy, dz, want, p.inside );
 		// in at once, out slowly: nothing may come between her and the camera
-		this.boom = free < this.boom ? damp( this.boom, free, 22, dt || 1 ) : damp( this.boom, free, 3.2, dt || 1 );
+		this.boom = free < this.boom ? damp( this.boom, free, found ? 9 : 22, dt || 1 ) : damp( this.boom, free, 3.2, dt || 1 );
 		if ( ! dt ) this.boom = free;
 		this.pos.set( _b.x + dx * this.boom, Math.max( 0.16 + p.y * 0.5, _b.y + dy * this.boom ), _b.z + dz * this.boom );
-		if ( p.inside ) { this.pos.x = clamp( this.pos.x, SHOP.x0, SHOP.x1 ); this.pos.z = clamp( this.pos.z, SHOP.z0, SHOP.z1 ); this.pos.y = Math.min( this.pos.y, SHOP.y1 ); }
+		if ( p.inside ) {
+
+			this.pos.x = clamp( this.pos.x, SHOP.x0, SHOP.x1 );
+			this.pos.z = clamp( this.pos.z, SHOP.z0, this._doorway( this.pos.x ) ? 3 : SHOP.z1 );
+			this.pos.y = Math.min( this.pos.y, SHOP.y1 );
+
+		}
+
 		this.look.copy( _b );
 		const run = smooth( 2.4, 5, p.speed );
 		this.fov = damp( this.fov, lerp( 46, 58, this.inside ) + run * 6 + this.portrait * 9, 4, dt || 9 );
 		this._apply( this.pos, this.look, this.fov, 0, dt );
 
 	}
+
+	_doorway( x ) { const d = this.world.door; return !! d && d.open > 0.55 && x > DOOR[ 0 ] && x < DOOR[ 1 ]; }
 
 	/** how far a camera can go back along a ray before it hits something */
 	_free( o, dx, dy, dz, want, inside ) {
@@ -100,9 +177,10 @@ export class Rig {
 		if ( inside ) {
 
 			const lim = ( v, d, a, b ) => { if ( d > 1e-5 ) best = Math.min( best, ( b - v ) / d ); else if ( d < - 1e-5 ) best = Math.min( best, ( a - v ) / d ); };
-			lim( o.x, dx, SHOP.x0, SHOP.x1 ); lim( o.z, dz, SHOP.z0, SHOP.z1 ); lim( o.y, dy, 0.2, SHOP.y1 );
+			const out = dz > 1e-5 && this._doorway( o.x - o.z / dz * dx );
+			lim( o.x, dx, SHOP.x0, SHOP.x1 ); lim( o.z, dz, SHOP.z0, out ? 3 : SHOP.z1 ); lim( o.y, dy, 0.2, SHOP.y1 );
 
-		} else if ( dz < 0 && Math.abs( o.x ) < 8.6 && o.z > 0 ) {
+		} else if ( dz < 0 && Math.abs( o.x ) < 8.6 && o.z > 0 && ! this._doorway( o.x - o.z / dz * dx ) ) {
 
 			// under the eave and in front of the glass
 			best = Math.min( best, Math.max( 0.6, ( 0.34 - o.z ) / dz ) );

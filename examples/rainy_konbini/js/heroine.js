@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { ToonLight, makeToonMaterial } from './toon.js';
+import { loadBytes } from './assets.js';
 import { unpack } from './heroine_data.js';
+import { SIZE, clerkData, forearms, glance } from './heroine_clerk.js';
 import { makeShared, bodyMaterial, hairMaterial, faceMaterial, overMaterial, lineMaterial } from './heroine_shade.js';
 import { Umbrella, UMB } from './heroine_umbrella.js';
-import { Hair, Skirt, Body, writeBone, frame, frameQuat } from './heroine_cloth.js';
-import { ACTIONS, HANDS } from './heroine_actions.js';
+import { Hair, Skirt, Body, writeBone, frame, frameQuat, gatherHair } from './heroine_cloth.js';
+import { ACTIONS, HANDS, handQ, folded } from './heroine_actions.js';
 import { TAU, RAD, clamp, lerp, smooth, ease, wrap, mulberry, Spring } from './heroine_math.js';
 
 // The heroine: one skinned figure (assets/heroine.bin), procedural motion, simulated hair and skirt, umbrella.
@@ -12,7 +14,7 @@ import { TAU, RAD, clamp, lerp, smooth, ease, wrap, mulberry, Spring } from './h
 // Everything is computed in root space (origin at her feet, +Z ahead, her left is +X) and written straight into a bone
 // texture; there are no THREE.Bone objects. All rest rotations are identity (T-pose).
 
-const SIDES = [ 'L', 'R' ];
+const SIDES = [ 'L', 'R' ], BAG = 0.37; // height of the shopping bag from the ground to the fist
 const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion();
 const _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _f = V(), _q = Q(), _r = Q(), _s = Q(), _m = new THREE.Matrix4(), _eu = new THREE.Euler();
 const UP = new THREE.Vector3( 0, 1, 0 ), ID = new THREE.Quaternion();
@@ -49,19 +51,28 @@ export class Heroine {
 
 	static async load( { bytes, quality = 'high' } = {} ) { return new Heroine( await unpack( bytes ), quality ); }
 
-	constructor( data, quality = 'high' ) {
+	/** the woman at the till: same interface, no umbrella, no skirt; bytes = heroine.bin, extra = clerk.bin ( both are loaded when missing ) */
+	static async clerk( { bytes, extra, quality = 'high' } = {} ) {
+
+		const [ base, own ] = await Promise.all( [ bytes || loadBytes( 'heroine.bin' ), extra || loadBytes( 'clerk.bin' ) ].map( async b => unpack( await b ) ) );
+		return new Heroine( clerkData( base, own ), quality, true );
+
+	}
+
+	constructor( data, quality = 'high', clerk = false ) {
 
 		const { head } = data;
-		this.root = new THREE.Group(); this.root.name = 'Heroine';
+		this.clerk = clerk; this.size = clerk ? SIZE : 1;
+		this.root = new THREE.Group(); this.root.name = clerk ? 'Clerk' : 'Heroine'; this.root.scale.setScalar( this.size );
 		this.light = new ToonLight();
 		this.shared = makeShared( this.light );
 		this._bones( head );
 		this.leg = { ...head.leg, reach: head.leg.thigh + head.leg.shank }; this.gait = head.gait; this.morphs = head.morphs;
-		this.hair = new Hair( head.hair, head.bones ); this.skirt = new Skirt( head.skirt, head.bones );
+		this.hair = new Hair( head.hair, head.bones ); this.skirt = head.skirt ? new Skirt( head.skirt, head.bones ) : null;
 		this.body = new Body( head.torso );
 		this.skeleton = new FlatSkeleton( head.count ); this.M = this.skeleton.boneMatrices;
 		this._meshes( data, quality );
-		this.umbrella = new Umbrella( this.shared, this.light ); this.root.add( this.umbrella.group );
+		this.umbrella = clerk ? null : new Umbrella( this.shared, this.light ); if ( this.umbrella ) this.root.add( this.umbrella.group );
 		this._props();
 		this._hands();
 		this._state();
@@ -100,10 +111,11 @@ export class Heroine {
 
 	_meshes( data, quality ) {
 
-		const { head, array, images } = data, S = this.shared;
+		const { head, array, images } = data, S = this.shared, clerk = this.clerk, made = data.textures; // both figures share the pictures
 		const tex = ( name, { srgb = true, repeat = false } = {} ) => {
 
-			const t = new THREE.Texture( images[ name ] );
+			if ( made[ name ] ) return made[ name ];
+			const t = made[ name ] = new THREE.Texture( images[ name ] );
 			t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = quality === 'low' ? 2 : 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
 			if ( repeat ) t.wrapS = t.wrapT = THREE.RepeatWrapping;
 			t.needsUpdate = !! images[ name ];
@@ -140,15 +152,15 @@ export class Heroine {
 			for ( let i = 0; i < I.length; i += 3 ) if ( Math.max( width( I[ i ] ), width( I[ i + 1 ] ), width( I[ i + 2 ] ) ) > 5 ) out.push( I[ i ], I[ i + 1 ], I[ i + 2 ] );
 			o.setIndex( new THREE.BufferAttribute( new Uint16Array( out ), 1 ) );
 			o.boundingSphere = bound;
-			return mesh( o, lineMaterial( S, kind ), name, 0 );
+			return mesh( o, lineMaterial( S, kind, clerk ), name, 0 );
 
 		};
 
 		{ // body and clothes
 
 			const { g, at } = geometry( 'body' );
-			at( 'aMat', 'm', 1 ); at( 'aTint', 'c', 3, true ); at( 'aFx', 'f', 3, true ); at( 'aDuv', 'd', 2 );
-			this.mBody = mesh( g, bodyMaterial( S, T.body, T.detail ), 'body', 0 );
+			at( 'aMat', 'm', 1 ); at( 'aTint', 'c', 3, true ); at( 'aFx', 'f', 3, true ); if ( ! clerk ) at( 'aDuv', 'd', 2 );
+			this.mBody = mesh( g, bodyMaterial( S, T.body, T.detail, clerk ? tex( 'tag' ) : null ), 'body', 0 );
 			const f = g.attributes.aFx.array;
 			this.mBodyLine = outline( g, 0, i => f[ i * 3 + 2 ], 'bodyLine' );
 
@@ -158,10 +170,11 @@ export class Heroine {
 
 			const { g, at } = geometry( 'hair' );
 			at( 'aHair', 'f', 4, true ); at( 'aTan', 'g', 3, true );
-			const k = array( 'hair.k' ), kk = new Float32Array( k.length );
-			for ( let i = 0; i < k.length; i ++ ) kk[ i ] = i & 1 ? k[ i ] / 255 : k[ i ];
-			g.setAttribute( 'aKind', new THREE.BufferAttribute( kk, 2 ) );
-			this.mHair = mesh( g, hairMaterial( S, T.hair ), 'hair', 0 );
+			const k = array( 'hair.k' ), n = k.length / 2, kk = new Float32Array( n * 3 ), F = g.attributes.aHair.array; // ( kind, tone, place across the lock )
+			const lock = gatherHair( g.attributes.position.array, g.index.array, i => k[ i * 2 ], i => F[ i * 4 + 1 ] / 255, i => F[ i * 4 + 2 ] / 255 );
+			for ( let i = 0; i < n; i ++ ) { kk[ i * 3 ] = k[ i * 2 ]; kk[ i * 3 + 1 ] = lock[ i * 2 ]; kk[ i * 3 + 2 ] = lock[ i * 2 + 1 ]; }
+			g.setAttribute( 'aKind', new THREE.BufferAttribute( kk, 3 ) );
+			this.mHair = mesh( g, hairMaterial( S, T.hair, clerk ), 'hair', 0 );
 			const f = g.attributes.aHair.array;
 			this.mHairLine = outline( g, 1, i => f[ i * 4 + 3 ], 'hairLine' );
 
@@ -181,7 +194,7 @@ export class Heroine {
 			};
 			const g = morphed( 'face' ), o = morphed( 'over' );
 			this.mFace = mesh( g, faceMaterial( S, T.face ), 'face', 0 );
-			this.mOver = mesh( o, overMaterial( S, T.face ), 'eyes', 1 );
+			this.mOver = mesh( o, overMaterial( S, T.face, clerk ), 'eyes', 1 );
 			const f = g.attributes.aFace.array;
 			this.mFaceLine = outline( g, 2, i => f[ i * 2 + 1 ], 'faceLine' );
 			this.influence = new Array( this.morphs.length ).fill( 0 );
@@ -221,6 +234,7 @@ export class Heroine {
 		for ( let r = 0; r < rows; r ++ ) for ( let i = 0; i < n - 1; i ++ ) { const a = r * n + i; I.push( a, a + 1, a + n, a + n, a + 1, a + n + 1 ); }
 		for ( let i = 1; i < n - 2; i ++ ) I.push( rows * n, rows * n + i, rows * n + i + 1 );
 		// handles: flat bands from the rim up to the fist
+		this._bagHandles = P.length;
 		for ( const z of [ 1, - 1 ] ) {
 
 			const b = P.length / 3, k = 14;
@@ -291,13 +305,13 @@ export class Heroine {
 
 	_state() {
 
-		this.time = 0; this._has = true; this._fresh = true;
+		this.time = 0; this._has = !! this.umbrella; this._fresh = true;
 		this._prev = V(); this._prevYaw = 0; this._vel = V(); this._windNow = V();
 		this.st = { v: 0, a: 0, w: 0, P: 0, moving: false, exert: 0, breath: 0, ws: 0.8, wsT: 0.8, wsNext: 4, hx: 0, hy: 0, kick: 0 };
 		this.sp = { lean: new Spring( 9.5, 0.55 ), turn: new Spring( 9, 0.75 ), yaw: new Spring( 13, 0.7 ), need: 0, ux: new Spring( 11, 0.5 ), uz: new Spring( 11, 0.5 ), g: [ new Spring( 24, 0.85 ), new Spring( 24, 0.7 ), new Spring( 24, 0.85 ) ], sway: [ new Spring( 21, 0.32 ), new Spring( 21, 0.32 ), new Spring( 21, 0.32 ) ] };
 		this.feet = SIDES.map( side => ( { side, k: side === 'L' ? 1 : - 1, planted: true, x: 0, z: 0, yaw: 0, off: V(), offP: 0, offY: 0, sw0: 0, u: - 1, from: V(), fromP: 0, fromY: 0, dur: 0.3, ank: V(), pitch: 0, ya: 0, toe: 0, w: 0 } ) );
-		this.uo = 1; this.oc = 1;
-		this.rnd = mulberry( 2024 );
+		this.uo = this.oc = this._has ? 1 : 0;
+		this.rnd = mulberry( this.clerk ? 512 : 2024 );
 		this.actions = new Map();
 		this.face = { blink: 0, next: 1.4, t: - 1, twice: false, expr: { neutral: 1 }, cur: {} };
 		this.look = { target: null, yaw: 0, pitch: 0, ey: 0, ep: 0, sy: 0, sp: 0, next: 0, gy: 0, gp: 0, gNext: 1.5, w: 0 };
@@ -340,7 +354,47 @@ export class Heroine {
 
 	lookAt( v ) { this.look.target = v ? ( this.look.target || V() ).copy( v ) : null; }
 
-	carryBag( on ) { this._bag = !! on; if ( on && ! this.bag ) this._makeBag(); }
+	carryBag( on ) {
+
+		if ( on && ! this.bag ) this._makeBag();
+		const d = this._down; this._down = null;
+		if ( on && ! this._bag && d && d.at.distanceTo( this.root.position ) < 1 ) { d.lift = true; d.t = 0; d.group.removeFromParent(); this._shift = d; this._bagW = 1; } else this._shift = null; // she reaches down for it
+		if ( ! this._shift && this.bag ) this._bagShape( 0 );
+		this._bag = !! on;
+
+	}
+
+	/** she sets the bag down beside her left foot; the caller adds the group to the scene. carryBag( true ) or takeBag() picks it up */
+	dropBag() {
+
+		const g = new THREE.Group(); g.name = 'FreeBag'; if ( ! this._bag ) return g;
+		const r = this.root, y = r.rotation.y, c = Math.cos( y ), n = Math.sin( y ), x = 0.345, z = 0.075;
+		const m = new THREE.Mesh( this.bag.geometry, this.bag.material ); m.renderOrder = this.bag.renderOrder; m.position.y = BAG; g.add( m );
+		r.updateMatrixWorld( true ); g.position.setFromMatrixPosition( this.bag.matrixWorld ); g.position.y -= BAG;
+		this._down = this._shift = { group: g, t: 0, lift: false, yaw: y + 1.42, at: new THREE.Vector3( r.position.x + x * c + z * n, r.position.y, r.position.z - x * n + z * c ) };
+		g.rotation.set( 0, this._down.yaw, 0 );
+		this._bag = false; this._bagW = 0; this.bag.visible = false;
+		return g;
+
+	}
+
+	takeBag() { this.carryBag( true ); }
+
+	/** 0 hanging from the hand, 1 standing: the handles fall over, the body settles */
+	_bagShape( f ) {
+
+		const P = this.bag.geometry.attributes.position, R = this._bagRest || ( this._bagRest = P.array.slice() ), A = P.array; if ( this._bagF === f ) return; this._bagF = f;
+		for ( let i = 0; i < A.length; i += 3 ) {
+
+			const x = R[ i ], y = R[ i + 1 ], z = R[ i + 2 ];
+			if ( i >= this._bagHandles ) { const h = y + 0.104, a = f * 1.15; A[ i ] = x * ( 1 + 0.15 * f ); A[ i + 1 ] = - 0.104 - 0.012 * f + h * Math.cos( a ); A[ i + 2 ] = z + Math.sign( z ) * h * Math.sin( a ); }
+			else { const v = ( - 0.10 - y ) / 0.27, b = f * Math.sin( Math.PI * clamp( v, 0, 1 ) ); A[ i ] = x * ( 1 + 0.03 * b ); A[ i + 1 ] = y - 0.012 * f * ( 1 - v ); A[ i + 2 ] = z * ( 1 + ( 0.16 * b + 0.10 * f * v ) ); }
+
+		}
+
+		P.needsUpdate = true; this.bag.geometry.computeVertexNormals();
+
+	}
 
 	leaveUmbrella() {
 
@@ -360,7 +414,7 @@ export class Heroine {
 	/** she has her umbrella again ( closed until umbrellaOpen says otherwise ) */
 	takeUmbrella() {
 
-		if ( this._has ) return;
+		if ( this._has || ! this.umbrella ) return;
 		this._has = true; this.umbrella.group.visible = true; this.uo = this.oc = 0; this.umbrella.setOpen( 0 );
 
 	}
@@ -377,7 +431,7 @@ export class Heroine {
 
 	getUmbrellaCover() {
 
-		const C = this._cover || ( this._cover = { center: V(), radius: 0, open: 0 } ), u = this.umbrella;
+		const C = this._cover || ( this._cover = { center: V(), radius: 0, open: 0 } ), u = this.umbrella; if ( ! u ) return C;
 		this.root.updateMatrixWorld(); _m.multiplyMatrices( this.root.matrixWorld, u.group.matrix );
 		C.center.set( 0, ( UMB.apex + u.rimY ) / 2, 0 ).applyMatrix4( _m );
 		C.open = this._has ? this.oc : 0; C.radius = C.open > 0.01 ? u.rimR : 0;
@@ -386,7 +440,7 @@ export class Heroine {
 	}
 
 	bonePosition( name, out ) { this.root.updateMatrixWorld(); return out.copy( this.B[ name ].p ).applyMatrix4( this.root.matrixWorld ); }
-	getHeadPosition( out ) { return this.bonePosition( 'head', out ).add( _a.set( 0, 0.085, 0 ) ); }
+	getHeadPosition( out ) { return this.bonePosition( 'head', out ).add( _a.set( 0, 0.085 * this.size, 0 ) ); }
 	getHandPosition( side, out ) { return this.bonePosition( 'middle1' + side, out ); }
 
 	dispose() { this.root.traverse( o => { if ( o.geometry ) o.geometry.dispose(); if ( o.material ) { for ( const k in o.material.uniforms || {} ) { const v = o.material.uniforms[ k ].value; if ( v && v.isTexture ) v.dispose(); } o.material.dispose(); } } ); this.skeleton.boneTexture.dispose(); }
@@ -423,9 +477,10 @@ export class Heroine {
 		st.v = I.speed; st.a = st.w = 0; st.moving = I.speed > 0.16; st.P = 0.1; this.sp.need = 0;
 		for ( const k of [ 'lean', 'turn', 'yaw' ] ) this.sp[ k ].set( 0 );
 		for ( const x of this.sp.sway ) x.set( 0 );
+		if ( this._shift ) { const d = this._shift; this._shift = null; this._bagShape( d.lift ? 0 : 1 ); if ( ! d.lift ) d.group.position.copy( d.at ); }
 		this._gripReset = true; this._bagP = this._bagV = null; this._bagX?.set( 0 ); this._bagZ?.set( 0 );
 		this.uo = this.oc = this._has ? I.uo : 0;
-		const c = Math.cos( yaw ), n = Math.sin( yaw );
+		const k = this.size, c = Math.cos( yaw ) * k, n = Math.sin( yaw ) * k;
 		for ( const f of this.feet ) { const { lx, lz, ly, lp } = this._stance( f.k, st.moving ? 0 : this.O.crouch ); f.planted = true; f.free = false; f.ez = undefined; f.u = - 1; f.off.set( 0, 0, 0 ); f.x = p.x + lx * c + lz * n; f.z = p.z - lx * n + lz * c; f.yaw = yaw + ly; f.pitch = lp; f.ank.set( lx, this._ankleY( lp ), lz + this._ankleZ( lp ) ); if ( st.moving ) f.fresh = true; }
 
 	}
@@ -516,6 +571,7 @@ export class Heroine {
 		// ---- arms, umbrella
 		this._arms( h, { P, mw, run, idle, hold, br, brA, lean, turn, mix, cPitch, cYaw, cRoll } );
 		for ( const q of this.helpers ) { q.h.w.slerpQuaternions( q.a.w, q.b.w, q.t ); q.h.p.copy( q.b.p ); }
+		if ( this.clerk ) forearms( this );
 		// ---- hair, skirt, loose cloth
 		this._cloth( h, x, y, z, yaw, I, T );
 		this._morph( h );
@@ -526,8 +582,8 @@ export class Heroine {
 
 	// ---- feet --------------------------------------------------------------------------------------------------
 
-	_toLocal( wx, wz, o ) { const r = this._root, a = wx - r.x, b = wz - r.z; o.x = a * r.cy - b * r.sy; o.z = a * r.sy + b * r.cy; return o; }
-	_toWorld( lx, lz, o ) { const r = this._root; o.x = r.x + lx * r.cy + lz * r.sy; o.z = r.z - lx * r.sy + lz * r.cy; return o; }
+	_toLocal( wx, wz, o ) { const r = this._root, a = ( wx - r.x ) / this.size, b = ( wz - r.z ) / this.size; o.x = a * r.cy - b * r.sy; o.z = a * r.sy + b * r.cy; return o; }
+	_toWorld( lx, lz, o ) { const r = this._root, k = this.size; o.x = r.x + ( lx * r.cy + lz * r.sy ) * k; o.z = r.z + ( lz * r.cy - lx * r.sy ) * k; return o; }
 
 	/** start walking: the foot that is further behind leaves the ground first */
 	_start() {
@@ -740,7 +796,10 @@ export class Heroine {
 
 			}
 
+			const D = s === 'L' ? this._shift : null; let hang0 = null;
+			if ( D ) { this._joint( fa ); this._joint( ha ); hang0 = ( this._bh || ( this._bh = V() ) ).set( 0.070, - 0.026, 0.002 ).applyQuaternion( ha.w ).add( ha.p ); } // where the bag would hang
 			if ( A.w > 0.001 ) blend( A.p, A.q, A.pole, A.w, A.w * A.qw );
+			if ( D ) this._shiftHand( h, D, hang0, blend );
 			this._joint( fa ); this._joint( ha );
 			// fingers
 			const pose = HANDS[ grip ? 'fist' : hang > 0.5 ? 'hook' : 'relax' ], pose2 = O.hand[ s ] ? HANDS[ O.hand[ s ] ] : null, w2 = O.hw[ s ];
@@ -792,6 +851,7 @@ export class Heroine {
 
 		}
 
+		if ( this._shift ) this._shiftBag( this._shift );
 		this.phone.visible = O.phone > 0.12;
 		if ( this.phone.visible ) {
 
@@ -805,6 +865,31 @@ export class Heroine {
 	}
 
 	/** umbrella: grip point and orientation come first, the hand follows */
+	/** the left hand on the way to the ground with the bag, or down to fetch it */
+	_shiftHand( h, D, hang, blend ) {
+
+		D.t += h; const t = D.t, up = D.lift, g = ( D.g || ( D.g = V() ) ), p = _a; this._toLocal( D.at.x, D.at.z, g ); g.y = D.at.y - this._root.y + BAG;
+		const s = up ? 1 - smooth( 0.14, 0.60, t ) : smooth( 0.04, 0.52, t ), w = up ? smooth( 0, 0.14, t ) * ( 1 - smooth( 0.45, 0.75, t ) ) : smooth( 0, 0.12, t ) * ( 1 - smooth( 0.64, 0.90, t ) );
+		p.lerpVectors( hang, g, s ); p.y = Math.max( p.y, g.y + 0.004 );
+		if ( ! up ) p.y += 0.05 * smooth( 0.62, 0.85, t ); // lets go upwards
+		if ( w <= 0 ) return;
+		const q = handQ( this._bq || ( this._bq = Q() ), 1, _c.set( 0.05, - 1, 0.16 ), _b.set( - 1, 0, 0 ) ), k = this._bw || ( this._bw = V() );
+		k.set( 0.070, - 0.026, 0.002 ).applyQuaternion( q ).negate().add( p ); blend( k, q, _e.set( 0.7, - 0.4, - 0.6 ), w );
+		if ( w > this.O.hw.L ) { this.O.hand.L = 'hook'; this.O.hw.L = w; }
+
+	}
+
+	/** and the bag itself: in the hand as long as she holds it, then on the ground */
+	_shiftBag( D ) {
+
+		const t = D.t, r = this._root, hd = this.B.handL, p = _a.set( 0.070, - 0.026, 0.002 ).applyQuaternion( hd.w ).add( hd.p ), s = D.lift ? 1 - smooth( 0.10, 0.24, t ) : smooth( 0.46, 0.64, t );
+		p.lerp( D.g, s ); p.y = Math.max( p.y, D.g.y ); this._bagShape( D.lift ? 1 - smooth( 0.08, 0.26, t ) : smooth( 0.54, 0.78, t ) );
+		if ( D.lift ) { this.bag.position.copy( p ); this.bag.quaternion.slerp( euler( _q, 0, D.yaw - r.yaw, 0 ), s ); if ( s > 0.5 ) { this._bagX.set( 0 ); this._bagZ.set( 0 ); } }
+		else D.group.position.set( r.x + p.x * r.cy + p.z * r.sy, r.y + p.y - BAG, r.z - p.x * r.sy + p.z * r.cy );
+		if ( t > 0.95 ) this._shift = null;
+
+	}
+
 	_umbrella( h, c ) {
 
 		const { mw, run, idle, lean, mix } = c, B = this.B, uc = B.upperChest, sp = this.sp, st = this.st, O = this.O, up = this.uo;
@@ -817,17 +902,22 @@ export class Heroine {
 		sp.ux.step( tx, h ); sp.uz.step( tz, h );
 		const S = this._US || ( this._US = Q() ); S.slerpQuaternions( ID, uc.w, 0.55 );
 		_a.set( - 0.148, - 0.062 + 0.02 * O.crouch, 0.188 ).applyQuaternion( S ).add( uc.p );
-		_b.set( - 0.232, B.hips.p.y - 0.115, 0.150 + 0.03 * mw * Math.cos( c.P ) ); // closed: a cane beside the right leg
-		_c.set( - 0.215, 1.03, 0.36 ); // on the way it points ahead
+		// crouching: swung round her right side, it leans back with the tip on the ground behind her
+		const kt = O.crouch > 0.02 ? 1 : 0; this._lie = this._gripReset ? kt : clamp( ( this._lie || 0 ) + clamp( kt - ( this._lie || 0 ), - h / 0.70, h / 0.55 ), 0, 1 );
+		const lie = smooth( 0, 1, this._lie ), arc = Math.sin( Math.PI * lie );
+		_b.set( - 0.232 - 0.105 * lie - 0.06 * arc, B.hips.p.y - 0.115, lerp( 0.150 + 0.03 * mw * Math.cos( c.P ), 0.075, lie ) ); // closed: a cane beside the right leg
+		_c.set( - 0.215 - 0.05 * lie, B.hips.p.y + 0.165, 0.36 ); // on the way it points ahead
 		for ( let i = 0; i < 3; i ++ ) { const k = 'xyz'[ i ], v = ( 1 - e ) * ( 1 - e ) * _b[ k ] + 2 * e * ( 1 - e ) * _c[ k ] + e * e * _a[ k ]; if ( this._gripReset ) sp.g[ i ].set( v ); this.grip[ k ] = sp.g[ i ].step( v, h ); }
 		if ( this._gripReset ) { sp.ux.set( tx ); sp.uz.set( tz ); } this._gripReset = false;
 		// orientation: shaft (Y) and the opening of the crook (Z)
 		const basis = ( q, y, z ) => { y.normalize(); z.addScaledVector( y, - z.dot( y ) ).normalize(); _d.crossVectors( y, z ); return q.setFromRotationMatrix( _m.makeBasis( _d, y, z ) ); };
 		basis( _r, _a.set( sp.ux.x, 1, sp.uz.x ), _b.set( 0.42, 0, 1 ) );
-		const tilt = Math.max( 0.60 + 0.05 * mw * Math.cos( c.P + 0.4 ), Math.acos( clamp( ( this.grip.y - 0.05 ) / UMB.tip, 0.05, 1 ) ) ); basis( _s, _a.set( - 0.06, - Math.cos( tilt ), Math.sin( tilt ) ), _b.set( 0, - Math.sin( tilt ), - Math.cos( tilt ) ) );
+		const tilt = Math.max( 0.60 + 0.05 * mw * Math.cos( c.P + 0.4 ), Math.acos( clamp( ( this.grip.y - 0.05 ) / UMB.tip, 0.05, 1 ) ) ),
+			back = - Math.acos( clamp( ( this.grip.y - 0.055 ) / ( UMB.tip + 0.095 ), 0.05, 1 ) ), T = lerp( tilt, back, lie ), out = Math.cos( T ) * ( UMB.tip + 0.095 ) / Math.max( 0.1, this.grip.y - 0.045 );
+		basis( _s, _a.set( - Math.max( 0.06 + 0.09 * lie + 0.35 * arc, lie > 0 && lie < 1 ? Math.min( 2.4, Math.sqrt( Math.max( 0, out * out - 1 ) ) ) * smooth( 0, 0.2, arc ) : 0 ), - Math.cos( T ), Math.sin( T ) ), _b.set( 0, - Math.sin( T ), - Math.cos( T ) ) );
 		this.uq.slerpQuaternions( _s, _r, e );
 		// the fist: on the straight grip when open, on the crook when closed
-		const be = ( 1 - smooth( 0.0, 0.45, this.uo ) ) * Math.PI / 2, G = HANDS.grip, s = this.umbrella.group;
+		const be = ( 1 - smooth( 0.0, 0.45, this.uo ) ) * ( Math.PI / 2 + 1.22 * smooth( 0.4, 1, lie ) ), G = HANDS.grip, s = this.umbrella.group;
 		_a.set( 0, - ( be > 0 ? 0.055 * smooth( 0, 0.5, be ) : 0 ) - Math.sin( be ) * 0.040, 0.040 - Math.cos( be ) * 0.040 ); // held point in umbrella space
 		// closed, the tip must stay off the ground
 		s.quaternion.copy( this.uq ); s.position.copy( _a ).applyQuaternion( this.uq ).negate().add( this.grip );
@@ -849,7 +939,7 @@ export class Heroine {
 		if ( L.target || O.lookW > 0.01 ) {
 
 			const p = _a.copy( B.head.p ); p.y += 0.075; const t = _b;
-			if ( L.target ) { this._toLocal( L.target.x, L.target.z, t ); t.y = L.target.y - r.y; if ( O.lookW > 0.01 ) t.lerp( O.look, O.lookW ); } else t.copy( O.look );
+			if ( L.target ) { this._toLocal( L.target.x, L.target.z, t ); t.y = ( L.target.y - r.y ) / this.size; if ( O.lookW > 0.01 ) t.lerp( O.look, O.lookW ); } else t.copy( O.look );
 			t.sub( p ); yaw = Math.atan2( t.x, t.z ); pitch = Math.atan2( - t.y, Math.hypot( t.x, t.z ) ); w = L.target ? 1 : O.lookW;
 			if ( Math.abs( yaw ) > 1.9 ) w *= 0.25; // behind her: only a hint
 
@@ -857,7 +947,7 @@ export class Heroine {
 
 		// her own glances: around, up into the rain, down to the path
 		L.gNext -= h;
-		if ( L.gNext < 0 ) {
+		if ( L.gNext < 0 && this.clerk ) glance( L, this.rnd ); else if ( L.gNext < 0 ) {
 
 			const q = this.rnd(), a = this.rnd();
 			if ( idle > 0.5 ) { if ( q < 0.22 ) { L.gy = ( a - 0.5 ) * 0.5; L.gp = - 0.40; } else if ( q < 0.62 ) { L.gy = ( a - 0.5 ) * 1.25; L.gp = ( this.rnd() - 0.45 ) * 0.22; } else { L.gy = ( a - 0.5 ) * 0.2; L.gp = 0.05; } L.gNext = 1.8 + 3.6 * this.rnd(); } else { L.gy = ( a - 0.5 ) * 0.26; L.gp = q < 0.3 ? 0.12 : 0.02; L.gNext = 1.3 + 2 * this.rnd(); }
@@ -898,6 +988,7 @@ export class Heroine {
 		const O = this.O;
 		O.pitch = O.yaw = O.roll = O.hipPitch = O.hipX = O.hipZ = O.drop = O.crouch = O.headPitch = O.headYaw = O.headRoll = O.noSwing = O.lookW = O.phone = O.exprW = 0; O.expr = null;
 		O.arm.L.w = O.arm.R.w = 0; O.hw.L = O.hw.R = 0; O.hand.L = O.hand.R = null;
+		if ( this.clerk ) folded( this, O );
 		for ( const A of this.actions.values() ) {
 
 			const d = A.def; A.t += h;
@@ -922,7 +1013,7 @@ export class Heroine {
 		const C = this.body; put( C.frames[ 0 ], B.upperChest ); put( C.frames[ 1 ], B.spine ); put( C.head, B.head ); put( a.hip, B.hips );
 		SIDES.forEach( ( s, i ) => { pt( C.caps[ i ].a, B[ 'upperArm' + s ].p ); pt( C.caps[ i ].b, B[ 'lowerArm' + s ].p ); pt( C.legs[ i ].a, B[ 'upperLeg' + s ].p ); pt( C.legs[ i ].b, B[ 'lowerLeg' + s ].p ); } );
 		pt( C.caps[ 2 ].a, B.neck.p ); pt( C.caps[ 2 ].b, B.head.p );
-		if ( this._simReset ) { this._simReset = false; this._simP = V().set( x, y, z ); this._vel.set( 0, 0, 0 ); this._cold = true; this.hair.reset( C, a.yq ); this.skirt.reset( a.hip, C.legs ); this._ucP = null; }
+		if ( this._simReset ) { this._simReset = false; this._simP = V().set( x, y, z ); this._vel.set( 0, 0, 0 ); this._cold = true; this.hair.reset( C, a.yq ); this.skirt?.reset( a.hip, C.legs ); this._ucP = null; }
 		if ( h > 0 ) {
 
 			const P = this._simP, V0 = this._vel, vx = clamp( ( x - P.x ) / h, - 9, 9 ), vy = clamp( ( y - P.y ) / h, - 3, 3 ), vz = clamp( ( z - P.z ) / h, - 9, 9 ), s = ease( 45, h );
@@ -931,7 +1022,7 @@ export class Heroine {
 			a.acc[ 0 ] = lim( - dx / h, 16 ); a.acc[ 1 ] = lim( - dy / h, 8 ); a.acc[ 2 ] = lim( - dz / h, 16 ); V0.x += dx; V0.y += dy; V0.z += dz; P.set( x, y, z );
 			a.wind[ 0 ] = w.x - V0.x; a.wind[ 1 ] = - V0.y * 0.5; a.wind[ 2 ] = w.z - V0.z;
 			const m = Math.max( 1, Math.ceil( h / 0.0088 ) );
-			this.hair.step( h, m, C, a.yq, a.wind, a.acc, T ); this.skirt.step( h, m, a.hip, C.legs, a.yq, a.wind, a.acc, T, 0 );
+			this.hair.step( h, m, C, a.yq, a.wind, a.acc, T ); this.skirt?.step( h, m, a.hip, C.legs, a.yq, a.wind, a.acc, T, 0 );
 			// loose knit: lags behind the chest
 			const uc = B.upperChest.p, S = this.sp.sway, o = this._ucP || ( this._ucP = uc.clone() ), k = 0.010;
 			const sx = S[ 0 ].step( clamp( ( o.x - uc.x ) / h * k, - 0.012, 0.012 ), h ), sv = S[ 1 ].step( clamp( ( o.y - uc.y ) / h * k * 1.3, - 0.014, 0.014 ), h ), sz = S[ 2 ].step( clamp( ( o.z - uc.z ) / h * k - st.v * 0.0011, - 0.014, 0.014 ), h );
@@ -945,11 +1036,11 @@ export class Heroine {
 
 		const M = this.M, r = [ 0, 0, 0, 1 ];
 		for ( const b of this.list ) { r[ 0 ] = b.w.x; r[ 1 ] = b.w.y; r[ 2 ] = b.w.z; r[ 3 ] = b.w.w; writeBone( M, b.i, r, 0, b.p.x, b.p.y, b.p.z, b.rest.x, b.rest.y, b.rest.z ); }
-		this.hair.write( M, this.body, this.arr.yi ); this.skirt.write( M, this.arr.yi );
+		this.hair.write( M, this.body, this.arr.yi ); this.skirt?.write( M, this.arr.yi );
 		this.skeleton.boneTexture.needsUpdate = true;
 		const U = this.shared, u = this.light.uniforms; U.uTime.value = this.time; U.uTimeV.value = this.time; u.uWet.value = wet;
 		axis( _s, 0, 1, 0, yaw );
-		const H = this.B.head; u.uFaceCenter.value.set( 0, 0.055, - 0.012 ).applyQuaternion( H.w ).add( H.p ).applyQuaternion( _s ).add( this.root.position );
+		const H = this.B.head; u.uFaceCenter.value.set( 0, 0.055, - 0.012 ).applyQuaternion( H.w ).add( H.p ).applyQuaternion( _s ).multiplyScalar( this.size ).add( this.root.position );
 		u.uFaceDir.value.set( 0, 0, 1 ).applyQuaternion( H.w ).applyQuaternion( _s );
 
 	}

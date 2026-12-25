@@ -172,6 +172,8 @@ export function buildExterior( ctx ) {
 	k.sign( L.sign, 'po_coffee', 5.47, 1.52, - 0.06, 0, { col: ctx.hdr( 0.50, 0.44, 0.33 ) } );
 	k.bx( X.matte, 0xdedcd4, 1.46 - 0.45, 1.46 + 0.45, 0.98, 2.26, - 0.075, - 0.064 );
 	k.bx( X.matte, 0xdedcd4, 5.47 - 0.27, 5.47 + 0.27, 1.13, 1.91, - 0.075, - 0.064 );
+	k.sign( X.print, 'po_umbrella', 1.46, 1.62, - 0.0765, Math.PI, { w: 0.86, h: 1.215 } );
+	k.sign( X.print, 'po_onigiri', 5.47, 1.52, - 0.0765, Math.PI );
 	// switchboard on the pier, meters round the corner
 	k.rbox( X.paint, 0xbfc2c0, 0.36, 0.5, 0.14, 8.08, 1.5, - 1.3, 0.01, Math.PI / 2 );
 	for ( let i = 0; i < 2; i ++ ) {

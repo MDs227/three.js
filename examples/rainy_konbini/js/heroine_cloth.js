@@ -3,7 +3,7 @@ import { mulberry } from './heroine_math.js';
 // Hair locks and the pleated skirt: chains of particles in a frame that travels with her (world axes, origin at her
 // feet), so running speed only appears as wind and as inertia. All state is in flat arrays, nothing is allocated per step.
 
-const BACK = 0, INNER = 1, SIDE = 2, BANG = 3, STRAY = 4, WISP = 5;
+const BACK = 0, INNER = 1, SIDE = 2, BANG = 3, STRAY = 4, WISP = 5, BOB = 8, FRINGE = 9;
 // Every lock is a "follow the leader" chain (Mueller et al. 2012): one pass from root to tip keeps the length exactly, and
 // each particle gets the pull of the one below it back as velocity, which gives a heavy, calm swing without iterations.
 //   hang: 1 = its shape follows her heading, 0 = her head; grav: weight; shape: stiffness of its own shape; damp / drag:
@@ -14,7 +14,9 @@ const KIND = {
 	[ SIDE ]: { hang: 0.60, grav: 0.8, shape: 1.5, damp: 3.0, drag: 4.0, air: 0.85 },
 	[ BANG ]: { hang: 0.10, grav: 0, shape: 9.0, damp: 9.0, drag: 0, air: 0.55 },
 	[ STRAY ]: { hang: 0.15, grav: 0, shape: 7.0, damp: 8.0, drag: 0, air: 0.5 },
-	[ WISP ]: { hang: 1.0, grav: 1.0, shape: 0.25, damp: 1.5, drag: 2.2, air: 1.15 }
+	[ WISP ]: { hang: 1.0, grav: 1.0, shape: 0.25, damp: 1.5, drag: 2.2, air: 1.15 },
+	[ BOB ]: { hang: 0.45, grav: 0.15, shape: 3.2, damp: 4.0, drag: 4.0, air: 0.5 }, // the clerk: short, cut to shape
+	[ FRINGE ]: { hang: 0.10, grav: 0, shape: 9.0, damp: 9.0, drag: 0, air: 0.55 }
 };
 
 function rotv( q, o, x, y, z, out, i ) {
@@ -62,6 +64,64 @@ export class Body {
 		return a[ k ] + ( b[ k ] - a[ k ] ) * f;
 
 	}
+
+}
+
+// Hair falls in a few broad locks of uneven width, not in a comb of equal strands: neighbouring back strands lean together
+// towards their ends (done once on the rest shape P). Returns per vertex ( tone of its lock, place across it: -1 … 1 ).
+const TOGETHER = [ 2, 3, 2, 3, 1 ], RINGS = 14;
+
+export function gatherHair( P, index, kind, along, free ) {
+
+	const n = P.length / 3, out = new Float32Array( n * 2 ), rnd = mulberry( 12 ), up = new Int32Array( n ).map( ( _, i ) => i );
+	const find = i => { while ( up[ i ] !== i ) i = up[ i ] = up[ up[ i ] ]; return i; };
+	const smooth = ( a, b, x ) => { x = Math.min( 1, Math.max( 0, ( x - a ) / ( b - a ) ) ); return x * x * ( 3 - 2 * x ); };
+	for ( let i = 0; i < index.length; i += 3 ) { const a = find( index[ i ] ); up[ find( index[ i + 1 ] ) ] = a; up[ find( index[ i + 2 ] ) ] = a; }
+	// every strand is one connected piece: its centre line and half width as angles around the head, 0 = straight behind her
+	const angle = i => Math.atan2( P[ i * 3 ], 0.015 - P[ i * 3 + 2 ] ), turn = a => a - Math.round( a / ( 2 * Math.PI ) ) * 2 * Math.PI, strands = new Map();
+	for ( let i = 0; i < n; i ++ ) { const r = find( i ); if ( ! strands.has( r ) ) strands.set( r, { k: kind( i ), of: [], tone: rnd(), mid: [], half: [] } ); strands.get( r ).of.push( i ); }
+	const ring = i => Math.min( RINGS - 1, Math.floor( along( i ) * RINGS ) );
+	for ( const s of strands.values() ) {
+
+		const X = new Float64Array( RINGS ), Z = new Float64Array( RINGS ), C = new Float64Array( RINGS );
+		for ( const i of s.of ) { const b = ring( i ); X[ b ] += P[ i * 3 ]; Z[ b ] += P[ i * 3 + 2 ] - 0.015; C[ b ] ++; }
+		for ( let b = 0; b < RINGS; b ++ ) s.mid[ b ] = C[ b ] ? Math.atan2( X[ b ], - Z[ b ] ) : null;
+		s.half = s.mid.map( () => 0.06 );
+		for ( const i of s.of ) { const b = ring( i ); s.half[ b ] = Math.max( s.half[ b ], Math.abs( turn( angle( i ) - s.mid[ b ] ) ) ); }
+		for ( let b = 1; b < RINGS; b ++ ) if ( s.mid[ b ] === null ) { s.mid[ b ] = s.mid[ b - 1 ]; s.half[ b ] = s.half[ b - 1 ]; }
+		for ( let b = RINGS - 2; b >= 0; b -- ) if ( s.mid[ b ] === null ) { s.mid[ b ] = s.mid[ b + 1 ]; s.half[ b ] = s.half[ b + 1 ]; }
+
+	}
+
+	const at = ( q, a, t ) => { const f = Math.min( RINGS - 1.001, Math.max( 0, t * RINGS - 0.5 ) ), j = Math.floor( f ), A = q[ a ][ j ], B = q[ a ][ j + 1 ]; return A + ( a === 'mid' ? turn( B - A ) : B - A ) * ( f - j ); };
+	const outer = [ ...strands.values() ].filter( s => s.k === BACK ).sort( ( a, b ) => at( b, 'mid', 0.8 ) - at( a, 'mid', 0.8 ) ), groups = [];
+	for ( let i = 0, g = 0; i < outer.length; g ++ ) {
+
+		const of = outer.slice( i, i += TOGETHER[ g % TOGETHER.length ] ), G = { of, tone: rnd(), mid: [], half: [] };
+		for ( let b = 0; b < RINGS; b ++ ) { const m = G.mid[ b ] = of.reduce( ( a, s ) => a + s.mid[ b ], 0 ) / of.length; G.half[ b ] = Math.max( ...of.map( s => Math.abs( s.mid[ b ] - m ) + s.half[ b ] * 0.8 ) ); }
+		of.forEach( s => { s.group = G; } ); groups.push( G );
+
+	}
+
+	for ( const s of strands.values() ) {
+
+		if ( s.k === INNER && groups.length ) { const a = at( s, 'mid', 0.8 ), off = g => Math.abs( at( g, 'mid', 0.8 ) - a ); s.group = groups.reduce( ( p, g ) => off( p ) < off( g ) ? p : g ); }
+		const g = s.group || s, lean = s.group ? turn( at( g, 'mid', 1 ) - at( s, 'mid', 1 ) ) : 0, edge = Math.min( 1, Math.abs( lean ) / 0.22 );
+		for ( const i of s.of ) {
+
+			const x = P[ i * 3 ], z = P[ i * 3 + 2 ] - 0.015, r = Math.hypot( x, z ), a = angle( i ), t = along( i );
+			out[ i * 2 ] = g.tone;
+			out[ i * 2 + 1 ] = Math.min( 1.2, Math.max( - 1.2, turn( a - at( g, 'mid', t ) ) / at( g, 'half', t ) ) ) * smooth( 0.03, 0.09, r );
+			if ( ! s.group ) continue;
+			const k = smooth( 0.30, 1, free( i ) ), b = a + lean * ( s.k === BACK ? 0.50 : 0.18 ) * k; // the inner layer stays spread and closes the gaps
+			P[ i * 3 ] = r * Math.sin( b ); P[ i * 3 + 2 ] = 0.015 - r * Math.cos( b );
+			P[ i * 3 + 1 ] += ( 0.050 * edge * edge - 0.022 + 0.030 * ( g.tone - 0.5 ) ) * k * k;
+
+		}
+
+	}
+
+	return out;
 
 }
 
@@ -180,7 +240,7 @@ export class Hair {
 
 					const p = ( p0 + j ) * 3;
 					this.length( p, L[ p0 + j ] );
-					if ( kd !== BANG && ( j > 1 || kd === WISP ) ) { this.collide( p, body, kd === INNER ? 0.006 : kd === BACK ? 0.013 : 0.010 ); this.length( p, L[ p0 + j ] ); }
+					if ( kd !== BANG && kd !== FRINGE && ( j > 1 || kd === WISP ) ) { this.collide( p, body, kd === INNER ? 0.006 : kd === BACK ? 0.013 : 0.010 ); this.length( p, L[ p0 + j ] ); }
 
 				}
 

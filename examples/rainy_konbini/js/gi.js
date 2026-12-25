@@ -122,6 +122,8 @@ export const giChunk = /* glsl */`
 
 const MODES = {
 	volume: 'giVolume( giP, giN )',
+	// thin cloth: what falls on the back shines through
+	cloth: '( 0.75 * giVolume( giP, giN ) + 0.8 * giVolume( giP, - giN ) )',
 	// the horizontal part of the mesh reads the map, risers and edges fall back to the volume
 	floor: 'mix( giVolume( giP, giN ), giFloor( giP.xz ), step( 0.7, giN.y ) )',
 	ceil: 'mix( giVolume( giP, giN ), giCeil( giP.xz ), step( 0.7, - giN.y ) )',

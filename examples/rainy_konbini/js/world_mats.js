@@ -56,7 +56,7 @@ export function makeMaterials( T, A, gi, U ) {
 		curb: tiled( std( 'out', 'curb', { map: T.concrete, roughness: 0.8 }, { mode: 'ground', spec: 0.2 } ), 2 ),
 		line: std( 'out', 'line', { map: A.asphalt, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 }, { mode: 'ground', spec: 0 }, wornPaint ),
 		road: std( 'out', 'road', { map: A.signs, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 3, polygonOffsetUnits: - 3 }, { mode: 'ground', spec: 0 } ),
-		cloth: std( 'out', 'cloth', { map: A.signs, roughness: 0.9, side: THREE.DoubleSide } ),
+		cloth: std( 'out', 'cloth', { map: A.signs, roughness: 0.9, side: THREE.DoubleSide }, { mode: 'cloth', spec: 0.3 } ),
 		decal: std( 'out', 'decal', { map: A.signs, roughness: 0.4, transparent: true, depthWrite: false } )
 	} );
 	tiled( out.line, 3 );

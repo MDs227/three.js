@@ -68,7 +68,11 @@ const SWAY = /* glsl */`
 const BODY_VERT = /* glsl */`
 	attribute float aMat;
 	attribute vec3 aTint, aFx;
-	attribute vec2 aDuv;
+	#ifdef CLERK
+		varying vec4 vRest;
+	#else
+		attribute vec2 aDuv;
+	#endif
 	varying vec2 vDuv;
 	varying vec3 vTint, vShade;
 	varying vec4 vDet, vPar;
@@ -76,7 +80,12 @@ const BODY_VERT = /* glsl */`
 	${ SKIN_PARS }
 	${ SWAY }
 	void main() {
-		vUv = uv; vDuv = aDuv;
+		vUv = uv;
+		#ifdef CLERK
+			vRest = vec4( position, aMat ); vDuv = vec2( 0.0 );
+		#else
+			vDuv = aDuv;
+		#endif
 		vTint = pow( aTint, vec3( 2.2 ) );
 		int m = int( aMat + 0.5 );
 		if ( m == 0 ) vTint *= vec3( 1.05, 1.08, 1.13 );
@@ -92,6 +101,12 @@ const BODY_VERT = /* glsl */`
 		else if ( m == 7 ) { vPar.w = 0.05; vShade = vec3( 0.62, 0.56, 0.68 ); vFx.z = 0.10; }
 		else if ( m == 8 ) { vTint = vec3( 0.0177, 0.0259, 0.0539 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx = vec4( 0.6, 0.0, 0.0, 0.6 ); } // reads as the inside of the skirt
 		else if ( m == 9 ) { vShade = vec3( 0.6 ); vFx.z = 0.12; }
+		#ifdef CLERK // POLO COLLAR TROUSERS TAG (tools/heroine/clerk.py)
+			if ( m == 10 ) { vPar.w = 0.07; vShade = vec3( 0.60, 0.64, 0.80 ); vFx.yw = vec2( position.z > 0.04 && position.y > 1.155 && abs( position.x ) < 0.1 ? 0.0 : 0.40, 0.3 ); }
+			else if ( m == 11 ) { vPar.w = 0.05; vShade = vec3( 0.60, 0.70, 0.80 ); vFx.y = 0.4; }
+			else if ( m == 12 ) { vPar.w = 0.07; vShade = vec3( 0.62, 0.66, 0.80 ); vFx.y = 0.3; }
+			else if ( m == 13 ) { vShade = vec3( 0.80, 0.82, 0.88 ); vFx.y = 0.0; }
+		#endif
 		${ SKIN_VERT }
 		transformed += sway( transformed, objectNormal, aFx.y );
 		vN = mat3( modelMatrix ) * objectNormal;
@@ -109,8 +124,30 @@ const BODY_FRAG = /* glsl */`
 	#include <common>
 	#include <fog_pars_fragment>
 	${ LIGHT }
+	#ifdef CLERK
+		uniform sampler2D tag;
+		varying vec4 vRest;
+		float band( float x, float w, float a, float b ) { return smoothstep( a - w, a + w, x ) * smoothstep( b + w, b - w, x ); }
+		// the stripes of the shop round chest and sleeves, buttons and seams, drawn from the rest position
+		vec3 dressed( vec3 c ) {
+			vec3 p = vRest.xyz, w = fwidth( p ) * 0.6 + 0.00015; float s = abs( p.x );
+			const vec3 GOLD = vec3( 0.80, 0.55, 0.145 ), TEAL = vec3( 0.085, 0.335, 0.320 ), IVORY = vec3( 0.86, 0.84, 0.76 );
+			bool sleeve = s > 0.152;
+			float x = sleeve ? 0.2440 - s : 1.1440 - p.y, e = sleeve ? w.x : w.y, k = sleeve ? 0.62 : 1.0;
+			c = mix( c, IVORY, band( x, e, 0.0, 0.0045 * k ) ); c = mix( c, GOLD, band( x, e, 0.0045 * k, 0.0160 * k ) ); c = mix( c, TEAL, band( x, e, 0.0205 * k, 0.0440 * k ) );
+			if ( ! sleeve && p.z > 0.05 ) {
+				float y = band( p.y, w.y, 1.1600, 1.2800 );
+				c *= 1.0 - 0.45 * y * band( s, w.x, 0.0125, 0.0140 ) - 0.45 * band( p.y, w.y, 1.1590, 1.1605 ) * band( s, w.x, 0.0, 0.0140 );
+				for ( int i = 0; i < 3; i ++ ) { float r = length( vec2( p.x, p.y - 1.2400 + 0.0320 * float( i ) ) ), q = max( w.x, w.y ); c = mix( c, c * 0.45, smoothstep( 0.0062 + q, 0.0062 - q, r ) ); c = mix( c, IVORY, smoothstep( 0.0050 + q, 0.0050 - q, r ) ); }
+			}
+			return c * ( 1.0 - 0.35 * ( sleeve ? band( s, w.x, 0.2445, 0.2460 ) : band( p.y, w.y, 0.8760, 0.8775 ) ) );
+		}
+	#endif
 	void main() {
 		vec3 albedo = texture2D( map, vUv ).rgb * vTint, N = normalize( vN ), V = normalize( cameraPosition - vWorld );
+		#ifdef CLERK
+			if ( vRest.w > 12.5 ) albedo = texture2D( tag, vUv ).rgb; else if ( vRest.w > 9.5 && vRest.w < 10.5 ) albedo = dressed( albedo );
+		#endif
 		float ao = vFx.x;
 		if ( ! gl_FrontFacing ) { N = - N; ao *= 0.4; }
 		if ( vPar.y > 0.0 ) {
@@ -134,11 +171,10 @@ const BODY_FRAG = /* glsl */`
 
 const HAIR_VERT = /* glsl */`
 	attribute vec4 aHair;
-	attribute vec2 aKind;
+	attribute vec3 aKind;
 	attribute vec3 aTan;
 	varying vec4 vHair;
-	varying vec3 vTan;
-	varying vec2 vKind;
+	varying vec3 vTan, vKind;
 	${ SKIN_PARS }
 	void main() {
 		vUv = uv; vHair = aHair; vKind = aKind;
@@ -159,36 +195,47 @@ const HAIR_FRAG = /* glsl */`
 	uniform sampler2D map;
 	uniform vec3 uRoot, uTip;
 	varying vec4 vHair;
-	varying vec3 vN, vWorld, vTan;
-	varying vec2 vUv, vKind;
+	varying vec3 vN, vWorld, vTan, vKind;
+	varying vec2 vUv;
 	#include <common>
 	#include <fog_pars_fragment>
 	${ LIGHT }
+	#ifdef CLERK // brown hair shines warm, black hair cool
+		const vec3 BAND = vec3( 0.95, 0.74, 0.56 ), SILK = vec3( 0.86, 0.66, 0.50 );
+	#else
+		const vec3 BAND = vec3( 0.78, 0.82, 0.90 ), SILK = vec3( 0.74, 0.78, 0.86 );
+	#endif
 	void main() {
 		vec3 N = normalize( vN ), V = normalize( cameraPosition - vWorld ), T = normalize( vTan );
 		if ( ! gl_FrontFacing ) N = - N;
 		vec3 m = texture2D( map, vUv ).rgb;
-		float ao = vHair.x, along = vHair.y;
-		vec3 albedo = mix( uRoot, uTip, smoothstep( 0.15, 1.0, along ) ) * ( 0.55 + 1.15 * m.r ) * ( 0.80 + 0.45 * m.g ) * ( 0.78 + 0.50 * vKind.y );
+		float ao = vHair.x, along = vHair.y, bright = smoothstep( 2.0, 1.2, nightGain() ); // 1 in the lit shop, 0 on the road
 		if ( vKind.x > 6.5 ) { // the clip
 			gl_FragColor = vec4( toonLit( vec3( 0.62, 0.66, 0.72 ), vec3( 0.6 ), N, V, 1.0, 0.1, 1.0, 0.8, 60.0 ), 1.0 );
 			${ END }
 			return;
 		}
-		albedo *= 1.0 - 0.30 * uWet;
-		vec3 c = toonLit( albedo, vec3( 0.70, 0.72, 0.80 ), N, V, ao, 0.16, 0.0, 0.0, 1.0 );
-		// highlight band: strand-wise anisotropic, broken up by the fine strands
+		// each broad lock is rounded on its own and dark where it meets the next one
+		float u = clamp( vKind.z + ( m.g - 0.5 ) * 0.35, - 1.1, 1.1 ), lock = 2.0 * cos( u * 1.42 ) - 1.0, groove = smoothstep( 0.62, 1.05, abs( u ) );
+		N = normalize( N + cross( T, N ) * u * 0.34 );
+		vec3 albedo = mix( uRoot, uTip, smoothstep( 0.15, 1.0, along ) ) * mix( vec3( 1.05, 1.0, 0.93 ), vec3( 0.97, 1.0, 1.05 ), bright ) * ( 0.80 + 0.44 * m.r ) * ( 0.90 + 0.20 * vKind.y ) * ( 1.0 + 0.10 * lock - 0.36 * groove );
+		albedo *= 1.0 - 0.30 * uWet; ao *= 1.0 - 0.30 * groove;
+		vec3 c = toonLit( albedo, vec3( 0.68, 0.67, 0.70 ), N, V, ao, 0.22, 0.0, 0.0, 1.0 );
+		#ifndef CLERK
+			c /= 1.0 + 28.0 * dot( c, vec3( 0.30, 0.45, 0.25 ) ) * bright; // black hair stays black next to the bright counter
+		#endif
+		// one soft highlight across the locks, a little higher on one than on the next, and a faint sheen below it
 		vec3 amb = mix( AMB_GROUND, AMB_SKY, 0.75 ) * nightGain();
-		vec3 Ts = normalize( T + N * ( ( m.b - 0.5 ) * 0.42 - 0.06 ) );
+		vec3 Ts = normalize( T + N * ( ( m.b - 0.5 ) * 0.16 + lock * 0.05 + ( vKind.y - 0.5 ) * 0.10 - 0.02 ) );
 		float th = dot( Ts, normalize( normalize( uKeyDir + vec3( 0.0, 0.8, 0.0 ) ) + V ) );
-		float band = pow( sqrt( max( 0.0, 1.0 - th * th ) ), mix( 90.0, 60.0, uWet ) ) * saturate( dot( N, V ) * 1.4 );
-		c += ( amb * 0.9 + KEY_COLOR * 0.30 ) * vec3( 0.62, 0.74, 0.92 ) * smoothstep( 0.28, 0.80, band * ( 0.55 + 0.75 * m.b ) ) * ( 0.26 + 0.22 * uWet ) * ( 1.0 - 0.72 * smoothstep( 0.25, 0.75, along ) ) * ao;
-		float silk = pow( saturate( dot( N, normalize( V + vec3( 0.0, 0.55, 0.0 ) ) ) ), 5.0 );
-		c += ( amb * 0.8 + KEY_COLOR * 0.22 ) * vec3( 0.62, 0.69, 0.80 ) * silk * smoothstep( 0.30, 0.95, m.b * 0.55 + m.g * 0.35 + vKind.y * 0.25 ) * 0.34 * ( 0.4 + 0.6 * ao );
+		float band = pow( sqrt( max( 0.0, 1.0 - th * th ) ), mix( 58.0, 44.0, uWet ) ) * saturate( dot( N, V ) * 1.4 );
+		c += ( amb * 0.9 + KEY_COLOR * 0.30 ) * BAND * smoothstep( 0.10, 0.95, band * ( 0.80 + 0.30 * lock ) * ( 0.82 + 0.36 * m.b ) ) * mix( 0.18 + 0.16 * uWet, 0.23, bright ) * ( 1.0 - 0.78 * smoothstep( 0.20, 0.70, along ) ) * ao;
+		float silk = pow( saturate( dot( N, normalize( V + vec3( 0.0, 0.55, 0.0 ) ) ) ), 6.0 );
+		c += ( amb * 0.8 + KEY_COLOR * 0.22 ) * SILK * silk * smoothstep( - 0.2, 0.9, lock ) * ( 0.7 + 0.6 * m.b ) * mix( 0.075, 0.040, bright ) * ( 0.4 + 0.6 * ao );
 		// light from behind: thin silhouettes glow, strands catch it
 		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.5, 0.45, dot( N, uRimDir ) ) * ( 1.0 - 0.80 * smoothstep( 0.16, 0.50, fwidth( fres ) ) );
 		float inner = step( 0.5, vKind.x ) * step( vKind.x, 1.5 );
-		c += RIM_COLOR * ( 1.0 - 0.75 * inner ) * ( smoothstep( 0.42, 0.95, fres + ( m.b - 0.5 ) * 0.25 ) * side * 0.60 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
+		c += RIM_COLOR * mix( 1.0, 0.30, bright ) * ( 1.0 - 0.75 * inner ) * ( smoothstep( 0.42, 0.95, fres + ( m.b - 0.5 ) * 0.25 ) * side * 0.60 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
 		gl_FragColor = vec4( c, 1.0 );
 		${ END }
 	}
@@ -224,6 +271,10 @@ const FACE_FRAG = /* glsl */`
 		vec3 N = normalize( vN ), V = normalize( cameraPosition - vWorld );
 		#ifdef OVERLAY
 			// iris, glint, eye line, lash, brow: drawn over the opaque face
+			#ifdef CLERK // brown eyes and brows
+				float g = dot( tex.rgb, vec3( 0.3, 0.5, 0.2 ) );
+				if ( vMat < 0.5 ) tex.rgb = mix( vec3( 0.022, 0.008, 0.004 ), vec3( 0.50, 0.225, 0.085 ), smoothstep( 0.0, 0.42, g ) ); else if ( vMat > 3.5 ) tex.rgb = vec3( 0.075, 0.036, 0.021 );
+			#endif
 			vec3 L = ( AMB_SKY * 0.85 + KEY_COLOR * ( 0.55 + 0.35 * saturate( dot( uFaceDir, uKeyDir ) ) ) ) * nightGain();
 			vec3 c = tex.rgb * ( vMat < 0.5 ? L * 1.05 + 0.012 : vMat < 1.5 ? L * 1.5 + 0.10 : L * 0.9 );
 			gl_FragColor = vec4( c, tex.a );
@@ -265,7 +316,12 @@ const LINE_VERT = /* glsl */`
 			w = aFx.z; vec3 t = pow( aTint, vec3( 2.2 ) ); int m = int( aMat + 0.5 );
 			vLine = m == 0 ? vec3( 0.20, 0.075, 0.062 ) : m == 4 || m == 5 ? vec3( 0.105, 0.11, 0.14 ) : m == 7 ? vec3( 0.03, 0.008, 0.012 ) : t * mix( vec3( 0.13, 0.11, 0.12 ), vec3( 0.35 ), step( max( t.r, t.b ), 0.1 ) );
 		#elif LINE == 1
-			w = aHair.w; vLine = vec3( 0.0045, 0.0050, 0.0075 );
+			w = aHair.w;
+			#ifdef CLERK
+				vLine = vec3( 0.0130, 0.0068, 0.0046 );
+			#else
+				vLine = vec3( 0.0045, 0.0050, 0.0075 );
+			#endif
 		#else
 			w = aFace.y; vLine = vec3( 0.17, 0.060, 0.052 );
 		#endif
@@ -309,11 +365,13 @@ function material( name, S, vertexShader, fragmentShader, uniforms, opts = {} ) 
 
 }
 
-export const bodyMaterial = ( S, map, detail ) => material( 'heroineBody', S, BODY_VERT, BODY_FRAG, { map: { value: map }, detail: { value: detail } }, { side: THREE.DoubleSide } );
-export const hairMaterial = ( S, map ) => material( 'heroineHair', S, HAIR_VERT, HAIR_FRAG, { map: { value: map }, uRoot: { value: new THREE.Color( 0x1f222b ) }, uTip: { value: new THREE.Color( 0x343a47 ) } }, { side: THREE.DoubleSide } );
+const role = ( clerk, defines = {} ) => ( { defines: clerk ? { ...defines, CLERK: '' } : defines } ); // the clerk has her own patterns and colours
+
+export const bodyMaterial = ( S, map, detail, tag = null ) => material( 'heroineBody', S, BODY_VERT, BODY_FRAG, { map: { value: map }, detail: { value: detail }, ...( tag && { tag: { value: tag } } ) }, { side: THREE.DoubleSide, ...role( tag ) } );
+export const hairMaterial = ( S, map, clerk ) => material( 'heroineHair', S, HAIR_VERT, HAIR_FRAG, { map: { value: map }, uRoot: { value: new THREE.Color( clerk ? 0x2e1c15 : 0x2c2a2a ) }, uTip: { value: new THREE.Color( clerk ? 0x543527 : 0x3a3736 ) } }, { side: THREE.DoubleSide, ...role( clerk ) } );
 export const faceMaterial = ( S, map ) => material( 'heroineFace', S, FACE_VERT, FACE_FRAG, { map: { value: map }, uBlush: { value: 0 } } );
-export const overMaterial = ( S, map ) => material( 'heroineEyes', S, FACE_VERT, FACE_FRAG, { map: { value: map }, uBlush: { value: 0 } }, { defines: { OVERLAY: '' }, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } );
-export const lineMaterial = ( S, kind ) => material( 'heroineLine', S, LINE_VERT, LINE_FRAG, {}, { defines: { LINE: kind }, side: THREE.BackSide } );
+export const overMaterial = ( S, map, clerk ) => material( 'heroineEyes', S, FACE_VERT, FACE_FRAG, { map: { value: map }, uBlush: { value: 0 } }, { ...role( clerk, { OVERLAY: '' } ), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } );
+export const lineMaterial = ( S, kind, clerk ) => material( 'heroineLine', S, LINE_VERT, LINE_FRAG, {}, { ...role( clerk, { LINE: kind } ), side: THREE.BackSide } );
 
 // ---------------------------------------------------------------- umbrella vinyl
 

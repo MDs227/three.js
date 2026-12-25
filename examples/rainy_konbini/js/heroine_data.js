@@ -5,7 +5,17 @@ import { inflate } from './assets.js';
 
 const VIEW = { u8: Uint8Array, i8: Int8Array, u16: Uint16Array, i16: Int16Array };
 
-export async function unpack( bytes ) {
+const known = new WeakMap();
+
+/** the same bytes are only read once: the clerk is made from the heroine's file, too */
+export function unpack( bytes ) {
+
+	if ( ! known.has( bytes ) ) known.set( bytes, read( bytes ) );
+	return known.get( bytes );
+
+}
+
+async function read( bytes ) {
 
 	const dv = new DataView( bytes );
 	if ( dv.getUint32( 0, false ) !== 0x48524e31 ) throw new Error( 'heroine.bin: unknown format' );
@@ -48,6 +58,6 @@ export async function unpack( bytes ) {
 		images[ m.name ] = await createImageBitmap( blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } );
 
 	} ) );
-	return { head, array, images };
+	return { head, array, images, textures: {} };
 
 }

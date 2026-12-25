@@ -702,6 +702,18 @@ def( 'lb_staff', 0.34, 0.12, 187, 66, ( W, H ) =>
 	R( 0, 0, W, H, C.paper ) + R( 0, 0, 8, H, C.red )
 	+ T( 20, 31, 17.5, '関係者以外立入禁止', { w: 900, c: C.ink, k: 0.5 } ) + T( 20.500, 50, 11.5, 'STAFF ONLY', { w: 700, c: C.ink, tr: 0.24 } ) );
 
+def( 'lb_wet', 0.25, 0.5, 150, 300, ( W, H ) => {
+
+	const limb = ( d, w ) => S( d, C.ink, w, 'stroke-linecap="round" stroke-linejoin="round"' );
+	return R( 0, 0, W, H, C.gold ) + box( 7, 7, W - 14, H - 14, C.ink, 3, 4 )
+		+ O( 52, 48, 11, C.ink ) + limb( 'M62 68l22 32', 17 ) + limb( 'M60 68l-24 19', 7.5 ) + limb( 'M68 68l30-9', 7.5 )
+		+ limb( 'M86 101l26 5 14-17', 10 ) + limb( 'M84 102l9 23-22 14', 10 )
+		+ limb( 'M26 158c9-6 15 6 24.500 0s15 6 24.500 0 15 6 24.500 0 15 6 24.500 0', 5 )
+		+ T( 75, 212, 47, '足元', { a: 'm', w: 900, c: C.ink, tr: 0.04 } ) + T( 75, 259, 47, '注意', { a: 'm', w: 900, c: C.ink, tr: 0.04 } )
+		+ T( 75, 280, 11.5, '雨の日はすべります', { a: 'm', w: 700, c: C.ink } );
+
+} );
+
 def( 'lb_kasa', 0.5, 0.12, 200, 48, ( W, H ) =>
 	R( 0, 0, W, H, C.navy ) + G( 'translate(34 24.500) scale(.98)', umbrella( C.gold ) )
 	+ T( 64, 29, 22, '傘立て', { f: 'maru', w: 900, c: C.ivory, tr: 0.05 } ) + T( 65, 41, 7.5, 'UMBRELLA STAND', { f: 'maru', w: 700, c: C.ivory, tr: 0.14 } ) );
@@ -1049,7 +1061,7 @@ def( 'notice', 0.9, 0.6, 390, 260, ( W, H ) => {
 		+ R( 111, 15, 168, 27, C.paper, 2 ) + t( 195, 34.5, 16, '月見台二丁目 掲示板', { c: C.navy, w: 900 } );
 	s += paper( 20, 52, 116, 192, - 1.6, '#fbf8ee',
 		t( 78, 78, 14, '迷い猫のおしらせ', { w: 900, c: C.red } ),
-		t( 78, 100, 10.5, '黒猫の「こむぎ」です。' ), cat,
+		t( 78, 100, 10.5, '黒猫の「のり」です。' ), cat,
 		t( 78, 196, 9.5, '金色の目、首輪はありません。' ), t( 78, 212, 9.5, '見かけた方は、ツキマート' ), t( 78, 225, 9.5, '店頭までお知らせください。' ) );
 	let lanterns = S( 'M152 66q41 9 82 0', C.ink, 1 );
 	for ( let i = 0; i < 4; i ++ ) {
@@ -1086,7 +1098,7 @@ export async function init( { fonts, photos } ) {
 // and rendered down by this factor, so that everything fits one 2048 sheet.
 const DENSITY = {
 	pylon: 0.82, pl_snack: 0.82, pl_noodle: 0.82, pl_drink: 0.82, pl_daily: 0.82, pl_chill: 0.82,
-	hd_fridge: 0.86, sc_atm: 0.85, notice: 0.88, bs_table: 0.84, p_sign: 0.82, rd_manhole: 0.86, rd_tomare: 0.9, clock: 0.86
+	hd_fridge: 0.86, sc_atm: 0.85, notice: 0.86, bs_table: 0.78, p_sign: 0.76, rd_manhole: 0.8, rd_tomare: 0.88, clock: 0.8, lb_wet: 0.82, dp_1: 0.92, dp_2: 0.92
 };
 
 const size = key => SIGNS[ key ].px.map( v => Math.round( v * ( DENSITY[ key ] || 1 ) ) );
