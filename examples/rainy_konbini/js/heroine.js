@@ -462,7 +462,7 @@ export class Heroine {
 		const yq = this.arr;
 		this._actions( h );
 		// ---- phase and feet
-		if ( I.speed > 0.30 && this.actions.get( 'crouch' )?.t > 0.3 ) this.stop( 'crouch' ); // she gets up as soon as she has to go somewhere
+		const low = this.actions.get( 'crouch' ); if ( low && ( low.go = I.speed > 0.30 ? ( low.go || 0 ) + h : 0 ) > 0.3 ) this.stop( 'crouch' ); // she gets up when she really has to go somewhere
 		if ( ! st.moving && v > 0.16 ) this._start(); else if ( st.moving && v < 0.10 ) this._halt();
 		if ( st.moving ) {
 

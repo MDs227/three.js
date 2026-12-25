@@ -18,8 +18,8 @@ export function buildStreet( ctx ) {
 	g.flat( X.asphalt, 0xe9ebee, - 80, 80, 12.0, 22.0, 0 );
 	g.flat( X.pave, 0xffffff, - 80, 80, 9.0, 11.85, 0.12 );
 	g.flat( X.pave, 0xffffff, - 80, 80, 22.15, 25.9, 0.12 );
-	g.geo( X.pave, 0xe4e4e2, new THREE.PlaneGeometry( 160, Math.hypot( 0.3, 0.12 ) ), M( 0, 0.06, 8.85, - Math.PI / 2 + Math.atan2( 0.12, 0.3 ) ) );
-	g.geo( X.pave, 0xe4e4e2, new THREE.PlaneGeometry( 160, Math.hypot( 0.15, 0.12 ) ), M( 0, 0.06, 11.925, - Math.PI / 2 - Math.atan2( 0.12, 0.15 ) ) );
+	g.geo( X.pave, 0xe4e4e2, new THREE.PlaneGeometry( 160, Math.hypot( 0.3, 0.12 ) ), M( 0, 0.06, 8.85, - Math.PI / 2 - Math.atan2( 0.12, 0.3 ) ) );
+	g.geo( X.pave, 0xe4e4e2, new THREE.PlaneGeometry( 160, Math.hypot( 0.15, 0.12 ) ), M( 0, 0.06, 11.925, - Math.PI / 2 + Math.atan2( 0.12, 0.15 ) ) );
 	g.flat( X.tactile, 0xffffff, - 80, 80, 9.62, 9.92, 0.124 );
 	g.flat( X.tactile, 0xffffff, 1.2, 4.8, 11.25, 11.55, 0.124 );
 	g.flat( X.tactile, 0xffffff, 1.2, 4.8, 22.45, 22.75, 0.124 );
