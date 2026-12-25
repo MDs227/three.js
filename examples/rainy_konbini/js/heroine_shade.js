@@ -51,8 +51,8 @@ const SKIN_PARS = /* glsl */`
 	#include <fog_pars_vertex>
 	#include <morphtarget_pars_vertex>
 	#include <skinning_pars_vertex>
-	varying vec2 vUv;
-	varying vec3 vN, vWorld;
+	centroid varying vec2 vUv;
+	centroid varying vec3 vN, vWorld;
 `;
 const SWAY = /* glsl */`
 	uniform vec3 uSway;
@@ -69,14 +69,14 @@ const BODY_VERT = /* glsl */`
 	attribute float aMat;
 	attribute vec3 aTint, aFx;
 	#ifdef CLERK
-		varying vec4 vRest;
+		centroid varying vec4 vRest;
 	#else
 		attribute vec2 aDuv;
 	#endif
-	varying vec2 vDuv;
-	varying vec3 vTint, vShade;
-	varying vec4 vDet, vPar;
-	varying vec4 vFx;
+	centroid varying vec2 vDuv;
+	centroid varying vec3 vTint, vShade;
+	centroid varying vec4 vDet, vPar;
+	centroid varying vec4 vFx;
 	${ SKIN_PARS }
 	${ SWAY }
 	void main() {
@@ -118,15 +118,15 @@ const BODY_VERT = /* glsl */`
 `;
 const BODY_FRAG = /* glsl */`
 	uniform sampler2D map, detail;
-	varying vec2 vUv, vDuv;
-	varying vec3 vN, vWorld, vTint, vShade;
-	varying vec4 vDet, vPar, vFx;
+	centroid varying vec2 vUv, vDuv;
+	centroid varying vec3 vN, vWorld, vTint, vShade;
+	centroid varying vec4 vDet, vPar, vFx;
 	#include <common>
 	#include <fog_pars_fragment>
 	${ LIGHT }
 	#ifdef CLERK
 		uniform sampler2D tag;
-		varying vec4 vRest;
+		centroid varying vec4 vRest;
 		float band( float x, float w, float a, float b ) { return smoothstep( a - w, a + w, x ) * smoothstep( b + w, b - w, x ); }
 		// the stripes of the shop round chest and sleeves, buttons and seams, drawn from the rest position
 		vec3 dressed( vec3 c ) {
@@ -173,8 +173,8 @@ const HAIR_VERT = /* glsl */`
 	attribute vec4 aHair;
 	attribute vec3 aKind;
 	attribute vec3 aTan;
-	varying vec4 vHair;
-	varying vec3 vTan, vKind;
+	centroid varying vec4 vHair;
+	centroid varying vec3 vTan, vKind;
 	${ SKIN_PARS }
 	void main() {
 		vUv = uv; vHair = aHair; vKind = aKind;
@@ -194,9 +194,9 @@ const HAIR_VERT = /* glsl */`
 const HAIR_FRAG = /* glsl */`
 	uniform sampler2D map;
 	uniform vec3 uRoot, uTip;
-	varying vec4 vHair;
-	varying vec3 vN, vWorld, vTan, vKind;
-	varying vec2 vUv;
+	centroid varying vec4 vHair;
+	centroid varying vec3 vN, vWorld, vTan, vKind;
+	centroid varying vec2 vUv;
 	#include <common>
 	#include <fog_pars_fragment>
 	${ LIGHT }
@@ -222,7 +222,7 @@ const HAIR_FRAG = /* glsl */`
 		albedo *= 1.0 - 0.30 * uWet; ao *= 1.0 - 0.30 * groove;
 		vec3 c = toonLit( albedo, vec3( 0.68, 0.67, 0.70 ), N, V, ao, 0.22, 0.0, 0.0, 1.0 );
 		#ifndef CLERK
-			c /= 1.0 + 28.0 * dot( c, vec3( 0.30, 0.45, 0.25 ) ) * bright; // black hair stays black next to the bright counter
+			c /= 1.0 + 38.0 * dot( c, vec3( 0.30, 0.45, 0.25 ) ) * bright; // black hair stays black next to the bright counter
 		#endif
 		// one soft highlight across the locks, a little higher on one than on the next, and a faint sheen below it
 		vec3 amb = mix( AMB_GROUND, AMB_SKY, 0.75 ) * nightGain();
@@ -244,7 +244,7 @@ const HAIR_FRAG = /* glsl */`
 const FACE_VERT = /* glsl */`
 	attribute float aMat;
 	attribute vec2 aFace; // ( occlusion, outline )
-	varying float vMat, vAo;
+	centroid varying float vMat, vAo;
 	${ SKIN_PARS }
 	void main() {
 		vUv = uv; vMat = aMat; vAo = aFace.x;
@@ -260,9 +260,9 @@ const FACE_FRAG = /* glsl */`
 	uniform sampler2D map;
 	uniform vec3 uFaceCenter, uFaceDir;
 	uniform float uBlush;
-	varying vec2 vUv;
-	varying vec3 vN, vWorld;
-	varying float vMat, vAo;
+	centroid varying vec2 vUv;
+	centroid varying vec3 vN, vWorld;
+	centroid varying float vMat, vAo;
 	#include <common>
 	#include <fog_pars_fragment>
 	${ LIGHT }
@@ -296,7 +296,7 @@ const FACE_FRAG = /* glsl */`
 
 const LINE_VERT = /* glsl */`
 	uniform float uWidth;
-	varying vec3 vLine;
+	centroid varying vec3 vLine;
 	${ SKIN_PARS }
 	#if LINE == 0
 		attribute float aMat;
@@ -338,7 +338,7 @@ const LINE_VERT = /* glsl */`
 `;
 const LINE_FRAG = /* glsl */`
 	uniform vec3 AMB_SKY, KEY_COLOR;
-	varying vec3 vLine;
+	centroid varying vec3 vLine;
 	#include <common>
 	#include <fog_pars_fragment>
 	void main() {
@@ -377,7 +377,7 @@ export const lineMaterial = ( S, kind, clerk ) => material( 'heroineLine', S, LI
 
 const VINYL_VERT = /* glsl */`
 	attribute vec3 aP;
-	varying vec3 vN, vWorld, vP, vTx, vTz;
+	centroid varying vec3 vN, vWorld, vP, vTx, vTz;
 	#include <common>
 	#include <fog_pars_vertex>
 	void main() {
@@ -392,7 +392,7 @@ const VINYL_VERT = /* glsl */`
 `;
 const VINYL_FRAG = /* glsl */`
 	uniform float uOpen, uRain;
-	varying vec3 vN, vWorld, vP, vTx, vTz;
+	centroid varying vec3 vN, vWorld, vP, vTx, vTz;
 	#include <common>
 	#include <fog_pars_fragment>
 	${ LIGHT }
@@ -424,7 +424,10 @@ const VINYL_FRAG = /* glsl */`
 		float seam = smoothstep( 0.030, 0.012, k ), rim = smoothstep( 0.972, 0.986, s ), cap = smoothstep( 0.075, 0.055, s );
 		float a = 0.075 + 0.40 * fres + 0.05 * smoothstep( 0.6, 1.0, s );
 		a = max( a, seam * 0.34 ); a = max( a, rim * 0.62 ); a = max( a, cap * 0.7 );
-		a = mix( max( a, 0.38 + 0.3 * fres ), a, smoothstep( 0.2, 0.9, uOpen ) );
+		// closed: ten layers lie over each other, each one nearly clear; only the folds, the outline and the strap catch the light
+		float shut = 1.0 - smoothstep( 0.0, 0.30, uOpen ), fold = smoothstep( 0.5 - max( 0.030, fwidth( t ) ), 0.5, k ), strap = smoothstep( 0.027, 0.022, abs( s - 0.80 ) );
+		float shutA = 0.012 + 0.24 * pow( 1.0 - nv, 6.0 ) + 0.26 * fold + 0.03 * seam + 0.16 * rim;
+		a = mix( a, max( max( shutA, strap * 0.15 ), cap * 0.7 ), shut );
 		vec3 c = vec3( 0.86, 0.93, 0.97 ) * L * ( 1.0 + 0.35 * rim + 0.2 * seam );
 		// beads: a dark lower lip, a lens of light, a spark
 		float lens = saturate( dot( Nd, normalize( vec3( 0.0, - 0.4, 0.0 ) + V ) ) );
@@ -433,7 +436,7 @@ const VINYL_FRAG = /* glsl */`
 		vec3 H = normalize( V + uKeyDir ), Hr = normalize( V + uRimDir ), Hu = normalize( V + vec3( - 0.25, 0.95, 0.2 ) );
 		float g = 60.0 + 160.0 * on;
 		vec3 spec = KEY_COLOR * pow( abs( dot( Nd, H ) ), g ) * 1.3 + RIM_COLOR * pow( abs( dot( Nd, Hr ) ), g ) * 1.1 + amb * pow( abs( dot( Nd, Hu ) ), g ) * 1.4;
-		spec += L * trail * water * 0.12 + RIM_COLOR * back * 0.05;
+		spec = ( spec + L * trail * water * 0.12 + RIM_COLOR * back * 0.05 ) * ( 1.0 - 0.80 * shut );
 		gl_FragColor = vec4( c, a );
 		#include <tonemapping_fragment>
 		#include <colorspace_fragment>

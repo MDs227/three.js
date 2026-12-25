@@ -792,7 +792,7 @@ export class Heroine {
 			};
 			if ( grip ) {
 
-				blend( this._wrist, this._handQ, _e.set( - 0.55, - 0.80, - 0.22 ), 1 );
+				const o = smooth( 0, 0.6, this.uo ); blend( this._wrist, this._handQ, _e.set( lerp( - 0.50, - 0.55, o ), lerp( - 0.30, - 0.80, o ), lerp( - 0.80, - 0.22, o ) ), 1 );
 
 			}
 
@@ -902,30 +902,33 @@ export class Heroine {
 		sp.ux.step( tx, h ); sp.uz.step( tz, h );
 		const S = this._US || ( this._US = Q() ); S.slerpQuaternions( ID, uc.w, 0.55 );
 		_a.set( - 0.148, - 0.062 + 0.02 * O.crouch, 0.188 ).applyQuaternion( S ).add( uc.p );
-		// crouching: swung round her right side, it leans back with the tip on the ground behind her
+		// closed: it hangs beside her right leg, the thumb towards the crook, the shaft leaning out and back; in the crouch
+		// the same grip lays it back beside her
 		const kt = O.crouch > 0.02 ? 1 : 0; this._lie = this._gripReset ? kt : clamp( ( this._lie || 0 ) + clamp( kt - ( this._lie || 0 ), - h / 0.70, h / 0.55 ), 0, 1 );
-		const lie = smooth( 0, 1, this._lie ), arc = Math.sin( Math.PI * lie );
-		_b.set( - 0.232 - 0.105 * lie - 0.06 * arc, B.hips.p.y - 0.115, lerp( 0.150 + 0.03 * mw * Math.cos( c.P ), 0.075, lie ) ); // closed: a cane beside the right leg
-		_c.set( - 0.215 - 0.05 * lie, B.hips.p.y + 0.165, 0.36 ); // on the way it points ahead
+		const lie = smooth( 0, 1, this._lie ), swing = mw * Math.cos( c.P - 0.3 );
+		_b.set( - 0.282 - 0.016 * mw - 0.056 * lie, B.hips.p.y - 0.046 - 0.069 * lie, lerp( 0.105 + 0.045 * swing, 0.075, lie ) );
+		_c.set( - 0.235 - 0.05 * lie, B.hips.p.y + 0.165, 0.36 ); // on the way it points ahead
 		for ( let i = 0; i < 3; i ++ ) { const k = 'xyz'[ i ], v = ( 1 - e ) * ( 1 - e ) * _b[ k ] + 2 * e * ( 1 - e ) * _c[ k ] + e * e * _a[ k ]; if ( this._gripReset ) sp.g[ i ].set( v ); this.grip[ k ] = sp.g[ i ].step( v, h ); }
 		if ( this._gripReset ) { sp.ux.set( tx ); sp.uz.set( tz ); } this._gripReset = false;
 		// orientation: shaft (Y) and the opening of the crook (Z)
 		const basis = ( q, y, z ) => { y.normalize(); z.addScaledVector( y, - z.dot( y ) ).normalize(); _d.crossVectors( y, z ); return q.setFromRotationMatrix( _m.makeBasis( _d, y, z ) ); };
 		basis( _r, _a.set( sp.ux.x, 1, sp.uz.x ), _b.set( 0.42, 0, 1 ) );
-		const tilt = Math.max( 0.60 + 0.05 * mw * Math.cos( c.P + 0.4 ), Math.acos( clamp( ( this.grip.y - 0.05 ) / UMB.tip, 0.05, 1 ) ) ),
-			back = - Math.acos( clamp( ( this.grip.y - 0.055 ) / ( UMB.tip + 0.095 ), 0.05, 1 ) ), T = lerp( tilt, back, lie ), out = Math.cos( T ) * ( UMB.tip + 0.095 ) / Math.max( 0.1, this.grip.y - 0.045 );
-		basis( _s, _a.set( - Math.max( 0.06 + 0.09 * lie + 0.35 * arc, lie > 0 && lie < 1 ? Math.min( 2.4, Math.sqrt( Math.max( 0, out * out - 1 ) ) ) * smooth( 0, 0.2, arc ) : 0 ), - Math.cos( T ), Math.sin( T ) ), _b.set( 0, - Math.sin( T ), - Math.cos( T ) ) );
-		this.uq.slerpQuaternions( _s, _r, e );
-		// the fist: on the straight grip when open, on the crook when closed
-		const be = ( 1 - smooth( 0.0, 0.45, this.uo ) ) * ( Math.PI / 2 + 1.22 * smooth( 0.4, 1, lie ) ), G = HANDS.grip, s = this.umbrella.group;
-		_a.set( 0, - ( be > 0 ? 0.055 * smooth( 0, 0.5, be ) : 0 ) - Math.sin( be ) * 0.040, 0.040 - Math.cos( be ) * 0.040 ); // held point in umbrella space
-		// closed, the tip must stay off the ground
-		s.quaternion.copy( this.uq ); s.position.copy( _a ).applyQuaternion( this.uq ).negate().add( this.grip );
+		// closed, its angle follows from the height of the fist: the tip stays 3 to 6 cm above the ground
+		const low = 0.045 + 0.007 * mw * Math.sin( 2 * c.P ) + 0.007 * run, T = Math.acos( clamp( ( this.grip.y - low ) / UMB.tip, 0.05, 0.985 ) ), az = lerp( 0.52 - 0.16 * swing, 0.16, lie );
+		const shaft = ( this._shaft || ( this._shaft = V() ) ).set( - Math.sin( T ) * Math.sin( az ), - Math.cos( T ), - Math.sin( T ) * Math.cos( az ) );
+		basis( _s, _a.copy( shaft ), _b.set( - 1, 0, - 0.40 ) );
+		// opening: up in front of her
+		const mid = this._um || ( this._um = [ Q(), Q() ] ), s = this.umbrella.group; basis( mid[ 0 ], _a.set( - 0.30, - 0.10, 1 ), _b.set( - 1, 0.3, 0 ) );
+		mid[ 1 ].slerpQuaternions( mid[ 0 ], _r, e ); mid[ 0 ].slerpQuaternions( _s, mid[ 0 ], e ); this.uq.slerpQuaternions( mid[ 0 ], mid[ 1 ], e );
+		s.quaternion.copy( this.uq ); s.position.copy( this.grip );
 		const tip = _b.set( 0, UMB.tip, 0 ).applyQuaternion( this.uq ).add( s.position ); if ( tip.y < 0.03 ) { s.position.y += 0.03 - tip.y; this.grip.y += 0.03 - tip.y; }
 		s.updateMatrix(); this.umbrella.setOpen( clamp( this.oc, 0, 1.03 ) );
-		const cb = Math.cos( be ), sb = Math.sin( be );
-		_m.makeBasis( _b.set( 0, - sb, - cb ), _c.set( - 1, 0, 0 ), _d.set( 0, cb, - sb ) ); // hand axes in umbrella space
-		const hq = this._handQ || ( this._handQ = Q() ); hq.copy( this.uq ).multiply( _q.setFromRotationMatrix( _m ) );
+		// the hand: closed, across the shaft with the wrist on the side of the elbow; open, the thumb towards the canopy
+		const hq = this._handQ || ( this._handQ = Q() ), G = HANDS.grip;
+		_a.copy( B.upperArmR.p ).sub( this.grip ); _a.z -= 0.16; _a.normalize().addScaledVector( shaft, - _a.dot( shaft ) ).normalize(); _c.copy( shaft ).negate();
+		_a.addScaledVector( _c, 0.27 ).normalize(); _c.addScaledVector( _a, - _c.dot( _a ) ).normalize(); _b.crossVectors( _c, _a ); // the grip lies a little oblique in the palm
+		hq.setFromRotationMatrix( _m.makeBasis( _a, _b, _c ) );
+		hq.slerp( _r.copy( this.uq ).multiply( _q.setFromRotationMatrix( _m.makeBasis( _a.set( 0, 0, - 1 ), _b.set( - 1, 0, 0 ), _c.set( 0, 1, 0 ) ) ) ), smooth( 0.05, 0.55, this.uo ) );
 		( this._wrist || ( this._wrist = V() ) ).set( - G.x, G.y, G.z ).applyQuaternion( hq ).negate().add( this.grip );
 
 	}

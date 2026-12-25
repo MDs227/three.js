@@ -117,7 +117,13 @@ export const VENDING = {
 
 export const MAGAZINE = {
 	title: { ja: '立ち読み', zh: '站著翻一下', en: 'Browsing' },
-	text: { ja: '『ねこ日和』、七十二ページ。「名前は、呼びやすいものを」', zh: '《貓日和》第 72 頁：「名字，取好叫的就好」', en: 'Cat Weather, page 72: "Pick a name that is easy to call out."' }
+	text: [ // one line per page
+		{ ja: '『ねこと月』。特集は「はじめての、名まえ」', zh: '《貓與月》。專題是「第一個名字」', en: 'Cats & the Moon. Feature: "A First Name"' },
+		{ ja: '七十二ページ。「名前は、呼びやすいものを」', zh: '第 72 頁。「名字，取好叫的就好」', en: 'Page 72. "Pick a name that is easy to call out."' },
+		{ ja: '『よるあるき』。「雨あがりの、路地へ」', zh: '《夜裡散步》。「雨停之後，走進巷子」', en: 'Night Walks. "Into the lanes, after the rain"' },
+		{ ja: '『ひと駅』。「一両だけの、朝」', zh: '《一站》。「只有一節車廂的早晨」', en: 'One Stop. "A morning with a single car"' },
+		{ ja: '『音の時間』。「針をおとす、その前に」', zh: '《聲音的時間》。「放下唱針之前」', en: 'Hours of Sound. "Before the needle drops"' }
+	]
 };
 
 export const ENDINGS = {

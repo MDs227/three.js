@@ -81,7 +81,7 @@ const STRINGS = {
 	'mag.next': { ja: 'めくる', zh: '下一本', en: 'Next' },
 	'mag.prev': { ja: 'もどる', zh: '上一本', en: 'Back' },
 	'mag.close': { ja: '棚にもどす', zh: '放回架上', en: 'Put it back' },
-	'mag.c1': { ja: 'ねこ日和', zh: '貓日和', en: 'Cat Weather' },
+	'mag.c1': { ja: 'ねこと月', zh: '貓與月', en: 'Cats & the Moon' },
 	'mag.c1.line': { ja: '名前は、呼びやすいものを', zh: '名字，取好叫的就好', en: 'Names easy to call out' },
 	'mag.c2': { ja: '雨の手帖', zh: '雨天手帖', en: 'Rain Notes' },
 	'mag.c2.line': { ja: '傘の似合う道、十二選', zh: '適合撐傘的十二條路', en: 'Twelve streets for an umbrella' },

@@ -399,7 +399,8 @@ export class Game {
 		this.dof = { focus: 3.2, strength: 0.7 };
 		await this.wait( 1.5 ); this._alive( n );
 		this.sound.page();
-		await ui.magazine( { covers: this.art.covers, title: MAGAZINE.title, text: MAGAZINE.text } ); this._alive( n );
+		const covers = await this.art.covers(); this._alive( n );
+		await ui.magazine( { covers, title: MAGAZINE.title, text: MAGAZINE.text } ); this._alive( n );
 		this.stamp( 'read' );
 		girl.lookAt( null );
 		ui.letterbox( false );

@@ -87,7 +87,7 @@ async function boot() {
 	player = new Player( world );
 	rig = new Rig( world );
 	input = new Input( { el: canvas, ui } );
-	const art = { covers: covers( world.pictures.mags ), ending: endings(), tin: () => catTin( world.materials.out ) };
+	const art = { covers: covers(), ending: endings(), tin: () => catTin( world.materials.out ) };
 	game = new Game( { stage, rig, player, ui, input, sound, girl, cat, clerk, taxi, art } );
 	game.onShare = id => share( id );
 
@@ -322,19 +322,19 @@ const load = url => new Promise( ( ok, no ) => { const i = new Image(); i.onload
 
 // ------------------------------------------------------------------ pictures for the interface
 
-/** four covers out of the magazine atlas (its rows are stored bottom up, unless the texture flips them itself) */
-function covers( { image, flipY } ) {
+/** the magazines to leaf through: the cover with the cat, its page 72, three more covers side by side in one picture */
+function covers() {
 
-	const W = image.width / 4, H = image.height / 4;
-	return [ [ 3, 1 ], [ 3, 3 ], [ 2, 1 ], [ 1, 3 ] ].map( ( [ x, y ] ) => {
+	let got = null;
+	const get = async () => {
 
-		const c = document.createElement( 'canvas' ), g = c.getContext( '2d' );
-		c.width = Math.round( W ) - 4; c.height = Math.round( H ) - 4;
-		if ( flipY ) g.drawImage( image, x * W + 2, y * H + 2, W - 4, H - 4, 0, 0, c.width, c.height );
-		else { g.scale( 1, - 1 ); g.drawImage( image, x * W + 2, ( 3 - y ) * H + 2, W - 4, H - 4, 0, - c.height, c.width, c.height ); }
-		return c;
+		const url = URL.createObjectURL( new Blob( [ await loadBytes( 'covers.webp' ) ], { type: 'image/webp' } ) ), sheet = await load( url ), W = sheet.naturalWidth / 5, H = sheet.naturalHeight;
+		const pages = [ 0, 1, 2, 3, 4 ].map( i => { const c = document.createElement( 'canvas' ); c.width = W; c.height = H; c.getContext( '2d' ).drawImage( sheet, i * W, 0, W, H, 0, 0, W, H ); return c; } );
+		URL.revokeObjectURL( url );
+		return pages;
 
-	} );
+	};
+	return () => got ||= get().catch( () => { got = null; return []; } ); // without the picture the interface draws three of its own
 
 }
 

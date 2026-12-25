@@ -50,7 +50,7 @@ html {
 	overscroll-behavior: none;
 }
 
-html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night); }
+html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; background: var(--night); }
 
 #app { position: fixed; inset: 0; }
 #app canvas { display: block; touch-action: none; outline: none; }
@@ -59,6 +59,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 	position: fixed;
 	inset: 0;
 	overflow: hidden;
+	overflow: clip; /* the slip waits outside: nothing may scroll the layer towards it */
 	pointer-events: none;
 	color: var(--paper);
 	font: 400 1rem/1.6 var(--gothic);
@@ -732,7 +733,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--night)
 .mg-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; max-width: 20rem; }
 .mg-side h2 { font-size: .9375rem; color: var(--gold); letter-spacing: .08em; }
 .mg-side h2 .s { display: inline; margin-left: .8em; color: var(--rain); }
-.mg-text { font-size: 1.0625rem; line-height: 1.8; }
+.mg-text { display: grid; font-size: 1.0625rem; line-height: 1.8; }
+.mg-text > p { grid-area: 1 / 1; visibility: hidden; text-wrap: balance; }
+.mg-text > p.on { visibility: visible; }
 .mg-text .s { color: #c3ced8; margin-top: .4rem; }
 .mg-nav { display: flex; align-items: center; justify-content: space-between; border-block: 1px solid var(--line); }
 #ui .mg-side > .key.solid { background: var(--paper); color: var(--ink); }

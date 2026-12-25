@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { clamp, damp, ease, lerp, smooth, wrap } from './util.js';
 
 const SHOP = { x0: - 7.62, x1: 7.62, z0: - 11.55, z1: - 0.32, y1: 2.72 };
-const DOOR = [ 2.55, 4.45 ]; // the camera may follow her through the open door
+const DOOR = [ 2.55, 4.45 ], PORCH = 4.6; // the camera may follow her through the open door, from this far out
 const LIFTS = [ 0, 0.15, 0.3, 0.45, 0.6, 0.75 ], BOOMS = [ 1, 0.82, 0.66, 0.52 ], SWING = [ 0.35, - 0.35, 0.7, - 0.7, 1.05, - 1.05, 1.4, - 1.4 ];
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _up = new THREE.Vector3( 0, 1, 0 );
 
@@ -21,6 +21,7 @@ export class Rig {
 		this.lift = 0; // looks down more steeply where shelves are in the way
 		this.view = { up: 0, len: 1 }; // the place it has chosen between the shelves
 		this.swing = 0; // where to turn when there is no room behind her at all
+		this.wasZ = 0; this.limZ = 99; // how far towards the street it may be
 		this.photoView = null; // { fov, roll } while she takes photographs
 		this.cutNow = false; // the picture jumped: eyes adapt at once
 		this.shift = 0; this._shift = 0; // moves the picture sideways without turning the camera, 1 = half its width
@@ -145,21 +146,26 @@ export class Rig {
 
 		this._pivot( this.yaw, _b );
 		const up = found ? this.view.up : 0;
-		this.lift = dt ? damp( this.lift, up, up > this.lift ? 8 : 2.6, dt ) : up;
+		this.lift = dt ? damp( this.lift, up, up > this.lift ? 5.5 : 2.4, dt ) : up;
 		const a = this.pitch + this.lift, cp = Math.cos( a ), dx = - Math.sin( this.yaw ) * cp, dy = Math.sin( a ), dz = - Math.cos( this.yaw ) * cp;
 		const free = found ? want * this.view.len : this._free( _b, dx, dy, dz, want, p.inside );
 		// in at once, out slowly: nothing may come between her and the camera
-		this.boom = free < this.boom ? damp( this.boom, free, found ? 9 : 22, dt || 1 ) : damp( this.boom, free, 3.2, dt || 1 );
+		this.boom = free < this.boom ? damp( this.boom, free, found ? 6 : 22, dt || 1 ) : damp( this.boom, free, 3.2, dt || 1 );
 		if ( ! dt ) this.boom = free;
 		this.pos.set( _b.x + dx * this.boom, Math.max( 0.16 + p.y * 0.5, _b.y + dy * this.boom ), _b.z + dz * this.boom );
 		if ( p.inside ) {
 
 			this.pos.x = clamp( this.pos.x, SHOP.x0, SHOP.x1 );
-			this.pos.z = clamp( this.pos.z, SHOP.z0, this._doorway( this.pos.x ) ? 3 : SHOP.z1 );
+			// she has left the door behind and it is still out there: it slips in after her, it does not jump
+			const lim = this._doorway( this.pos.x ) ? PORCH : SHOP.z1;
+			if ( lim < this.limZ ) this.limZ = Math.min( this.limZ, Math.max( lim, this.wasZ ) );
+			this.limZ = ! dt ? lim : lim < this.limZ ? damp( this.limZ, lim, 7, dt ) : Math.min( lim, this.limZ + 3 * dt );
+			this.pos.z = clamp( this.pos.z, SHOP.z0, this.limZ );
 			this.pos.y = Math.min( this.pos.y, SHOP.y1 );
 
-		}
+		} else this.limZ = 99;
 
+		this.wasZ = this.pos.z;
 		this.look.copy( _b );
 		const run = smooth( 2.4, 5, p.speed );
 		this.fov = damp( this.fov, lerp( 46, 58, this.inside ) + run * 6 + this.portrait * 9, 4, dt || 9 );
@@ -178,7 +184,7 @@ export class Rig {
 
 			const lim = ( v, d, a, b ) => { if ( d > 1e-5 ) best = Math.min( best, ( b - v ) / d ); else if ( d < - 1e-5 ) best = Math.min( best, ( a - v ) / d ); };
 			const out = dz > 1e-5 && this._doorway( o.x - o.z / dz * dx );
-			lim( o.x, dx, SHOP.x0, SHOP.x1 ); lim( o.z, dz, SHOP.z0, out ? 3 : SHOP.z1 ); lim( o.y, dy, 0.2, SHOP.y1 );
+			lim( o.x, dx, SHOP.x0, SHOP.x1 ); lim( o.z, dz, SHOP.z0, out ? PORCH : SHOP.z1 ); lim( o.y, dy, 0.2, SHOP.y1 );
 
 		} else if ( dz < 0 && Math.abs( o.x ) < 8.6 && o.z > 0 && ! this._doorway( o.x - o.z / dz * dx ) ) {
 

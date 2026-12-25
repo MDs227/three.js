@@ -183,7 +183,7 @@ export class GI {
 		this.uniforms = {
 			tGiIn: { value: null }, tGiOut: { value: null }, tGiFloor: { value: null }, tGiCeil: { value: null }, tGiGround: { value: null },
 			uGiIn: { value: new THREE.Vector3( 1, 1, 1 ) }, // multipliers for flicker and grading
-			uGiOut: { value: new THREE.Vector3( 1, 1, 1 ) },
+			uGiOut: { value: new THREE.Vector3( 1.3, 1.3, 1.3 ) }, // the bake is a little darker than the picture we are after
 			uFlash: { value: new THREE.Vector3() }, // radiance of the sky during a lightning flash
 			uGiSpecMax: { value: 2.5 }
 		};

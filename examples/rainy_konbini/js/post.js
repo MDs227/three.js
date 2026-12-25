@@ -148,9 +148,9 @@ export class Post {
 		this.uniforms = {
 			tBlur: { value: this.soft[ 0 ].texture }, uDisc: { value: new THREE.Vector2( 0.028, 0.2 ) },
 			tScene: { value: this.hdr.texture }, tDepth: { value: this.hdr.depthTexture }, tGlow: { value: this.mips[ 0 ].texture }, tWide: { value: this.mips[ 3 ].texture }, tNoise: { value: T.noise },
-			uRes: { value: new THREE.Vector2( 1, 1 ) }, uAspect: { value: 1 }, uTime: { value: 0 }, uExposure: { value: 1.35 }, uGlow: { value: 0.16 }, uHalo: { value: 0.06 }, uVignette: { value: 0.42 },
+			uRes: { value: new THREE.Vector2( 1, 1 ) }, uAspect: { value: 1 }, uTime: { value: 0 }, uExposure: { value: 1.35 }, uGlow: { value: 0.16 }, uHalo: { value: 0.06 }, uVignette: { value: 0.3 },
 			uGrain: { value: 0.032 }, uLens: { value: 1 }, uFade: { value: 0 }, uSat: { value: 1.12 }, uContrast: { value: 1.18 },
-			uTint: { value: new THREE.Vector3( 1, 1, 1 ) }, uLift: { value: new THREE.Vector3( 0.0030, 0.0042, 0.0062 ) }, uCool: { value: new THREE.Vector3( 0.90, 0.99, 1.13 ) }, uWarm: { value: new THREE.Vector3( 1.03, 1.0, 0.955 ) },
+			uTint: { value: new THREE.Vector3( 1, 1, 1 ) }, uLift: { value: new THREE.Vector3( 0.005, 0.008, 0.013 ) }, uCool: { value: new THREE.Vector3( 0.90, 0.99, 1.13 ) }, uWarm: { value: new THREE.Vector3( 1.03, 1.0, 0.955 ) },
 			uDof: { value: new THREE.Vector4( 5, 0, 0.1, 100 ) }
 		};
 		this.final = mat( COMPOSITE, this.uniforms );

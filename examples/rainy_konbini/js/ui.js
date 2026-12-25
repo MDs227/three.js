@@ -151,6 +151,7 @@ export class UI {
 		addEventListener( 'keydown', e => this._onKey( e ), true );
 		this.root.addEventListener( 'pointermove', e => this._onHover( e ) );
 		this.root.addEventListener( 'contextmenu', e => e.preventDefault() );
+		this.root.addEventListener( 'scroll', () => { this.root.scrollLeft = this.root.scrollTop = 0; } ); // browsers without overflow: clip
 		this.fonts = this._loadFonts();
 
 	}
@@ -1686,6 +1687,7 @@ export class UI {
 
 			} );
 			const n = pages.length;
+			const lines = ( Array.isArray( text ) && covers.length ? text : [ Array.isArray( text ) ? text[ 1 ] : text ] ).filter( Boolean ).map( t => h( 'p', null, tx( t ) ) ); // all in one place, so that nothing moves
 			const no = h( 'span.num.dot' );
 			let at = 0;
 
@@ -1700,6 +1702,7 @@ export class UI {
 
 				} );
 				if ( dir ) this._snd( 'tick' );
+				lines.forEach( ( l, k ) => l.classList.toggle( 'on', lines.length === 1 || k === at ) );
 				no.textContent = `${ at + 1 } / ${ n }`;
 
 			};
@@ -1730,7 +1733,7 @@ export class UI {
 				stack,
 				h( 'div.mg-side', null,
 					title ? h( 'h2', null, tx( title ) ) : null,
-					text ? h( 'p.mg-text', null, tx( text ) ) : null,
+					lines.length ? h( 'div.mg-text', null, lines ) : null,
 					h( 'div.mg-nav', null,
 						h( 'button.key', { onclick: () => show( at - 1, 1 ) }, tx( 'mag.prev' ) ),
 						no,

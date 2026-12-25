@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>covers</title>
+<!-- The magazines of the shop. Photographs without a letter on them come from outside, everything in type is set here.
+     build_covers.mjs photographs #sheet (five pages to leaf through) and #rack (sixteen covers for the shelf). -->
+<style>
+	* { margin: 0; padding: 0; box-sizing: border-box; }
+	body { background: #777; font-kerning: normal; font-feature-settings: "palt"; -webkit-font-smoothing: antialiased; }
+	#sheet { display: flex; width: 3200px; height: 889px; }
+	.p { position: relative; flex: none; width: 640px; height: 889px; overflow: hidden; }
+	.p > * { position: absolute; }
+	.p > .photo { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+	.v { writing-mode: vertical-rl; font-feature-settings: "vpal"; }
+	.min { font-family: "Shippori Mincho"; }
+	.goth { font-family: "Zen Kaku Gothic New"; }
+	.maru { font-family: "Zen Maru Gothic"; }
+
+	/* cats and the moon */
+	#neko { color: #35291f; }
+	#neko h1 { left: 30px; top: 18px; font: 900 154px/1.12 "Zen Maru Gothic"; letter-spacing: -.045em; white-space: nowrap; }
+	#neko h1 i { font-style: normal; font-size: .72em; margin: 0 .02em; }
+	#neko .sub { left: 42px; top: 190px; font: 700 21px/1 "Zen Kaku Gothic New"; letter-spacing: .16em; }
+	#neko .no { right: 34px; top: 192px; font: 700 21px/1 "Zen Kaku Gothic New"; letter-spacing: .1em; }
+	#neko .lead { right: 26px; top: 338px; font: 700 45px/1.2 "Shippori Mincho"; letter-spacing: .06em; white-space: nowrap; }
+	#neko .kind { right: 36px; top: 244px; font: 700 20px/1 "Zen Kaku Gothic New"; letter-spacing: .3em; background: #35291f; color: #efe4d0; padding: 14px 8px; }
+	#neko .list { left: 40px; bottom: 40px; font: 700 23px/1.85 "Zen Kaku Gothic New"; color: #fff8ec; letter-spacing: .04em; }
+
+	/* page 72 */
+	#p72 { background: #f3eee1; color: #2c2622; }
+	#p72 .grain { inset: 0; background: linear-gradient(90deg, rgba(70, 55, 35, .20), rgba(70, 55, 35, 0) 9%, rgba(255, 255, 255, 0) 60%, rgba(120, 100, 70, .10)); }
+	#p72 .head { left: 46px; right: 46px; top: 40px; display: flex; justify-content: space-between; font: 700 19px/1 "Zen Kaku Gothic New"; letter-spacing: .14em; border-bottom: 2px solid #2c2622; padding-bottom: 14px; }
+	#p72 .pic { left: 46px; top: 104px; width: 340px; height: 318px; background-size: 560px auto; background-position: -96px -226px; }
+	#p72 h2 { right: 40px; top: 100px; font: 800 60px/1.46 "Shippori Mincho"; letter-spacing: .02em; white-space: nowrap; }
+	#p72 .cap { left: 46px; top: 434px; font: 500 17px/1.6 "Zen Kaku Gothic New"; letter-spacing: .06em; color: #6b5f52; }
+	#p72 .body { left: 118px; top: 484px; font: 500 28px/1.9 "Shippori Mincho"; letter-spacing: .03em; white-space: nowrap; }
+	#p72 .foot { left: 46px; bottom: 36px; font: 700 24px/1 "Zen Kaku Gothic New"; letter-spacing: .04em; }
+	#p72 .foot span { font-size: 16px; margin-left: 14px; letter-spacing: .14em; }
+	#p72 .note { right: 44px; bottom: 74px; width: 190px; border-top: 2px solid #2c2622; padding-top: 14px; font: 500 18.5px/1.75 "Zen Kaku Gothic New"; letter-spacing: .02em; }
+	#p72 .note b { display: block; font-weight: 700; font-size: 20px; }
+
+	/* walking at night */
+	#yoru { color: #f3dda8; }
+	#yoru .photo { filter: saturate(.86); }
+	#yoru h1 { left: 0; right: 0; top: 40px; text-align: center; font: 400 116px/1.1 "Zen Antique"; letter-spacing: .01em; white-space: nowrap; }
+	#yoru .sub { left: 0; right: 0; top: 178px; text-align: center; font: 500 20px/1 "Zen Kaku Gothic New"; letter-spacing: .42em; color: #e9e2d2; }
+	#yoru .lead { left: 0; right: 0; bottom: 132px; text-align: center; font: 700 56px/1.3 "Shippori Mincho"; color: #fffaf0; letter-spacing: .04em; }
+	#yoru .list { left: 0; right: 0; bottom: 44px; text-align: center; font: 500 21px/1.7 "Zen Kaku Gothic New"; color: #f2ead9; letter-spacing: .06em; }
+	#yoru .shade { left: 0; right: 0; bottom: 0; height: 380px; background: linear-gradient(0deg, rgba(8, 8, 14, .78), rgba(8, 8, 14, 0)); }
+
+	/* one stop */
+	#eki { color: #17382f; }
+	#eki h1 { left: 30px; top: 20px; font: 800 164px/1.16 "Shippori Mincho"; letter-spacing: -.05em; white-space: nowrap; }
+	#eki .sub { right: 34px; top: 46px; font: 700 21px/1.5 "Zen Kaku Gothic New"; letter-spacing: .22em; }
+	#eki .rule { right: 34px; top: 44px; width: 2px; height: 168px; background: #17382f; }
+	#eki .lead { left: 42px; bottom: 112px; font: 700 54px/1.3 "Shippori Mincho"; color: #fff; letter-spacing: .02em; }
+	#eki .list { left: 44px; bottom: 40px; font: 700 21px/1.5 "Zen Kaku Gothic New"; color: #f4f6ee; letter-spacing: .05em; }
+	#eki .shade { left: 0; right: 0; bottom: 0; height: 330px; background: linear-gradient(0deg, rgba(14, 30, 22, .72), rgba(14, 30, 22, 0)); }
+
+	/* hours of sound */
+	#oto { color: #eadcc2; }
+	#oto h1 { left: 38px; top: 34px; font: 900 132px/1.1 "Zen Kaku Gothic New"; letter-spacing: -.02em; white-space: nowrap; }
+	#oto .sub { left: 44px; top: 188px; right: 44px; display: flex; justify-content: space-between; font: 500 20px/1 "Zen Kaku Gothic New"; letter-spacing: .26em; border-top: 1px solid rgba(234, 220, 194, .5); padding-top: 14px; }
+	#oto .lead { right: 46px; top: 244px; font: 600 37px/1.5 "Shippori Mincho"; letter-spacing: .1em; }
+	#oto .list { left: 44px; bottom: 36px; font: 500 21px/1.7 "Zen Kaku Gothic New"; letter-spacing: .06em; color: #f0e6d2; }
+	#oto .shade { left: 0; right: 0; bottom: 0; height: 230px; background: linear-gradient(0deg, rgba(12, 7, 4, .8), rgba(12, 7, 4, 0)); }
+
+	/* the rack: the old sheet cut along its real edges, four covers exchanged, wrong print softened */
+	#rack { position: relative; width: 1144px; height: 1536px; margin-top: 20px; overflow: hidden; }
+	.c { position: absolute; width: 286px; height: 384px; overflow: hidden; }
+	.c > .src { position: absolute; background-image: url(/photos/mags.png); background-size: 1144px 1536px; transform-origin: 0 0; }
+	.c > .new { position: absolute; left: 0; top: 0; width: 640px; height: 889px; transform-origin: 0 0; transform: scale(.4469, .43194); }
+	.c > .soft { position: absolute; backdrop-filter: blur(7px); }
+	.c > .m { position: absolute; right: 15px; top: 16px; font: 700 25px/1 "Zen Kaku Gothic New"; letter-spacing: -.02em; }
+</style>
+</head>
+<body>
+<div id="sheet">
+	<section class="p" id="neko">
+		<img class="photo" src="/photos/cat.jpg" alt="">
+		<h1>ねこ<i>と</i>月</h1>
+		<p class="sub">猫と暮らす人の月刊誌</p>
+		<p class="no">132号</p>
+		<p class="v lead">はじめての、名まえ。</p>
+		<p class="v kind">特集</p>
+		<p class="list">雨の日の、窓辺のつくりかた<br>のらの子が、うちに来た夜</p>
+	</section>
+	<section class="p" id="p72">
+		<div class="grain"></div>
+		<p class="head"><span>特集</span><span>はじめての、名まえ。</span></p>
+		<div class="pic" style="background-image:url(/photos/cat.jpg)"></div>
+		<h2 class="v">名前は、<br>呼びやすいものを。</h2>
+		<p class="cap">もなか、五歳。いつもの窓辺で。</p>
+		<p class="v body">二文字か、三文字。好きな<br>食べものから、もらう人も。<br>呼んでみて、ふりむいたら、<br>それがその子の名前です。</p>
+		<p class="note"><b>雨の日に会ったら</b>まず、しゃがむこと。名前は、そのあとで。</p>
+		<p class="foot">72<span>ねこと月</span></p>
+	</section>
+	<section class="p" id="yoru">
+		<img class="photo" src="/photos/alley.jpg" alt="">
+		<div class="shade"></div>
+		<h1>よるあるき</h1>
+		<p class="sub">夜の町を、すこしだけ　第41号</p>
+		<p class="lead">雨あがりの、路地へ。</p>
+		<p class="list">終電のあとも開いている喫茶店<br>灯りをたよりに歩く、十二の町</p>
+	</section>
+	<section class="p" id="eki">
+		<img class="photo" src="/photos/train.jpg" alt="">
+		<div class="shade"></div>
+		<h1>ひと駅</h1>
+		<p class="v sub">各駅停車の旅<br>季刊　27</p>
+		<p class="lead">一両だけの、朝。</p>
+		<p class="list">みずうみのそばの無人駅<br>切符を、かばんのいちばん上に</p>
+	</section>
+	<section class="p" id="oto">
+		<img class="photo" src="/photos/record.jpg" alt="">
+		<div class="shade"></div>
+		<h1>音の時間</h1>
+		<p class="sub"><span>レコードと暮らす</span><span>88</span></p>
+		<p class="v lead">針をおとす、<br>その前に。</p>
+		<p class="list">雨の日に聴く、十二枚<br>深夜ラジオと、台所の灯り</p>
+	</section>
+</div>
+<div id="rack"></div>
+<script>
+	const ROWS = [ 0, 391.5, 768, 1152, 1536 ], COLS = [ 0, 286, 572, 858, 1144 ];
+	const NEW = { '3,1': 'neko', '2,1': 'eki', '1,3': 'oto', '3,3': 'yoru' };
+	// [ x, y, w, h ] inside a cell: print that never was a letter; and the colour of the month
+	const SOFT = {
+		'0,0': [ [ 222, 6, 62, 84 ] ], '1,0': [ [ 236, 12, 46, 62 ], [ 14, 78, 60, 40 ] ], '2,0': [ [ 246, 14, 40, 66 ], [ 14, 78, 60, 40 ], [ 14, 150, 60, 64 ] ], '3,0': [ [ 232, 14, 50, 66 ], [ 14, 166, 84, 118 ], [ 246, 288, 34, 86 ] ],
+		'0,1': [ [ 238, 18, 44, 50 ], [ 14, 82, 50, 38 ] ], '1,1': [ [ 238, 18, 44, 50 ] ],
+		'0,2': [ [ 238, 18, 44, 50 ], [ 14, 70, 110, 70 ] ], '1,2': [ [ 238, 18, 44, 50 ], [ 14, 70, 40, 28 ] ], '2,2': [ [ 238, 18, 44, 50 ], [ 14, 70, 40, 28 ] ], '3,2': [ [ 238, 18, 44, 50 ], [ 14, 70, 50, 34 ] ],
+		'0,3': [ [ 230, 14, 50, 56 ] ], '2,3': [ [ 238, 14, 44, 56 ], [ 14, 70, 50, 34 ] ]
+	};
+	const INK = { '0,0': '#eef0f6', '1,0': '#8d3f55', '0,1': '#f3d3d6', '1,1': '#5e5a50', '0,2': '#4a4038', '1,2': '#234a7c', '2,2': '#a83232', '3,2': '#e8eef4', '0,3': '#a5483e', '2,3': '#22456e' };
+	const rack = document.getElementById( 'rack' );
+	for ( let y = 0; y < 4; y ++ ) for ( let x = 0; x < 4; x ++ ) {
+
+		const c = document.createElement( 'div' ), k = x + ',' + y; c.className = 'c'; c.style.left = x * 286 + 'px'; c.style.top = y * 384 + 'px';
+		if ( NEW[ k ] ) { const n = document.getElementById( NEW[ k ] ).cloneNode( true ); n.classList.add( 'new' ); c.append( n ); } else {
+
+			const s = document.createElement( 'div' ), h = ROWS[ y + 1 ] - ROWS[ y ] - 2, w = 284; s.className = 'src';
+			s.style.cssText = `width:${ w }px;height:${ h }px;background-position:${ - COLS[ x ] - 1 }px ${ - ROWS[ y ] - 1 }px;transform:scale(${ 286 / w },${ 384 / h })`; c.append( s );
+			for ( const r of SOFT[ k ] || [] ) { const b = document.createElement( 'div' ); b.className = 'soft'; b.style.cssText = `left:${ r[ 0 ] }px;top:${ r[ 1 ] }px;width:${ r[ 2 ] }px;height:${ r[ 3 ] }px`; c.append( b ); }
+			if ( INK[ k ] ) { const m = document.createElement( 'b' ); m.className = 'm'; m.textContent = k === '0,0' ? '10.14' : '11'; if ( k === '0,0' ) m.style.fontSize = '20px'; m.style.color = INK[ k ]; c.append( m ); }
+
+		}
+		rack.append( c );
+
+	}
+</script>
+</body>
+</html>
