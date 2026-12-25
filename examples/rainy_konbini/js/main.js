@@ -73,8 +73,12 @@ async function boot() {
 		clerk = await Heroine.clerk( { bytes: heroineBytes, quality } );
 		clerk.root.position.copy( world.clerkPosition ); clerk.root.rotation.y = - Math.PI / 2;
 		scene.add( clerk.root );
+		clerk.root.traverse( o => o.layers.set( 2 ) );
 
 	}
+
+	// not in the puddles: drawn outlines are finer there than a pixel, and the clerk stands behind her counter
+	for ( const f of [ girl, cat ] ) f.root.traverse( o => { if ( /(Line|Outline)$/.test( o.name ) ) o.layers.set( 2 ); } );
 
 	loading( 0.86 ); await frame();
 	sound = new SoundScape();

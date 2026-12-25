@@ -105,7 +105,8 @@ export function buildInterior( ctx ) {
 
 					const back = r > 0, m = place( s + w / 2 + ( R() - 0.5 ) * 0.005, 0.012 + g.d / 2 + r * ( g.d + 0.006 ), u * g.h, ( R() - 0.5 ) * 0.07 );
 					const dim = shade * ( back ? open ? 0.85 : 0.62 : 1 ); // `open`: nothing above, so it is lit and seen from behind as well
-					if ( cup ) P.cup( name.slice( 4 ), m, dim, back ? 2 : 1, open ); else P.add( name, m, dim, back ? 2 : 1, open );
+					const lod = back || ctx.quality === 'low' ? 2 : 1;
+					if ( cup ) P.cup( name.slice( 4 ), m, dim, lod, open ); else P.add( name, m, dim, lod, open );
 
 				}
 

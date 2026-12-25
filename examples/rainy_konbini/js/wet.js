@@ -57,6 +57,7 @@ export class Mirror {
 
 }
 
+// WET_Q 0 low, 1 medium, 2 high; WET_TAPS: how many looks into the mirror to each side of the middle one
 const chunk = /* glsl */`
 	uniform sampler2D tMirror, tMirrorDepth, tNoise;
 	uniform mat4 uVP;
@@ -88,8 +89,13 @@ const chunk = /* glsl */`
 		if ( k > 0.0 ) {
 
 			n += rain1( p * 3.1 + 9.1, t * 1.05, 9.0 );
-			if ( o < 1.0 ) n += ( rain1( p * 5.0, t * 1.3, 1.0 ) + rain1( p * 7.3 + 3.7, t * 1.55, 5.0 ) ) * ( 1.0 - o );
-			if ( o > 0.0 ) n += rain1( p * 2.5 + 4.3, t * 0.95, 3.0 ) * o;
+			#if WET_Q > 0
+				if ( o < 1.0 ) n += rain1( p * 5.0, t * 1.3, 1.0 ) * ( 1.0 - o );
+			#endif
+			#if WET_Q > 1
+				if ( o < 1.0 ) n += rain1( p * 7.3 + 3.7, t * 1.55, 5.0 ) * ( 1.0 - o );
+				if ( o > 0.0 ) n += rain1( p * 2.5 + 4.3, t * 0.95, 3.0 ) * o;
+			#endif
 			n *= k;
 
 		}
@@ -118,7 +124,14 @@ const chunk = /* glsl */`
 	/** how much of the way to the mirrored thing lies behind the ground, 0..1; four points, so that outlines do not show the mirror's pixels */
 	float mirrorFar( vec2 uv, float dist ) {
 
+		#if WET_Q == 0
+			return clamp( 1.0 - dist / mirrorDepth( clamp( uv, 0.002, 0.998 ) ), 0.0, 1.0 );
+		#endif
 		vec2 o = 0.8 / uMirrorInfo.xy;
+		#if WET_Q == 1
+			vec2 e = vec2( mirrorDepth( clamp( uv + o, 0.002, 0.998 ) ), mirrorDepth( clamp( uv - o, 0.002, 0.998 ) ) );
+			return dot( clamp( 1.0 - dist / e, 0.0, 1.0 ), vec2( 0.5 ) );
+		#endif
 		vec4 d = vec4( mirrorDepth( clamp( uv + o, 0.002, 0.998 ) ), mirrorDepth( clamp( uv - o, 0.002, 0.998 ) ), mirrorDepth( clamp( uv + vec2( o.x, - o.y ), 0.002, 0.998 ) ), mirrorDepth( clamp( uv + vec2( - o.x, o.y ), 0.002, 0.998 ) ) );
 		return dot( clamp( 1.0 - dist / d, 0.0, 1.0 ), vec4( 0.25 ) );
 
@@ -152,12 +165,12 @@ const chunk = /* glsl */`
 		float spread = 2.0 * sigma * ( 0.03 + far ) * uFocal;	// height of the smear on screen
 		// every stone picks its own place in the smear, the film around it blurs a little
 		uv += grain * vec2( 0.07, 0.62 ) * spread;
-		float r = spread * 0.62, lod = max( 0.0, log2( r * uMirrorInfo.y / 9.0 ) );
+		float r = spread * 0.62, lod = max( 0.0, log2( r * uMirrorInfo.y / ( 1.5 * float( WET_TAPS ) ) ) );
 		vec3 c = vec3( 0.0 );
 		float w = 0.0;
-		for ( int i = - 6; i <= 6; i ++ ) {
+		for ( int i = - WET_TAPS; i <= WET_TAPS; i ++ ) {
 
-			float o = float( i ) / 6.0, g = exp( - 2.4 * o * o );
+			float o = float( i ) / float( WET_TAPS ), g = exp( - 2.4 * o * o );
 			vec2 s = uv + vec2( 0.0, o * r );
 			c += textureLod( tMirror, clamp( s, 0.001, 0.999 ), lod ).rgb * g; w += g;
 
@@ -178,9 +191,9 @@ const KINDS = {
 
 export class Wet {
 
-	constructor( { T, mirror } ) {
+	constructor( { T, mirror, quality = 'high' } ) {
 
-		this.mirror = mirror;
+		this.mirror = mirror; this.quality = quality; this.materials = [];
 		this.uniforms = {
 			tMirror: { value: mirror.target.texture }, tMirrorDepth: { value: mirror.target.depthTexture }, tNoise: { value: T.noise },
 			uVP: { value: new THREE.Matrix4() }, uMirrorInfo: { value: new THREE.Vector4( 1, 1, 0.1, 100 ) }, uFocal: { value: 1 },
@@ -300,8 +313,20 @@ export class Wet {
 		};
 
 		material.customProgramCacheKey = () => key + '|wet:' + kind;
-		material.needsUpdate = true;
+		material.defines ||= {};
+		this.materials.push( [ material, floor ] );
+		this._define( material, floor );
 		return material;
+
+	}
+
+	setQuality( quality ) { this.quality = quality; for ( const [ m, floor ] of this.materials ) this._define( m, floor ); }
+
+	_define( material, floor ) {
+
+		const q = { low: 0, medium: 1, high: 2 }[ this.quality ];
+		Object.assign( material.defines, { WET_Q: q, WET_TAPS: floor ? [ 2, 3, 3 ][ q ] : [ 2, 4, 6 ][ q ] } );
+		material.needsUpdate = true;
 
 	}
 

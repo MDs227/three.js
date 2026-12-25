@@ -36,10 +36,10 @@ export class Stage {
 		const w = s.world, T = w.textures, M = w.materials;
 		s.sky = new Sky( s.scene, { T, flash: s.gi.uniforms.uFlash } );
 		s.mirror = new Mirror( { scale: s.q.mirror, maxHeight: s.q.mirrorMax } );
-		s.wet = new Wet( { T, mirror: s.mirror } );
+		s.wet = new Wet( { T, mirror: s.mirror, quality } );
 		for ( const [ m, kind ] of [ [ M.out.asphalt, 'asphalt' ], [ M.out.line, 'paint' ], [ M.out.road, 'paint' ], [ M.out.pave, 'pave' ], [ M.out.tactile, 'pave' ], [ M.out.curb, 'pave' ], [ M.in.floor, 'floor' ] ] ) s.wet.patch( m, kind );
 		const ground = new Set( [ M.out.asphalt, M.out.line, M.out.road, M.out.pave, M.out.tactile, M.out.curb, M.in.floor ] );
-		s.scene.traverse( o => { if ( o.isMesh && ground.has( o.material ) ) o.layers.set( 2 ); } );
+		s.scene.traverse( o => { if ( o.isMesh && ground.has( o.material ) ) { o.layers.set( 2 ); o.renderOrder = 1; } } ); // last of the solid things: its shader is the dearest, so only what stays visible is drawn
 		s.mirror.boost = [ [ M.L.lamp, 2.2 ], [ M.L.soffit, 1.8 ], [ M.L.fascia, 0.7 ], [ M.L.vending, 1.2 ], [ M.L.ceiling, 1.5 ] ];
 		s.rain = new Rain( s.scene, { quality, gi: s.gi, T } );
 		s.splash = new Splash( s.scene, s.rain, quality === 'low' ? 120 : 260 );
@@ -56,7 +56,7 @@ export class Stage {
 		if ( quality === this.quality ) return;
 		this.quality = quality; this.q = QUALITY[ quality ];
 		this.mirror.scale = this.q.mirror; this.mirror.maxHeight = this.q.mirrorMax;
-		this.post.setSamples( this.q.samples );
+		this.post.setSamples( this.q.samples ); this.wet.setQuality( quality );
 
 	}
 
