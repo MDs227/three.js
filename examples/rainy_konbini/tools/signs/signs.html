@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>signs</title>
+<style>
+	html, body { margin: 0; background: transparent; }
+	figure { display: inline-block; margin: 12px; vertical-align: top; }
+	figcaption { font: 11px/1.8 monospace; color: #9aa; }
+</style>
+<div id="stage"></div>
+<script type="module">
+	// Opened by build_signs.mjs, or by hand from any web server:
+	//   signs.html?fonts=<url of @fontsource>&photos=<url of the photo sheets>[&only=key,key]
+	import { init, list, render } from './signs.js';
+
+	const q = new URLSearchParams( location.search ), stage = document.getElementById( 'stage' );
+	await init( { fonts: q.get( 'fonts' ), photos: q.get( 'photos' ) } );
+
+	window.signs = { list, show( key ) {
+
+		const r = render( key );
+		stage.innerHTML = r.svg;
+		return { W: r.W, H: r.H, out: r.out, texts: r.texts };
+
+	} };
+
+	if ( ! q.has( 'build' ) ) {
+
+		const only = q.get( 'only' )?.split( ',' );
+		document.body.style.background = '#3b4046';
+		stage.innerHTML = list().filter( s => ! only || only.includes( s.key ) ).map( s => `<figure>${ render( s.key ).svg }<figcaption>${ s.key }</figcaption></figure>` ).join( '' );
+
+	}
+
+	document.title = 'DONE';
+</script>
+</html>

@@ -1,3 +1,5 @@
 dev/
 dev_*.html
 dist/
+__pycache__/
+tools/heroine/*.npz

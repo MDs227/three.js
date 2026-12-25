@@ -1,195 +1,67 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>雨夜のコンビニ</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
-<style>
-:root {
-	--bg: #070d18;
-	--panel: rgba(10, 18, 32, 0.58);
-	--line: rgba(160, 200, 255, 0.16);
-	--text: #e9f0fb;
-	--muted: #9fb0c8;
-	--mint: #6fffd0;
-	--amber: #ffc46b;
-	--blue: #1b4fa0;
-	--font: "Zen Kaku Gothic New", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Noto Sans TC", "Yu Gothic", "Meiryo", sans-serif;
-	--round: "Zen Maru Gothic", var(--font);
-	color-scheme: dark; /* single deliberate night palette */
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font); -webkit-tap-highlight-color: transparent; }
-#app canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
-#hud { position: fixed; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
-#hud button { pointer-events: auto; font-family: inherit; cursor: pointer; }
-small { opacity: .72; font-size: .72em; }
-
-.panel { background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
-
-/* ---------- title ---------- */
-.title { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 60%, rgba(7,13,24,.05), rgba(7,13,24,.72) 70%); transition: opacity 1.2s ease, visibility 1.2s; padding: 16px; }
-.title.gone { opacity: 0; visibility: hidden; }
-.title-inner { text-align: center; max-width: 620px; }
-.kicker { letter-spacing: .38em; font-size: 12px; color: var(--mint); opacity: .9; }
-.title h1 { font-family: var(--round); font-weight: 700; font-size: clamp(44px, 9vw, 92px); margin: 10px 0 6px; line-height: 1.05; text-shadow: 0 0 30px rgba(255,196,107,.35), 0 4px 30px rgba(0,0,0,.6); }
-.title h1 span { color: var(--amber); }
-.tag { color: #cfdcf0; line-height: 1.7; margin: 0 0 26px; font-size: clamp(14px, 2.4vw, 17px); text-shadow: 0 2px 12px rgba(0,0,0,.8); }
-.start { pointer-events: auto; border: 1px solid rgba(111,255,208,.6); background: rgba(111,255,208,.12); color: #eafff7; padding: 14px 34px; border-radius: 999px; font-size: 18px; letter-spacing: .08em; box-shadow: 0 0 30px rgba(111,255,208,.25); transition: transform .15s, background .2s; }
-.start:hover:not(:disabled) { transform: translateY(-1px); background: rgba(111,255,208,.22); }
-.start:disabled { opacity: .5; cursor: wait; }
-.keys { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: center; color: var(--muted); font-size: 13px; }
-.keys b { color: var(--text); background: rgba(255,255,255,.08); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; margin-right: 5px; font-weight: 700; }
-.quality { margin-top: 18px; color: var(--muted); font-size: 13px; }
-.quality button { margin-left: 6px; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 3px 12px; }
-.quality button.on { color: #071018; background: var(--mint); border-color: var(--mint); }
-
-/* ---------- in-game ---------- */
-.top-left, .top-right, .prompt, .help, .subtitle, .toast { opacity: 0; transition: opacity .6s, transform .4s; }
-body.playing .top-left, body.playing .top-right { opacity: 1; }
-body.photo .top-left, body.photo .top-right, body.photo .prompt, body.photo .help, body.photo .touch { opacity: 0 !important; pointer-events: none; }
-.top-left { position: absolute; left: 18px; top: 18px; padding: 14px 16px 12px; width: min(340px, calc(100vw - 36px)); }
-.top-left.pulse { animation: pulse 1s ease; }
-@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(111,255,208,.55); } 100% { box-shadow: 0 0 0 16px rgba(111,255,208,0); } }
-.obj-label { font-size: 10px; letter-spacing: .3em; color: var(--mint); }
-.obj { font-weight: 700; font-size: 16px; margin-top: 4px; line-height: 1.35; }
-.obj-sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
-.list { list-style: none; padding: 10px 0 0; margin: 10px 0 0; border-top: 1px dashed var(--line); }
-.list li { display: flex; align-items: center; gap: 9px; font-size: 14px; padding: 3px 0; }
-.list li i { width: 14px; height: 14px; border: 1.5px solid var(--muted); border-radius: 4px; flex: none; position: relative; }
-.list li.done i { border-color: var(--mint); background: var(--mint); }
-.list li.done i::after { content: ""; position: absolute; left: 3.5px; top: 0; width: 4px; height: 8px; border: solid #071018; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.list li span { flex: 1; }
-.list li small { margin-left: 8px; }
-.list li em { font-style: normal; color: var(--amber); font-size: 13px; }
-.list li.done span { opacity: .55; text-decoration: line-through; text-decoration-color: rgba(111,255,208,.7); }
-
-.top-right { position: absolute; right: 18px; top: 18px; padding: 10px 14px; min-width: 180px; }
-.stat { display: flex; justify-content: space-between; align-items: center; gap: 14px; font-size: 14px; padding: 3px 0; }
-.stat .k { color: var(--muted); font-size: 11px; letter-spacing: .12em; }
-.stat .v { font-weight: 700; font-variant-numeric: tabular-nums; }
-.stat .v.flash { animation: flash 1.2s ease; }
-@keyframes flash { 0%, 40% { color: var(--amber); text-shadow: 0 0 12px var(--amber); } 100% { color: inherit; } }
-.bar { width: 90px; height: 6px; background: rgba(255,255,255,.1); border-radius: 4px; overflow: hidden; }
-.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #6fb6ff, #9fe2ff); transition: width .3s; }
-.fps { font-size: 10px; color: var(--muted); text-align: right; }
-
-.prompt { position: absolute; left: 50%; bottom: 120px; transform: translate(-50%, 8px); display: flex; align-items: center; gap: 12px; background: var(--panel); border: 1px solid rgba(111,255,208,.4); border-radius: 999px; padding: 9px 20px 9px 10px; backdrop-filter: blur(8px); }
-.prompt.show { opacity: 1; transform: translate(-50%, 0); }
-.prompt kbd { font-family: inherit; font-weight: 700; color: #071018; background: var(--mint); border-radius: 50%; width: 30px; height: 30px; display: grid; place-items: center; }
-.prompt span { font-weight: 700; }
-.prompt small { margin-left: 10px; font-weight: 400; }
-
-.subtitle { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); text-align: center; font-size: clamp(15px, 2.4vw, 20px); text-shadow: 0 2px 8px #000, 0 0 2px #000; width: min(900px, 92vw); }
-.subtitle.show { opacity: 1; }
-.subtitle b { color: var(--amber); margin-right: 6px; }
-.subtitle small { display: block; font-size: .72em; margin-top: 4px; }
-.toast { position: absolute; left: 50%; top: 22px; transform: translate(-50%, -8px); background: rgba(255,196,107,.14); border: 1px solid rgba(255,196,107,.45); color: #fff3df; padding: 8px 18px; border-radius: 999px; font-size: 14px; backdrop-filter: blur(8px); max-width: 90vw; text-align: center; }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
-.help { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px 16px; font-size: 12px; color: var(--muted); width: max-content; max-width: 94vw; text-align: center; }
-.help.show { opacity: 1; }
-.help b { color: var(--text); }
-
-/* ---------- modals ---------- */
-.modal-wrap { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(3,6,12,.45); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; padding: 16px; }
-.modal-wrap.show { opacity: 1; visibility: visible; pointer-events: auto; }
-.modal { width: min(460px, 100%); border-radius: 18px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
-.modal button { pointer-events: auto; }
-.atm { background: linear-gradient(#cfd6de, #9aa4b0); padding: 14px; border: 1px solid #e8eef5; }
-.atm-head { display: flex; justify-content: space-between; align-items: baseline; color: #12305f; padding: 0 4px 10px; }
-.atm-head span { font-weight: 700; font-size: 22px; letter-spacing: .1em; }
-.atm-head em { font-style: normal; font-size: 12px; }
-.atm-screen { background: linear-gradient(160deg, #0d3a7a, #08244e); border-radius: 10px; padding: 20px 18px; color: #fff; box-shadow: inset 0 0 0 3px #04142c, inset 0 0 40px rgba(120,190,255,.25); min-height: 260px; }
-.atm-hello { font-size: 22px; font-weight: 700; text-align: center; }
-.atm-sub { text-align: center; font-size: 13px; opacity: .8; margin: 6px 0 18px; }
-.atm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.atm-grid button { background: linear-gradient(#f4f8ff, #c9dbf6); color: #0c2c5c; border: 0; border-radius: 8px; padding: 14px 8px; font-size: 17px; font-weight: 700; box-shadow: 0 3px 0 #6b87b3; }
-.atm-grid button small { display: block; font-weight: 400; }
-.atm-grid button:active { transform: translateY(2px); box-shadow: 0 1px 0 #6b87b3; }
-.atm-grid button.dim { opacity: .45; }
-.atm-grid button.cancel { background: linear-gradient(#ffe3e0, #f2b5ae); color: #6a1a10; box-shadow: 0 3px 0 #b5675d; }
-.busy { display: grid; place-items: center; align-content: center; }
-.spinner { width: 46px; height: 46px; border-radius: 50%; border: 4px solid rgba(255,255,255,.2); border-top-color: #fff; animation: spin 1s linear infinite; margin-bottom: 18px; }
-@keyframes spin { to { transform: rotate(360deg); } }
-.cash { height: 54px; margin: 0 auto 16px; width: 70%; background: repeating-linear-gradient(90deg, #c9b98d 0 6px, #d8caa0 6px 12px); border-radius: 4px; animation: cash .8s ease; box-shadow: 0 4px 12px rgba(0,0,0,.4); }
-@keyframes cash { from { transform: translateY(-30px); opacity: 0; } }
-.reg { background: #f7f3ea; color: #1d2430; padding: 0 0 16px; }
-.reg-head { background: linear-gradient(90deg, var(--blue) 0 70%, #2fb37a 70% 88%, #f39a2b 88%); color: #fff; font-weight: 700; padding: 12px 18px; letter-spacing: .1em; }
-.receipt { margin: 16px 18px 8px; font-family: "Courier New", var(--font); font-size: 15px; background: #fff; padding: 12px 14px; border-radius: 4px; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
-.receipt div { display: flex; justify-content: space-between; padding: 2px 0; }
-.receipt .new { color: #c0561a; animation: cash .5s ease; }
-.receipt hr { border: 0; border-top: 1px dashed #aab; }
-.receipt .tot { font-weight: 700; font-size: 18px; }
-.receipt .have { color: #667; font-size: 13px; }
-.clerk { margin: 8px 18px; font-size: 14px; color: #3a4a5c; }
-.reg-btns { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 18px 0; }
-.reg-btns button { flex: 1 1 120px; border: 1px solid #c9ced8; background: #fff; border-radius: 10px; padding: 11px 10px; font-size: 15px; font-weight: 700; color: #1d2430; }
-.reg-btns button small { display: block; font-weight: 400; }
-.reg-btns button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
-.reg-btns button.cancel { flex: 0 1 90px; color: #8a2a20; }
-.paid { text-align: center; font-size: 26px; font-weight: 700; color: #1b4fa0; padding: 36px 0 10px; }
-.paid small { display: block; font-size: 14px; }
-
-/* ---------- end ---------- */
-.end { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(3,6,12,.5); opacity: 0; visibility: hidden; transition: opacity 1s, visibility 1s; padding: 16px; }
-.end.show { opacity: 1; visibility: visible; pointer-events: auto; }
-.end-card { text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 30px 34px; backdrop-filter: blur(14px); width: min(420px, 100%); }
-.end-card h2 { font-family: var(--round); font-size: 34px; margin: 8px 0 4px; }
-.rank { font-family: var(--round); font-size: 76px; font-weight: 700; line-height: 1; margin: 8px 0 12px; }
-.r-S { color: var(--amber); text-shadow: 0 0 30px rgba(255,196,107,.7); }
-.r-A { color: var(--mint); text-shadow: 0 0 24px rgba(111,255,208,.6); }
-.r-B { color: #9fd0ff; } .r-C { color: #c9d2e0; }
-.res { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--line); padding: 6px 2px; }
-.res span { color: var(--muted); }
-.end-card p { color: #cfdcf0; line-height: 1.7; font-size: 14px; }
-.end-btns { display: flex; gap: 10px; }
-.end-btns button { flex: 1; background: rgba(111,255,208,.12); border: 1px solid rgba(111,255,208,.5); color: #eafff7; border-radius: 12px; padding: 10px; font-size: 15px; }
-.end-btns button small { display: block; }
-
-.photo-hint { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); font-size: 12px; color: var(--muted); opacity: 0; transition: opacity .5s; }
-body.photo .photo-hint { opacity: .8; }
-
-/* ---------- touch ---------- */
-.joy { position: absolute; display: none; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.25); background: rgba(255,255,255,.05); }
-.joy i { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(111,255,208,.35); border: 1px solid rgba(111,255,208,.7); }
-.touch { display: none; position: absolute; right: 16px; bottom: 22px; grid-template-columns: 70px 70px; gap: 12px; }
-body.touch-ui.playing .touch { display: grid; }
-.touch button { width: 70px; height: 70px; border-radius: 50%; border: 1px solid rgba(255,255,255,.28); background: rgba(10,18,32,.5); color: #fff; font-size: 20px; font-weight: 700; line-height: 1.05; backdrop-filter: blur(6px); }
-.touch button small { font-size: 10px; font-weight: 400; }
-.touch button.down { background: rgba(111,255,208,.35); }
-body.touch-ui .help { display: none; }
-body.touch-ui .prompt { bottom: 190px; }
-
-@media (max-width: 640px) {
-	.top-left { left: 16px; top: 12px; padding: 10px 12px; width: calc(100vw - 32px - 150px); }
-	.obj { font-size: 13px; } .obj-sub { display: none; }
-	.list li { font-size: 12px; } .list li small { display: none; }
-	.top-right { right: 16px; top: 12px; min-width: 0; padding: 8px 10px; }
-	.stat { font-size: 12px; gap: 8px; } .bar { width: 54px; }
-}
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070c14">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="雨の夜、プリンを買いに、通りの向こうのコンビニまで。three.js で描いた、短い散歩のゲーム。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%230d1826'/%3E%3Cpath d='M20 6a10.500 10.500 0 1 0 6 14A8.500 8.500 0 1 1 20 6Z' fill='%23e6c375'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./css/ui.css">
+<script type="importmap">{"imports":{"three":"../../build/three.module.js","three/addons/":"../jsm/","@pixiv/three-vrm":"./vendor/three-vrm.module.min.js"}}</script>
 </head>
 <body>
 <div id="app"></div>
-<div id="hud"></div>
-<script type="importmap">{"imports":{"three":"../../build/three.module.js","three/addons/":"../jsm/"}}</script>
+<div id="ui">
+	<!-- Painted before any script has loaded; js/ui.js takes these two sections over. -->
+	<section class="title boot">
+		<h1 class="logo" aria-label="雨夜のコンビニ">
+			<svg viewBox="0 0 2110 4230" aria-hidden="true">
+				<path class="g" d="M1806 69 1828 41Q1834 33 1840 24Q1848 15 1854 8Q1860 0 1864 0Q1872 0 1914 32Q1956 63 1972 83Q1978 89 1978 95Q1978 100 1972 105Q1964 110 1952 110H1600Q1590 110 1584 116Q1578 121 1578 131V230Q1578 240 1584 246Q1590 251 1600 251H1776Q1792 251 1802 239L1816 221Q1820 215 1826 208Q1832 201 1837 196Q1842 190 1846 190Q1854 190 1891 218Q1928 245 1946 264Q1950 271 1950 275Q1950 283 1942 289L1932 294Q1924 298 1919 303Q1914 308 1914 317V800Q1914 840 1906 865Q1896 890 1869 906Q1842 923 1788 930H1786Q1768 930 1764 911Q1758 870 1744 854Q1732 842 1716 834Q1702 826 1676 820Q1656 817 1656 810Q1656 804 1678 804Q1706 806 1734 808Q1762 810 1780 810Q1792 810 1797 805Q1802 800 1802 789V300Q1802 290 1796 284Q1790 279 1780 279H1600Q1590 279 1584 284Q1578 290 1578 300V649Q1580 758 1586 869V874Q1586 887 1576 895Q1562 906 1538 914Q1516 922 1486 922Q1472 922 1463 916Q1454 910 1454 902Q1458 843 1462 788Q1464 732 1466 642V300Q1466 290 1460 284Q1454 279 1444 279H1264Q1254 279 1249 284Q1244 290 1244 300V650Q1246 760 1250 871V877Q1250 889 1244 896Q1230 910 1204 920Q1178 931 1152 931Q1140 931 1132 925Q1124 919 1124 911Q1128 852 1130 796Q1134 741 1134 651V401Q1134 303 1126 225V221Q1126 205 1138 205Q1144 205 1148 207L1240 246Q1252 251 1266 251H1444Q1454 251 1460 246Q1466 240 1466 230V131Q1466 121 1460 116Q1454 110 1444 110H1246Q1186 111 1114 121H1108Q1094 121 1088 108L1084 101Q1082 95 1082 89Q1082 83 1086 80Q1092 76 1100 77Q1134 80 1204 82H1782Q1798 82 1806 69ZM1270 349Q1270 345 1278 345L1290 347Q1364 360 1398 390Q1432 420 1432 454Q1432 477 1418 492Q1404 507 1382 507Q1368 507 1354 500Q1342 493 1340 477Q1332 450 1316 420Q1300 390 1280 367Q1270 353 1270 349ZM1602 348Q1606 346 1610 346Q1618 346 1622 347Q1698 360 1734 390Q1770 420 1770 454Q1770 476 1756 490Q1742 505 1720 505Q1706 505 1694 499Q1682 493 1676 477Q1668 450 1651 421Q1634 392 1612 368Q1598 351 1602 348ZM1268 561Q1272 559 1276 559L1288 561Q1362 578 1398 610Q1432 642 1432 677Q1432 700 1418 716Q1404 732 1382 732Q1366 732 1352 724Q1346 721 1342 716Q1340 710 1336 701Q1330 671 1313 639Q1296 607 1276 581Q1264 565 1268 561ZM1604 563Q1604 559 1612 559L1624 561Q1698 578 1731 609Q1764 640 1764 673Q1764 696 1750 712Q1734 728 1712 728Q1698 728 1682 720Q1676 716 1672 710Q1670 705 1668 696Q1662 667 1647 636Q1632 606 1614 581Q1604 570 1604 563Z"/>
+				<path class="g" d="M1800 1152 1822 1121Q1826 1113 1836 1100Q1844 1087 1850 1081Q1854 1075 1858 1075Q1866 1075 1908 1111Q1948 1147 1964 1168Q1970 1175 1970 1180Q1970 1185 1964 1190Q1956 1195 1944 1195H1644Q1630 1195 1630 1202Q1630 1210 1646 1216Q1698 1234 1698 1244Q1698 1247 1690 1251L1686 1252Q1670 1257 1664 1271L1646 1314Q1644 1320 1644 1325Q1644 1339 1662 1339H1750Q1766 1339 1776 1328L1794 1307Q1800 1302 1808 1292Q1816 1283 1822 1278Q1826 1274 1830 1274Q1838 1274 1874 1306Q1910 1338 1926 1360Q1930 1365 1930 1371Q1930 1379 1922 1383Q1918 1385 1910 1387Q1892 1391 1888 1407Q1834 1593 1734 1712Q1728 1719 1728 1726Q1728 1735 1740 1741Q1834 1793 1970 1819Q1990 1824 1990 1829Q1990 1832 1985 1835Q1980 1838 1974 1841Q1920 1866 1904 1932Q1900 1949 1886 1949L1878 1947Q1752 1900 1664 1812Q1656 1804 1650 1804Q1642 1804 1634 1810Q1526 1897 1366 1947Q1346 1953 1344 1947V1945Q1344 1940 1360 1932Q1496 1862 1592 1749Q1598 1741 1598 1733Q1598 1728 1592 1720Q1548 1649 1516 1552Q1512 1539 1500 1539Q1494 1539 1488 1546Q1434 1597 1380 1631Q1364 1641 1358 1636L1356 1632Q1356 1627 1366 1615Q1426 1541 1476 1437Q1526 1333 1554 1218L1556 1212Q1556 1204 1550 1199Q1544 1195 1536 1195H1390Q1374 1195 1374 1204Q1374 1208 1378 1212Q1382 1217 1388 1220Q1446 1246 1446 1256Q1446 1260 1436 1263L1432 1264Q1416 1268 1408 1281Q1366 1354 1322 1408Q1316 1415 1316 1421Q1316 1430 1328 1438Q1358 1460 1358 1470Q1358 1476 1350 1479Q1336 1486 1336 1503V1683Q1338 1792 1342 1903V1908Q1342 1922 1332 1928Q1316 1939 1292 1946Q1268 1954 1244 1954Q1230 1954 1221 1948Q1212 1942 1212 1934Q1216 1875 1220 1819Q1222 1764 1224 1674V1545Q1224 1527 1212 1527Q1206 1527 1198 1533Q1148 1571 1100 1601Q1084 1610 1078 1605Q1078 1604 1078 1602Q1078 1596 1088 1585Q1146 1516 1202 1419Q1258 1323 1296 1219Q1298 1213 1298 1210Q1298 1203 1294 1199Q1288 1195 1280 1195H1232Q1180 1196 1118 1206H1112Q1098 1206 1092 1193L1088 1185Q1086 1179 1086 1173Q1086 1167 1090 1163Q1096 1160 1104 1161Q1138 1164 1208 1166H1444Q1464 1166 1464 1145Q1462 1079 1458 1036V1034Q1458 1011 1482 1016Q1608 1042 1608 1056Q1608 1059 1600 1065L1596 1068Q1582 1078 1582 1093V1145Q1582 1155 1588 1160Q1594 1166 1604 1166H1776Q1792 1166 1800 1152ZM1612 1382 1606 1393Q1602 1399 1602 1404Q1602 1415 1616 1421Q1666 1439 1689 1465Q1712 1492 1712 1519Q1712 1542 1697 1558Q1682 1574 1660 1574Q1640 1574 1626 1563Q1614 1555 1612 1539Q1608 1500 1592 1461Q1586 1449 1578 1449Q1570 1449 1562 1459L1532 1497Q1526 1504 1526 1514Q1526 1520 1528 1526Q1568 1607 1628 1662Q1634 1668 1642 1668Q1652 1668 1658 1658Q1730 1543 1766 1391L1768 1385Q1768 1377 1762 1372Q1756 1368 1748 1368H1636Q1620 1368 1612 1382Z"/>
+				<path class="g" d="M1911 2410Q1911 2532 1842 2614Q1773 2695 1664 2733Q1554 2772 1428 2772Q1399 2772 1399 2767Q1399 2762 1416 2759Q1433 2756 1435 2756Q1539 2738 1622 2694Q1705 2649 1753 2576Q1802 2502 1802 2404Q1802 2284 1753 2216Q1704 2149 1642 2126Q1579 2103 1529 2103Q1515 2114 1520 2127Q1540 2189 1540 2244Q1540 2345 1505 2433Q1475 2507 1434 2568Q1393 2629 1353 2662Q1313 2696 1285 2696Q1249 2696 1215 2657Q1181 2618 1159 2557Q1137 2497 1137 2440Q1137 2330 1197 2245Q1257 2161 1350 2116Q1443 2072 1541 2072Q1630 2072 1715 2107Q1800 2141 1855 2217Q1911 2293 1911 2410ZM1497 2124Q1493 2105 1474 2108Q1400 2121 1342 2165Q1283 2208 1250 2272Q1217 2336 1217 2405Q1217 2457 1230 2493Q1244 2530 1263 2548Q1281 2567 1293 2567Q1334 2567 1411 2453Q1460 2378 1481 2314Q1503 2250 1503 2176Q1503 2144 1497 2124Z"/>
+				<path class="g" d="M816 1132Q816 1143 810 1152Q804 1160 792 1171Q776 1186 772 1197L750 1273Q740 1305 714 1400Q712 1403 712 1408Q712 1420 728 1426Q750 1433 764 1446Q778 1459 778 1475Q778 1489 760 1500Q740 1511 710 1511Q696 1511 672 1508Q612 1503 590 1503Q516 1503 430 1515Q344 1527 274 1548Q270 1549 266 1549Q246 1549 223 1528Q200 1507 185 1479Q170 1451 170 1434Q170 1416 176 1416Q180 1416 184 1420Q206 1439 223 1444Q240 1449 280 1449Q328 1449 446 1436Q472 1434 528 1426Q586 1418 614 1416Q632 1415 636 1397Q660 1280 660 1187Q660 1171 656 1164Q652 1158 638 1158Q626 1158 554 1168Q482 1179 408 1194Q334 1208 300 1219Q282 1225 266 1225Q234 1225 204 1200Q174 1174 160 1133Q156 1122 156 1116Q156 1108 162 1108Q168 1108 180 1114Q196 1124 214 1127Q232 1130 262 1130Q306 1130 436 1117Q566 1104 600 1094Q630 1085 654 1064Q656 1063 660 1059Q664 1055 668 1054Q672 1052 678 1052Q688 1052 723 1066Q758 1081 788 1099Q816 1117 816 1132Z"/>
+				<path class="g" d="M300 1838Q272 1793 232 1758Q190 1724 148 1718Q130 1717 130 1711Q130 1705 158 1702Q186 1699 212 1699Q258 1699 300 1708Q342 1717 370 1736Q390 1751 404 1774Q418 1796 418 1818Q418 1843 402 1862Q388 1880 362 1880Q346 1880 329 1869Q312 1858 300 1838ZM154 2187Q154 2167 158 2154Q160 2140 164 2140Q168 2140 175 2152Q182 2165 194 2178Q204 2189 220 2198Q236 2206 254 2206Q288 2206 380 2154Q472 2102 600 1998Q728 1895 864 1751Q872 1740 878 1740Q882 1740 882 1744Q882 1748 878 1754Q874 1761 874 1763Q762 1935 632 2070Q502 2204 390 2276Q388 2277 372 2287Q362 2294 352 2302Q342 2310 330 2323Q312 2343 292 2343Q266 2343 238 2324Q210 2305 188 2278Q166 2250 160 2226Q154 2204 154 2187Z"/>
+				<path class="g" d="M878 2566Q878 2587 866 2599Q854 2611 836 2611Q808 2611 792 2584Q768 2549 752 2531Q734 2513 708 2500Q700 2495 689 2490Q678 2484 678 2481Q678 2473 720 2473Q780 2473 829 2496Q878 2520 878 2566ZM728 3138Q728 3175 647 3186Q566 3196 462 3196Q368 3196 320 3182Q270 3168 248 3129Q226 3090 226 3013Q226 2990 228 2920Q230 2826 230 2760Q232 2741 232 2709Q232 2660 222 2629Q212 2598 186 2583Q180 2579 171 2575Q162 2571 162 2567Q162 2562 184 2552Q208 2543 230 2543Q250 2543 282 2560Q314 2577 346 2616Q356 2629 356 2638Q356 2646 348 2660Q342 2669 338 2680Q332 2692 330 2706Q322 2758 318 2841V2843Q318 2860 332 2860Q338 2860 344 2856Q470 2785 510 2719Q516 2710 516 2705Q516 2697 508 2692Q500 2687 480 2681Q472 2679 472 2675Q472 2670 480 2668Q504 2662 534 2662Q562 2662 582 2668Q602 2673 604 2674Q630 2683 654 2704Q678 2725 678 2743Q678 2755 670 2760Q662 2766 642 2773L618 2783Q558 2813 484 2842Q410 2870 336 2890Q318 2896 318 2914V2949Q318 3002 318 3023Q320 3072 349 3088Q378 3105 436 3105Q516 3105 572 3089Q592 3082 594 3081Q616 3073 630 3073Q646 3073 670 3082Q694 3092 710 3107Q728 3122 728 3138ZM782 2666Q782 2690 767 2702Q752 2713 734 2713Q700 2713 686 2679Q670 2645 654 2622Q638 2598 612 2576L598 2567Q592 2564 592 2559Q592 2554 598 2553H604Q630 2553 672 2565Q714 2577 748 2602Q782 2628 782 2666Z"/>
+				<path class="g" d="M324 3507Q300 3507 282 3496Q264 3486 244 3460Q232 3446 226 3429Q220 3412 220 3401Q220 3394 224 3394Q226 3394 236 3400Q248 3410 272 3415Q294 3420 316 3420Q360 3420 482 3399Q518 3393 546 3386Q552 3385 574 3377Q604 3366 624 3366Q642 3366 669 3376Q696 3386 714 3402Q732 3419 732 3437Q732 3458 720 3466Q706 3473 678 3473Q656 3473 646 3472L610 3471Q550 3471 398 3495L354 3502Q348 3503 340 3505Q330 3507 324 3507ZM212 3809Q174 3809 128 3758Q110 3739 102 3716Q92 3693 92 3676Q92 3668 94 3664Q96 3660 100 3660Q102 3660 111 3668Q120 3675 128 3681Q146 3691 174 3698Q200 3704 228 3704Q260 3704 578 3668L624 3663Q670 3658 704 3643Q718 3636 726 3636Q748 3636 787 3650Q826 3665 857 3688Q888 3710 888 3734Q888 3749 879 3760Q870 3770 844 3770Q818 3770 742 3756Q700 3747 650 3747Q608 3747 486 3757L462 3759Q378 3767 328 3778Q278 3789 242 3803Q224 3809 212 3809Z"/>
+				<path class="g r" d="M1130 3560 1160 3484H1166L1196 3560H1189L1180 3537H1146L1137 3560ZM1149 3531H1178L1163 3494ZM1246 3560V3484H1252L1278 3523L1304 3484H1311V3560H1304V3496L1280 3532H1276L1252 3496V3560ZM1360 3560 1390 3484H1396L1426 3560H1419L1410 3537H1376L1367 3560ZM1378 3531H1408L1393 3494ZM1495 3560V3528L1469 3484H1477L1498 3520L1519 3484H1526L1501 3528V3560ZM1607 3561Q1597 3561 1589 3557Q1581 3552 1577 3543Q1573 3534 1573 3522Q1573 3510 1577 3501Q1581 3493 1589 3488Q1597 3483 1607 3483Q1617 3483 1625 3488Q1633 3493 1637 3501Q1642 3510 1642 3522Q1642 3534 1637 3543Q1633 3552 1625 3557Q1617 3561 1607 3561ZM1607 3555Q1615 3555 1621 3551Q1628 3547 1631 3540Q1635 3532 1635 3522Q1635 3512 1631 3505Q1628 3497 1621 3493Q1615 3489 1607 3489Q1599 3489 1593 3493Q1587 3497 1583 3505Q1579 3512 1579 3522Q1579 3532 1583 3540Q1587 3547 1593 3551Q1599 3555 1607 3555ZM1137 3760V3684H1144L1186 3748V3684H1193V3760H1187L1144 3696V3760ZM1280 3761Q1269 3761 1262 3757Q1254 3752 1250 3743Q1245 3734 1245 3722Q1245 3710 1250 3701Q1254 3693 1262 3688Q1269 3683 1280 3683Q1290 3683 1298 3688Q1305 3693 1310 3701Q1314 3710 1314 3722Q1314 3734 1310 3743Q1305 3752 1298 3757Q1290 3761 1280 3761ZM1280 3755Q1288 3755 1294 3751Q1300 3747 1304 3740Q1307 3732 1307 3722Q1307 3712 1304 3705Q1300 3697 1294 3693Q1288 3689 1280 3689Q1272 3689 1265 3693Q1259 3697 1256 3705Q1252 3712 1252 3722Q1252 3732 1256 3740Q1259 3747 1265 3751Q1272 3755 1280 3755ZM1434 3760V3684H1441V3718L1477 3684H1486L1447 3720L1489 3760H1480L1441 3722V3760ZM1568 3761Q1558 3761 1550 3757Q1543 3752 1538 3743Q1534 3734 1534 3722Q1534 3710 1538 3701Q1543 3693 1550 3688Q1558 3683 1568 3683Q1579 3683 1586 3688Q1594 3693 1598 3701Q1603 3710 1603 3722Q1603 3734 1598 3743Q1594 3752 1586 3757Q1579 3761 1568 3761ZM1568 3755Q1576 3755 1583 3751Q1589 3747 1592 3740Q1596 3732 1596 3722Q1596 3712 1592 3705Q1589 3697 1583 3693Q1576 3689 1568 3689Q1560 3689 1554 3693Q1548 3697 1544 3705Q1541 3712 1541 3722Q1541 3732 1544 3740Q1548 3747 1554 3751Q1560 3755 1568 3755ZM1655 3760V3684H1661L1704 3748V3684H1711V3760H1704L1661 3696V3760ZM1767 3760V3684H1795Q1805 3684 1811 3689Q1816 3694 1816 3704Q1816 3710 1813 3714Q1810 3718 1805 3720Q1812 3722 1816 3727Q1820 3733 1820 3740Q1820 3750 1814 3755Q1808 3760 1796 3760ZM1774 3754H1796Q1805 3754 1809 3750Q1813 3746 1813 3739Q1813 3732 1808 3728Q1803 3724 1795 3724H1774ZM1774 3717H1795Q1802 3717 1805 3714Q1809 3710 1809 3704Q1809 3697 1805 3694Q1802 3691 1794 3691H1774ZM1873 3760V3684H1880V3760ZM1936 3760V3684H1942L1985 3748V3684H1992V3760H1985L1942 3696V3760ZM2048 3760V3684H2054V3760Z"/>
+				<g class="wet"><path d="M150 3952Q312 3935 475 3940T800 3952Q638 3969 475 3964T150 3952Z"/><path d="M232 4040Q334 4025 436 4030T640 4040Q538 4055 436 4050T232 4040ZM722 4046Q757 4036 792 4039T862 4046Q827 4056 792 4053T722 4046Z"/><path d="M300 4124Q401 4112 502 4116T704 4124Q603 4136 502 4132T300 4124Z"/><path d="M402 4200Q454 4190 507 4193T612 4200Q560 4210 507 4207T402 4200Z"/></g>
+			</svg>
+		</h1>
+		<div class="ti-side">
+			<div class="ti-load"><i></i></div>
+		</div>
+	</section>
+	<section class="fail" hidden>
+		<div class="sheet">
+			<p class="fail-sign">準備中</p>
+			<h2 class="fail-title">お店の明かりが、つきませんでした<small lang="zh-Hant">店裡的燈沒有亮起來</small><small lang="en">The page could not load</small></h2>
+			<p class="fail-detail"></p>
+			<button class="fail-retry" type="button">もう一度ためす<small lang="zh-Hant">再試一次</small></button>
+		</div>
+	</section>
+</div>
+<noscript><p class="noscript">このゲームには JavaScript が必要です。<br><span lang="zh-Hant">這個遊戲需要 JavaScript。</span></p></noscript>
 <script>
-// visible fallback when the module graph or WebGL fails, instead of a silent black screen
+// Until js/ui.js is alive, a failed download would leave a silent dark page. Put the notice up instead.
 ( function () {
-	function show( msg ) {
-		if ( window.game || document.getElementById( 'bootError' ) ) return;
-		var d = document.createElement( 'div' );
-		d.id = 'bootError';
-		d.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:#070d18;color:#e9f0fb;font:15px/1.7 sans-serif;text-align:center;z-index:9';
-		d.innerHTML = '<div><b style="font-size:20px">雨夜のコンビニ</b><br>ゲームを読み込めませんでした　遊戲載入失敗<br><small style="opacity:.7">' + String( msg ).replace( /[<&]/g, '' ).slice( 0, 240 ) + '</small></div>';
-		document.body.appendChild( d );
+
+	var root = document.documentElement, sheet = document.querySelector( '#ui .fail' );
+
+	function onError( e ) {
+
+		if ( root.dataset.ui === 'on' ) return;
+		var src = e.target && ( e.target.src || e.target.href );
+		sheet.hidden = false;
+		sheet.classList.add( 'in' );
+		sheet.querySelector( '.fail-detail' ).textContent = src ? src.slice( 0, 5 ) === 'data:' ? '' : src.split( '/' ).pop() : e.message || '';
+		sheet.querySelector( '.fail-retry' ).onclick = function () { location.reload(); };
+
 	}
-	addEventListener( 'error', function ( e ) { show( e.message || ( e.target && e.target.src ) || 'script error' ); }, true );
-	addEventListener( 'unhandledrejection', function ( e ) { show( e.reason && e.reason.message || e.reason ); } );
-	setTimeout( function () { if ( ! window.game ) show( 'timeout (WebGL / network)' ); }, 45000 );
+
+	addEventListener( 'error', onError, true );
+
 } )();
 </script>
 <script type="module" src="./js/main.js"></script>
