@@ -93,7 +93,7 @@ const BODY_VERT = /* glsl */`
 		vDet = vec4( 0.0 ); vPar = vec4( 1.0, 0.0, 0.0, 0.10 ); vShade = vec3( 0.96, 0.84, 0.85 ); vFx = vec4( aFx.x, 0.75, 0.0, 0.25 );
 		if ( m == 0 && position.y > 0.5 && position.y < 0.95 ) { float k = smoothstep( 0.605, 0.665, position.y ); vTint = mix( vTint, vec3( 0.0170, 0.0245, 0.0500 ), k ); vShade = mix( vShade, vec3( 0.60, 0.64, 0.86 ), k ); vFx.xy *= 1.0 - 0.5 * k; } // under the skirt there is only the dark lining
 		if ( m == 1 ) { vDet.x = 1.0; vPar = vec4( 21.0, 0.0011, 0.34, 0.055 ); vShade = vec3( 0.74, 0.745, 0.80 ); vFx.yw = vec2( 0.9, 0.9 ); }
-		else if ( m == 2 ) { vDet.y = 1.0; vPar = vec4( 11.0, 0.0005, 0.22, 0.05 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx.yw = vec2( 0.34 * smoothstep( 0.55, 0.95, aFx.x ), 1.0 ); }
+		else if ( m == 2 ) { vTint *= vec3( 0.80, 0.70, 0.56 ); vDet.y = 1.0; vPar = vec4( 11.0, 0.0005, 0.22, 0.05 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx.yw = vec2( 0.34 * smoothstep( 0.55, 0.95, aFx.x ), 1.0 ); }
 		else if ( m == 3 ) { vDet.z = 1.0; vPar = vec4( 22.0, 0.0008, 0.50, 0.06 ); vShade = vec3( 0.62, 0.66, 0.82 ); vFx.yw = vec2( 0.8, 1.0 ); }
 		else if ( m == 4 ) { vPar.w = 0.04; vShade = vec3( 0.68, 0.72, 0.86 ); }
 		else if ( m == 5 ) { vPar.w = 0.05; vShade = vec3( 0.66, 0.70, 0.82 ); vFx.yzw = vec3( 0.9, 0.12, 0.6 ); }

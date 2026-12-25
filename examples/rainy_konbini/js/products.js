@@ -79,10 +79,10 @@ const lerpRow = ( rows, v ) => {
 
 // pillow bag: silhouette pinched like the photo, flat welded seals at both ends
 const BAG_EDGE = [ [ 0, 0 ], [ 0.08, 0.012 ], [ 0.17, 0.03 ], [ 0.27, 0.048 ], [ 0.75, 0.05 ], [ 0.85, 0.028 ], [ 0.93, 0.01 ], [ 1, 0 ] ];
-function bag( rect, W, H, D, lod = 0 ) {
+function bag( rect, W, H, D, lod = 0, back = ! lod ) {
 
 	const s = new Shape(), nx = lod > 1 ? 2 : 6, ys = lod > 1 ? [ 0, 0.12, 0.5, 0.88, 1 ] : [ 0, 0.055, 0.12, 0.24, 0.42, 0.6, 0.78, 0.885, 0.945, 1 ];
-	for ( const side of lod ? [ 1 ] : [ 1, - 1 ] ) {
+	for ( const side of back ? [ 1, - 1 ] : [ 1 ] ) {
 
 		const base = s.ao.length;
 		for ( const v of ys ) for ( let i = 0; i <= nx; i ++ ) {
@@ -112,12 +112,12 @@ function bag( rect, W, H, D, lod = 0 ) {
 }
 
 // carton: the photo shows a sliver of the lid (top 4.5 %), which goes on the lid
-function box( rect, W, H, D, lod = 0 ) {
+function box( rect, W, H, D, lod = 0, back = ! lod ) {
 
 	const s = new Shape(), t = 0.045, x = W / 2, z = D / 2, e = 0.012;
 	const f = ( pts, ao ) => s.quad( ...pts.map( ( p, k ) => s.v( p[ 0 ], p[ 1 ], p[ 2 ], p[ 3 ], p[ 4 ], ao[ k ] ) ) );
 	f( [ [ - x, 0, z, 0, 0 ], [ x, 0, z, 1, 0 ], [ x, H, z, 1, 1 - t ], [ - x, H, z, 0, 1 - t ] ], [ 0.75, 0.75, 1, 1 ] );
-	if ( lod < 1 ) f( [ [ x, 0, - z, 0, 0 ], [ - x, 0, - z, 1, 0 ], [ - x, H, - z, 1, 1 - t ], [ x, H, - z, 0, 1 - t ] ], [ 0.5, 0.5, 0.6, 0.6 ] );
+	if ( back ) f( [ [ x, 0, - z, 0, 0 ], [ - x, 0, - z, 1, 0 ], [ - x, H, - z, 1, 1 - t ], [ x, H, - z, 0, 1 - t ] ], [ 0.5, 0.5, 0.6, 0.6 ] );
 	if ( lod < 2 ) f( [ [ x, 0, z, 1 - e, 0 ], [ x, 0, - z, 0.9, 0 ], [ x, H, - z, 0.9, 1 - t ], [ x, H, z, 1 - e, 1 - t ] ], [ 0.65, 0.5, 0.65, 0.85 ] );
 	if ( lod < 2 ) f( [ [ - x, 0, - z, 0.1, 0 ], [ - x, 0, z, e, 0 ], [ - x, H, z, e, 1 - t ], [ - x, H, - z, 0.1, 1 - t ] ], [ 0.5, 0.65, 0.85, 0.65 ] );
 	f( [ [ - x, H, z, 0.06, 1 - t ], [ x, H, z, 0.94, 1 - t ], [ x, H, - z, 0.94, 0.995 ], [ - x, H, - z, 0.06, 0.995 ] ], [ 1, 1, 0.8, 0.8 ] );
@@ -126,10 +126,10 @@ function box( rect, W, H, D, lod = 0 ) {
 }
 
 // turned bodies: the photo is projected from the front and mirrored on the back
-function lathe( rect, prof, W, H, seg, lod = 0 ) {
+function lathe( rect, prof, W, H, seg, lod = 0, back = ! lod ) {
 
-	const s = new Shape(), D = W, arc = lod ? Math.PI * 1.1 : Math.PI * 2;
-	if ( lod ) seg = lod > 1 ? 4 : 7;
+	const s = new Shape(), D = W, arc = back ? Math.PI * 2 : Math.PI * 1.1;
+	if ( lod ) seg = ( lod > 1 ? 4 : 7 ) + ( back ? 3 : 0 );
 	if ( lod > 1 ) prof = prof.filter( ( p, i ) => i % 2 || i === prof.length - 1 );
 	for ( const [ r, y ] of prof ) for ( let k = 0; k <= seg; k ++ ) {
 
@@ -246,21 +246,24 @@ function dessertCup( rect, W, Hpic, elev, lod = 0 ) {
 
 }
 
-/** Geometry template: front faces +Z, origin at the bottom centre. lod 0 = loose item, 1 = front of a shelf, 2 = behind it. */
-export function productShape( name, lod = 0 ) {
+/**
+ * Geometry template: front faces +Z, origin at the bottom centre. lod 0 = loose item, 1 = front of a shelf, 2 = behind it.
+ * Goods on a shelf have no back; `back` gives them one where the camera can look over the shelf.
+ */
+export function productShape( name, lod = 0, back = ! lod ) {
 
-	const id = name + lod;
+	const id = name + lod + ( back ? 'b' : '' );
 	if ( cache.has( id ) ) return cache.get( id );
 	const r = PRODUCTS[ name ];
 	if ( ! r ) throw new Error( 'unknown product ' + name );
 	const grp = r[ 4 ], asp = r[ 3 ] / r[ 2 ]; // height / width of the picture
 	let g;
-	if ( grp === 'bags' ) g = bag( r, W_BAG, W_BAG * asp, 0.062, lod );
-	else if ( grp === 'boxes' ) g = box( r, W_BOX, W_BOX * asp * 0.955, 0.042, lod );
-	else if ( grp === 'cups' ) g = lathe( r, P_CUP, W_CUP, W_CUP * asp, 14, lod );
+	if ( grp === 'bags' ) g = bag( r, W_BAG, W_BAG * asp, 0.062, lod, back );
+	else if ( grp === 'boxes' ) g = box( r, W_BOX, W_BOX * asp * 0.955, 0.042, lod, back );
+	else if ( grp === 'cups' ) g = lathe( r, P_CUP, W_CUP, W_CUP * asp, 14, lod, back );
 	else if ( grp === 'lids' ) g = lid( r, W_CUP * 0.472, lod );
-	else if ( grp === 'drinks' ) g = lathe( r, P_BOTTLE, H_BOTTLE / asp, H_BOTTLE, 12, lod );
-	else if ( grp === 'cans' ) g = lathe( r, P_CAN, H_CAN / asp, H_CAN, 12, lod );
+	else if ( grp === 'drinks' ) g = lathe( r, P_BOTTLE, H_BOTTLE / asp, H_BOTTLE, 12, lod, back );
+	else if ( grp === 'cans' ) g = lathe( r, P_CAN, H_CAN / asp, H_CAN, 12, lod, back );
 	else {
 
 		const W = CHILLED[ name ];
@@ -288,9 +291,9 @@ export class ProductBatch {
 	}
 
 	/** shade: 0..1 multiplies the vertex colour (rows further back on a shelf are darker). */
-	add( name, matrix, shade = 1, lod = 0 ) {
+	add( name, matrix, shade = 1, lod = 0, back = ! lod ) {
 
-		const g = productShape( name, lod );
+		const g = productShape( name, lod, back );
 		this.items.push( [ g, matrix, shade ] );
 		this.nv += g.ao.length; this.ni += g.idx.length;
 		return g;
@@ -298,9 +301,9 @@ export class ProductBatch {
 	}
 
 	/** cup noodles come with their printed lid */
-	cup( kind, matrix, shade = 1, lod = 0 ) {
+	cup( kind, matrix, shade = 1, lod = 0, back = ! lod ) {
 
-		const g = this.add( 'cup_' + kind, matrix, shade, lod );
+		const g = this.add( 'cup_' + kind, matrix, shade, lod, back );
 		this.add( 'lid_' + kind, matrix.clone().multiply( new THREE.Matrix4().makeTranslation( 0, g.h * 0.948, 0 ) ), shade, lod );
 		return g;
 

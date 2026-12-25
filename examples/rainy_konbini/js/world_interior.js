@@ -90,7 +90,7 @@ export function buildInterior( ctx ) {
 	 * Fill one shelf. place( s, depth, y ) → matrix for a piece whose centre is `s` along the shelf and `depth` behind its edge.
 	 * Shops face up two or three of the same thing side by side; here and there one has been sold.
 	 */
-	const stock = ( P, next, s0, s1, place, { rows = 2, gap = 0.007, sold = 0.05, shade = 1, stack = 1, facings = [ 2, 3 ], len = false } = {} ) => {
+	const stock = ( P, next, s0, s1, place, { rows = 2, gap = 0.007, sold = 0.05, shade = 1, stack = 1, facings = [ 2, 3 ], open = false } = {} ) => {
 
 		let s = s0;
 		while ( s < s1 - 0.03 ) {
@@ -104,8 +104,8 @@ export function buildInterior( ctx ) {
 				for ( let r = taken; r < rows; r ++ ) for ( let u = 0; u < ( r === 0 ? stack : stack ); u ++ ) {
 
 					const back = r > 0, m = place( s + w / 2 + ( R() - 0.5 ) * 0.005, 0.012 + g.d / 2 + r * ( g.d + 0.006 ), u * g.h, ( R() - 0.5 ) * 0.07 );
-					if ( cup ) P.cup( name.slice( 4 ), m, shade * ( back ? 0.62 : 1 ), back ? 2 : 1 );
-					else P.add( name, m, shade * ( back ? 0.62 : 1 ), back ? 2 : 1 );
+					const dim = shade * ( back ? open ? 0.85 : 0.62 : 1 ); // `open`: nothing above, so it is lit and seen from behind as well
+					if ( cup ) P.cup( name.slice( 4 ), m, dim, back ? 2 : 1, open ); else P.add( name, m, dim, back ? 2 : 1, open );
 
 				}
 
@@ -114,8 +114,6 @@ export function buildInterior( ctx ) {
 			}
 
 		}
-
-		void len;
 
 	};
 
@@ -169,7 +167,7 @@ export function buildInterior( ctx ) {
 			for ( const [ side, def ] of [ [ - 1, left ], [ 1, right ] ] ) {
 
 				const next = pool( def[ 1 ][ i ] ), ed = i ? 0.405 : 0.445;
-				stock( batches.dry, next, Z0 + 0.03, Z1 - 0.03, ( s, d, u, j ) => M( cx + side * ( ed - d ), y + u, side > 0 ? Z0 + Z1 - s : s, 0, side * Math.PI / 2 + j, 0 ), { shade: LSHADE[ i ], stack: def[ 2 ] ? def[ 2 ][ i ] : 1 } );
+				stock( batches.dry, next, Z0 + 0.03, Z1 - 0.03, ( s, d, u, j ) => M( cx + side * ( ed - d ), y + u, side > 0 ? Z0 + Z1 - s : s, 0, side * Math.PI / 2 + j, 0 ), { shade: LSHADE[ i ], stack: def[ 2 ] ? def[ 2 ][ i ] : 1, open: i === 3 } );
 
 			}
 
@@ -184,7 +182,7 @@ export function buildInterior( ctx ) {
 
 				k.bx( X.paint, SHELF, cx - 0.45, cx + 0.45, y - 0.018, y, Math.min( z, zf ), Math.max( z, zf ) );
 				priceRail( def[ 0 ], dir, zf + s * 0.003, cx - 0.45, cx + 0.45, y - 0.016 );
-				stock( batches.dry, pool( def[ 1 ][ i % def[ 1 ].length ] ), cx - 0.44, cx + 0.44, ( t, d, u, j ) => M( s > 0 ? t : 2 * cx - t, y + u, zf - s * d, 0, ( s > 0 ? 0 : Math.PI ) + j, 0 ), { shade: LSHADE[ i ], facings: [ 3, 5 ], stack: def[ 2 ] || 1 } );
+				stock( batches.dry, pool( def[ 1 ][ i % def[ 1 ].length ] ), cx - 0.44, cx + 0.44, ( t, d, u, j ) => M( s > 0 ? t : 2 * cx - t, y + u, zf - s * d, 0, ( s > 0 ? 0 : Math.PI ) + j, 0 ), { shade: LSHADE[ i ], facings: [ 3, 5 ], stack: def[ 2 ] || 1, open: i === 3 } );
 
 			} );
 			if ( s < 0 ) continue; // no board at the back: it would stand in front of the drinks

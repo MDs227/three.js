@@ -224,9 +224,9 @@ export function buildStreet( ctx ) {
 
 	const ZEL = [ 20, 36, 548, 917 ], CAM = [ 508, 242, 1044, 917 ], GIN = [ 1028, 40, 1380, 917 ], HEDGE = [ 34, 1048, 970, 1290 ], BUSH = [ 1042, 1022, 1348, 1300 ];
 	const tree = ( r, h, x, z, a = 0.2, col = 0xffffff ) => { card( r, h, x, z, a, col ); card( r, h * 0.96, x, z + 0.05, a + Math.PI / 2, col ); };
-	tree( ZEL, 8.6, - 12.2, - 4.0, 0.15, 0x6a706e ); tree( CAM, 5.6, - 17.4, - 3.6, - 0.3, 0x5c6361 ); tree( CAM, 4.4, - 9.4, - 3.9, 0.4, 0x565d5b );
+	tree( ZEL, 8.6, - 12.2, - 4.0, 0.15, 0x6a706e ); tree( CAM, 5.6, - 17.4, - 3.6, - 0.3, 0x5c6361 ); tree( CAM, 4.4, - 10.1, - 3.9, 0.7, 0x565d5b ); // nothing may reach x = -8: the wall of the shop is thin
 	tree( ZEL, 9.4, - 23.5, 3.4, 0.5, 0x545b5a );
-	for ( let x = - 19; x < - 9.4; x += 3.1 ) card( HEDGE, 0.95, x + 1.4, - 1.98, 0, 0x676e6b, 1.0 );
+	for ( const x of [ - 17.6, - 14.5, - 11.4, - 10.45 ] ) card( HEDGE, 0.95, x, - 1.98, 0, 0x676e6b, 1.0 );
 	for ( const [ x, z, h ] of [ [ - 20.6, 8.0, 0.9 ], [ - 21.6, 8.1, 0.7 ], [ 13.2, 3.1, 0.75 ], [ 18.6, 3.0, 0.7 ] ] ) card( BUSH, h, x, z, 0, 0x6f7673 );
 	tree( GIN, 6.4, 30, 9.6, 0.2, 0x605c56 );
 
