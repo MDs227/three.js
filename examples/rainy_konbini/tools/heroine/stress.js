@@ -65,7 +65,7 @@ export class Hem {
 	seen( az, el = 0 ) {
 
 		const g = this.H.mBody.geometry, P = g.attributes.position.count, m = g.attributes.aMat.array, I = g.index.array, px = 0.006, W = 130, n = W * W, h = this.H.B.hips.p;
-		if ( ! this.X ) { this.X = new Float32Array( P * 3 ); this.Z = new Float32Array( n ); this.K = new Uint8Array( n ); this.sel = []; const y = g.attributes.position.array; for ( let i = 0; i < I.length; i += 3 ) if ( y[ I[ i ] * 3 + 1 ] > 0.25 && y[ I[ i ] * 3 + 1 ] < 1.1 && Math.abs( y[ I[ i ] * 3 ] ) < 0.33 ) this.sel.push( i ); }
+		if ( ! this.X ) { this.X = new Float32Array( P * 3 ); this.Z = new Float32Array( n ); this.K = new Uint8Array( n ); this.sel = []; const y = g.attributes.position.array; for ( let i = 0; i < I.length; i += 3 ) if ( y[ I[ i ] * 3 + 1 ] > - 1 && y[ I[ i ] * 3 + 1 ] < 1.1 && Math.abs( y[ I[ i ] * 3 ] ) < 0.33 ) this.sel.push( i ); }
 		if ( this.at !== this.H.time ) { this.at = this.H.time; for ( let i = 0; i < P; i ++ ) { this.skinned( i, _a ); this.X[ i * 3 ] = _a.x - h.x; this.X[ i * 3 + 1 ] = _a.y - h.y; this.X[ i * 3 + 2 ] = _a.z - h.z; } }
 		const X = this.X, Z = this.Z.fill( - 9 ), K = this.K.fill( 255 ), a = az * Math.PI / 180, e = el * Math.PI / 180, r = [ Math.cos( a ), 0, - Math.sin( a ) ], f = [ Math.sin( a ) * Math.cos( e ), Math.sin( e ), Math.cos( a ) * Math.cos( e ) ], u = [ - Math.sin( a ) * Math.sin( e ), Math.cos( e ), - Math.cos( a ) * Math.sin( e ) ];
 		const S = i => { const x = X[ i * 3 ], y = X[ i * 3 + 1 ], z = X[ i * 3 + 2 ]; return [ ( x * r[ 0 ] + z * r[ 2 ] ) / px + W / 2, ( x * u[ 0 ] + y * u[ 1 ] + z * u[ 2 ] ) / px + W * 0.6, x * f[ 0 ] + y * f[ 1 ] + z * f[ 2 ] ]; };

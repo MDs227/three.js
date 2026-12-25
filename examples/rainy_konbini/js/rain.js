@@ -111,9 +111,9 @@ export class Rain {
 
 		// ---- where they land
 		this.splashes = add( 'splashes', quad( nSplash, rand( nSplash ) ), /* glsl */`
-			attribute vec4 aSeed; varying vec3 vC; varying vec3 vUv;
+			attribute vec4 aSeed; varying vec3 vC; varying vec3 vUv; varying vec3 vS;
 			void main() {
-				float life = 0.20 + 0.10 * aSeed.z, k = uTime / life + aSeed.w * 13.0, n = floor( k ), a = k - n;
+				float life = 0.22 + 0.12 * aSeed.z, k = uTime / life + aSeed.w * 13.0, n = floor( k ), a = k - n;
 				vec2 r = vec2( hash1( n * 1.31 + aSeed.x * 71.0 ), hash1( n * 2.17 + aSeed.y * 53.0 ) ) - 0.5;
 				vec2 c = floor( uCam.xz / 15.0 + 0.5 - r ) * 15.0 + r * 15.0; // stays put while the camera moves
 				vec3 p = vec3( c.x, 0.004, c.y );
@@ -123,25 +123,26 @@ export class Rain {
 				gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
 				float dist = distance( p, uCam );
 				if ( hash1( aSeed.w * 17.0 ) > uLevel || sheltered( p ) || z > 25.7 ) return;
-				float s = 0.020 + 0.022 * aSeed.z, fade = smoothstep( 8.6, 5.0, dist );
+				float s = 0.022 + 0.026 * aSeed.z * aSeed.z, fade = smoothstep( 8.6, 5.0, dist );
 				if ( fade <= 0.0 ) return;
-				vC = ( dropLight( p + vec3( 0.0, 0.3, 0.0 ) ) * 1.1 ) * fade * uGain;
+				vS = vec3( r * 40.0, uPixel.x * dist / s * 0.55 );
+				vC = ( dropLight( p + vec3( 0.0, 0.3, 0.0 ) ) * 1.7 ) * fade * uGain;
 				vec4 v = viewMatrix * vec4( p, 1.0 );
 				v.xy += vec2( position.x, position.y * 1.5 ) * s;
 				gl_Position = projectionMatrix * v;
 			}`, /* glsl */`
-			varying vec3 vC; varying vec3 vUv;
+			varying vec3 vC; varying vec3 vUv; varying vec3 vS;
 			void main() {
 				float a = vUv.z, v = 0.0;
-				for ( int i = 0; i < 5; i ++ ) {
-					float t = float( i ) / 4.0 * 2.0 - 1.0;
-					vec2 q = vec2( t * ( 0.15 + 0.8 * a ), ( 1.0 - t * t * 0.35 ) * 3.2 * a * ( 1.0 - a ) );
-					vec2 d = ( vUv.xy - q ) * vec2( 1.0, 1.5 );
-					v += smoothstep( 0.16, 0.02, length( d ) );
+				for ( int i = 0; i < 7; i ++ ) { // no two alike: every droplet has its own way, height and size
+					vec2 h = fract( sin( vec2( float( i ) * 12.98 + vS.x, float( i ) * 37.71 + vS.y ) ) * 4375.85 );
+					float x = h.x * 2.0 - 1.0, up = 1.1 + 2.3 * h.y * ( 1.0 - 0.45 * abs( x ) ), t = a * ( 0.8 + 0.5 * h.y );
+					vec2 q = vec2( x * ( 0.10 + 0.80 * t ), up * t - 3.1 * t * t ), w = normalize( vec2( x * 0.8, up - 6.2 * t ) ), d = vUv.xy - q;
+					float s = 0.040 + 0.075 * h.x * h.y, r = max( s, vS.z );
+					v += step( 0.0, q.y ) * smoothstep( 1.0, 0.15, length( vec2( dot( d, w ) * 0.6, dot( d, vec2( - w.y, w.x ) ) ) ) / r ) * s * s / ( r * r );
 				}
-				vec2 e = vec2( vUv.x, vUv.y * 5.0 );
-				v += 0.5 * smoothstep( 0.22, 0.0, abs( length( e ) - 0.25 - 0.7 * a ) );
-				gl_FragColor = vec4( vC * v * ( 1.0 - a ), 1.0 );
+				v += 0.7 * smoothstep( 0.26, 0.0, length( vUv.xy * vec2( 1.0, 1.4 ) ) ) * smoothstep( 0.28, 0.0, a );
+				gl_FragColor = vec4( vC * v * ( 1.0 - a * a ), 1.0 );
 			}` );
 
 		// ---- water running off the edge of the eave

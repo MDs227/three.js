@@ -19,6 +19,7 @@ export class Rig {
 		this.lift = 0; // more height where shelves are in the way
 		this.photoView = null; // { fov, roll } while she takes photographs
 		this.cutNow = false; // the picture jumped: eyes adapt at once
+		this.shift = 0; this._shift = 0; // moves the picture sideways without turning the camera, 1 = half its width
 
 	}
 
@@ -216,6 +217,8 @@ export class Rig {
 		}
 
 		if ( Math.abs( cam.fov - fov ) > 0.01 ) { cam.fov = fov; cam.updateProjectionMatrix(); }
+		this._shift = dt && ! this.cutNow ? damp( this._shift, this.shift, 3, dt ) : this.shift;
+		cam.projectionMatrix.elements[ 8 ] = - this._shift; cam.projectionMatrixInverse.copy( cam.projectionMatrix ).invert();
 		cam.updateMatrixWorld();
 
 	}

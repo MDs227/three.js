@@ -103,6 +103,15 @@ const chunk = /* glsl */`
 
 	}
 
+	/** how much of the way to the mirrored thing lies behind the ground, 0..1; four points, so that outlines do not show the mirror's pixels */
+	float mirrorFar( vec2 uv, float dist ) {
+
+		vec2 o = 0.8 / uMirrorInfo.xy;
+		vec4 d = vec4( mirrorDepth( clamp( uv + o, 0.002, 0.998 ) ), mirrorDepth( clamp( uv - o, 0.002, 0.998 ) ), mirrorDepth( clamp( uv + vec2( o.x, - o.y ), 0.002, 0.998 ) ), mirrorDepth( clamp( uv + vec2( - o.x, o.y ), 0.002, 0.998 ) ) );
+		return dot( clamp( 1.0 - dist / d, 0.0, 1.0 ), vec4( 0.25 ) );
+
+	}
+
 	/** two random numbers -1..1 per stone. Stones are at least 9 mm; far away they are drawn as large as the eye can still tell apart */
 	vec2 stones( vec2 p, float cell ) {
 
@@ -118,16 +127,15 @@ const chunk = /* glsl */`
 		vec3 ray = P - cameraPosition;
 		vec4 q = uVP * vec4( P - vec3( 0.0, 2.0 * P.y, 0.0 ), 1.0 );
 		vec2 uv = vec2( q.x, - q.y ) / q.w * 0.5 + 0.5;
-		float k = mirrorDepth( clamp( uv, 0.002, 0.998 ) ) / dist;
 		if ( P.y > 0.01 ) {	// pavements lie above the mirror: look the point up again at the distance just found
 
+			float k = mirrorDepth( clamp( uv, 0.002, 0.998 ) ) / dist;
 			q = uVP * vec4( cameraPosition + ray * max( k, 1.0 ) - vec3( 0.0, 2.0 * P.y, 0.0 ), 1.0 );
 			uv = vec2( q.x, - q.y ) / q.w * 0.5 + 0.5;
-			k = mirrorDepth( clamp( uv, 0.002, 0.998 ) ) / dist;
 
 		}
 
-		float far = clamp( 1.0 - 1.0 / max( k, 1.0 ), 0.0, 1.0 );
+		float far = mirrorFar( uv, dist );
 		uv += wobble * vec2( 0.35, 1.0 ) * far * uFocal * 2.0;
 		float spread = 2.0 * sigma * ( 0.03 + far ) * uFocal;	// height of the smear on screen
 		// every stone picks its own place in the smear, the film around it blurs a little

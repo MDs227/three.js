@@ -599,7 +599,7 @@ export class Heroine {
 
 		const r = this._root, ah = this.leg.ankle_h, c = this.O.crouch, other = this.feet[ f.k > 0 ? 1 : 0 ];
 		// where she likes to stand: weight on one leg, the other a little aside
-		const lx = lerp( f.k * 0.068, f.k > 0 ? 0.056 : - 0.060, c ), lz = lerp( f.k > 0 ? 0.018 : - 0.022, f.k > 0 ? 0.135 : - 0.150, c ), ly = lerp( f.k > 0 ? 0.13 : - 0.24, f.k > 0 ? - 0.02 : - 0.10, c ), lp = f.k < 0 ? - 0.86 * c : 0;
+		const lx = lerp( f.k * 0.068, f.k > 0 ? ( globalThis.LX ?? 0.056 ) : ( globalThis.RX ?? - 0.060 ), c ), lz = lerp( f.k > 0 ? 0.018 : - 0.022, f.k > 0 ? 0.135 : ( globalThis.RZ ?? - 0.150 ), c ), ly = lerp( f.k > 0 ? 0.13 : - 0.24, f.k > 0 ? - 0.02 : - 0.10, c ), lp = f.k < 0 ? - 0.86 * c : 0;
 		if ( f.u < 0 ) {
 
 			this._toLocal( f.x, f.z, _a ); f.ya = wrap( f.yaw - r.yaw );
@@ -662,13 +662,13 @@ export class Heroine {
 		const B = this.B, s = f.side, m = this.limb[ s ], hip = B[ 'upperLeg' + s ], kn = B[ 'lowerLeg' + s ], ft = B[ 'foot' + s ], toe = B[ 'toe' + s ];
 		this._joint( hip ); f.toe = Math.max( f.toe, this._toeBend( f.ank.y, f.pitch ) );
 		// the knee points along the foot, a little inwards of it
-		const c = this.O.crouch, ya = f.k * clamp( f.k * ( f.ya * 0.65 + lerp( f.k * 0.03, f.k > 0 ? - 0.13 : - 0.02, c ) ), - 0.40, 0.75 ); // knees together when she crouches
+		const c = this.O.crouch, ya = f.k * clamp( f.k * ( f.ya * 0.65 + lerp( f.k * 0.03, f.k > 0 ? ( globalThis.KL ?? - 0.08 ) : ( globalThis.KR ?? 0.05 ), c ) ), - 0.40, 0.75 ); // knees together when she crouches
 		const t = _a.copy( f.ank ).sub( hip.p ), D = clamp( t.length(), 0.12, ( m.tLen + m.cLen ) * 0.9990 ); t.normalize();
 		const e = _b.set( Math.sin( ya ), 0.12 * f.toe, Math.cos( ya ) ); e.addScaledVector( t, - e.dot( t ) ).normalize();
 		const ca = clamp( ( m.tLen * m.tLen + D * D - m.cLen * m.cLen ) / ( 2 * m.tLen * D ), - 1, 1 ), sa = Math.sqrt( 1 - ca * ca );
 		const up = _c.copy( t ).multiplyScalar( ca ).addScaledVector( e, sa ), n = _d.crossVectors( e, t );
 		// a thigh never crosses to the other side and never spreads far, wherever a sudden turn has left the foot
-		up.applyQuaternion( _q.copy( B.hips.w ).conjugate() ); const x0 = f.k * up.x, x1 = clamp( x0, - 0.27, 0.62 ), far = x0 !== x1;
+		up.applyQuaternion( _q.copy( B.hips.w ).conjugate() ); const x0 = f.k * up.x, x1 = clamp( x0, - 0.27, lerp( 0.62, 0.06, c ) ), far = x0 !== x1;
 		if ( far ) { const l = Math.sqrt( ( 1 - x1 * x1 ) / Math.max( 1e-6, 1 - x0 * x0 ) ); up.set( f.k * x1, up.y * l, up.z * l ); if ( x0 * x0 > 0.98 ) up.set( f.k * x1, - Math.sqrt( 1 - x1 * x1 ), 0 ); }
 		up.applyQuaternion( B.hips.w ); if ( far ) n.addScaledVector( up, - n.dot( up ) ).normalize();
 		aim( hip.w, m.tDir, m.legN, up, n );

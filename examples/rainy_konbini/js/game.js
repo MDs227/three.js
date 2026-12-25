@@ -126,11 +126,12 @@ export class Game {
 
 		const p = this.player, calm = settings.reduceMotion;
 		this.reel = n % 3; this.reelTime = 0; this.slow = calm ? 0.05 : 0.11;
-		// the lettering stands on the left: she runs right of it, towards the light
+		// the lettering stands on the left: she runs right of it, towards the light. On tall screens she is further away and above the text
+		const T = this.rig.portrait;
 		const R = [
-			{ from: [ 2.3, 20.9 ], yaw: Math.PI + 0.12, cam: { pos: () => V( 4.55 - ( 20.9 - p.z ) * 0.1, 0.72, p.z + 3.75 ), look: () => V( - 2.2, 1.95, p.z - 12.6 ), fov: 40 } },
-			{ from: [ - 3.5, 9.4 ], yaw: Math.PI + 0.55, cam: { pos: () => V( - 0.75, 0.66, p.z + 3.5 ), look: () => V( - 6.0, 1.62, p.z - 6 ), fov: 40 } },
-			{ from: [ - 6.6, 7.2 ], yaw: Math.PI / 2 - 0.04, cam: { pos: () => V( p.x + 0.75, 1.02, 11.7 ), look: () => V( p.x + 1.15, 1.3, 4 ), fov: 34 } }
+			{ from: [ 2.3, 20.9 ], yaw: Math.PI + 0.12, cam: { pos: () => V( 4.55 - ( 20.9 - p.z ) * 0.1, 0.72 + 0.5 * T, Math.min( 25.5, p.z + 3.75 + 1.7 * T ) ), look: () => V( - 2.2, 1.95 - 3.4 * T, p.z - 12.6 ), fov: 40 } },
+			{ from: [ - 3.5, 9.4 ], yaw: Math.PI + 0.55, cam: { pos: () => V( - 0.75, 0.66 + 0.5 * T, p.z + 3.5 + 1.6 * T ), look: () => V( - 6.0, 1.62 - 1.9 * T, p.z - 6 ), fov: 40 } },
+			{ from: [ - 6.6, 7.2 ], yaw: Math.PI / 2 - 0.04, cam: { pos: () => V( p.x + 0.45 - 0.6 * T, 1.02, 11.7 ), look: () => V( p.x + 0.75 - 1.0 * T, 1.3 - 1.2 * T, 4 ), fov: 34 } }
 		][ this.reel ];
 		p.place( R.from[ 0 ], R.from[ 1 ], R.yaw );
 		p.umbrella = 1; p.want = true;
@@ -180,7 +181,7 @@ export class Game {
 
 		// 1. a clear umbrella from above, the shop across the water, a taxi goes by
 		player.place( - 1.9, 23.3, Math.PI / 2 );
-		rig.shot( { pos: [ 4.15, 2.62, 25.5 ], look: [ 0.1, 1.42, 8 ], fov: 45, to: { pos: [ 4.5, 2.44, 25.5 ], look: [ 0.5, 1.34, 8 ], fov: 43 }, time: 6.4, ease: 'linear' } );
+		rig.shot( { pos: [ 4.15, 2.62, 25.5 ], look: [ 0.1, 1.02, 8 ], fov: 45, to: { pos: [ 4.5, 2.44, 25.5 ], look: [ 0.5, 0.92, 8 ], fov: 43 }, time: 6.4, ease: 'linear' } );
 		taxi?.call( 1, { from: 53 } );
 		await this.wait( 0.1 );
 		ui.fade( 0, 1400 );
@@ -388,12 +389,21 @@ export class Game {
 
 	async _magazine() {
 
-		const n = this.run;
-		this._face( this.player.x, 0 );
-		await this.wait( 0.35 ); this._alive( n );
+		const n = this.run, { player, rig, girl, ui } = this, x = Math.min( - 0.9, Math.max( - 3.1, player.x ) );
+		await player.walkTo( x, - 1.42, { speed: 0.9, yaw: 0, near: 0.05, limit: 1.5 } ); this._alive( n );
+		// seen from the street, through the rain on the window
+		this.mode = 'film';
+		ui.letterbox( true );
+		girl.lookAt( V( x, 0.95, - 0.7 ) );
+		rig.shot( { pos: [ x + 0.95, 1.50, 1.75 ], look: [ x + 0.08, 1.22, - 1.5 ], fov: 33, to: { pos: [ x + 0.70, 1.46, 1.62 ], fov: 32 }, time: 12, ease: 'out' } );
+		this.dof = { focus: 3.2, strength: 0.7 };
+		await this.wait( 1.5 ); this._alive( n );
 		this.sound.page();
-		await this.ui.magazine( { covers: this.art.covers, title: MAGAZINE.title, text: MAGAZINE.text } ); this._alive( n );
+		await ui.magazine( { covers: this.art.covers, title: MAGAZINE.title, text: MAGAZINE.text } ); this._alive( n );
 		this.stamp( 'read' );
+		girl.lookAt( null );
+		ui.letterbox( false );
+		this._play( 0 );
 
 	}
 
@@ -640,6 +650,8 @@ export class Game {
 		this.clock += dt;
 		for ( let i = 0; i < this.waits.length; ) if ( this.waits[ i ].at <= this.clock ) this.waits.splice( i, 1 )[ 0 ].done(); else i ++;
 		if ( this.mode === 'play' && ! ui.blocking && ! this.free ) this.time += dt;
+
+		rig.shift = this.mode === 'title' ? lerp( this.height < 560 && this.width > this.height ? 0.42 : 0.05, 0.42, rig.portrait ) : 0; // room for the lettering
 
 		// ---- her
 		const wish = { x: 0, z: 0 }, look = input.consumeLook();
