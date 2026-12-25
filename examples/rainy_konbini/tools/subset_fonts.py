@@ -34,7 +34,7 @@ ALWAYS = '¥×·–—‘’“”…、。・「」『』（）！？：／＋�
 
 # Mincho outlines are heavy, so that font only carries the text that is really set in mincho.
 MINCHO_BLOCKS = [ 'ENDINGS', 'MAGAZINE' ]
-MINCHO_KEYS = [ 'title.tagline', 'pause.title', 'st.lead', 'st.full', 'fail.sign', 'fail.title' ]
+MINCHO_KEYS = [ 'title.tagline', 'pause.title', 'st.lead', 'st.full', 'fail.sign', 'fail.title', 'set.title', 'mag.c1', 'mag.c2', 'mag.c3' ]
 
 TAGGED = r"""\b%s:\s*(['"`])((?:\\.|(?!\1).)*)\1"""
 

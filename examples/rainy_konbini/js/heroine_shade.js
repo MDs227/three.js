@@ -1,0 +1,376 @@
+import * as THREE from 'three';
+
+// Cel shading of the heroine. Same light rig as toon.js (the uniforms of a ToonLight are shared by reference), with
+// material tables per vertex so that her whole outfit is one draw call.
+
+const LIGHT = /* glsl */`
+	uniform vec3 uAmbSky, uAmbGround, uKeyDir, uKeyColor, uRimDir, uRimColor;
+	uniform float uWet, uTime;
+
+	vec3 bump( vec3 N, vec3 p, float h, float amp ) {
+		vec3 dx = dFdx( p ), dy = dFdy( p ), a = cross( dy, N ), b = cross( N, dx );
+		float det = dot( dx, a );
+		return normalize( abs( det ) * N - sign( det ) * ( dFdx( h ) * a + dFdy( h ) * b ) * amp );
+	}
+
+	vec3 toonLit( vec3 albedo, vec3 shade, vec3 N, vec3 V, float ao, float soft, float rimK, float spec, float gloss ) {
+		float t = dot( N, uKeyDir ) * 0.5 + 0.5;
+		float lit = smoothstep( 0.5 - soft, 0.5 + soft, t - ( 1.0 - ao ) * 0.45 );
+		vec3 amb = mix( uAmbGround, uAmbSky, N.y * 0.5 + 0.5 ) * ( 0.30 + 0.70 * ao );
+		vec3 c = mix( albedo * shade * ( amb + uKeyColor * 0.34 ), albedo * ( amb + uKeyColor * ( 0.90 + 0.16 * t ) ), lit );
+		float fres = 1.0 - saturate( dot( N, V ) );
+		float side = smoothstep( - 0.15, 0.55, dot( N, uRimDir ) );
+		c += uRimColor * mix( vec3( 1.0 ), albedo, 0.5 ) * smoothstep( 0.44, 0.74, fres ) * side * rimK * ( 0.4 + 0.6 * ao );
+		if ( spec > 0.001 ) {
+			float s = pow( saturate( dot( N, normalize( V + uKeyDir ) ) ), gloss ), r = pow( saturate( dot( N, normalize( V + uRimDir ) ) ), gloss * 0.6 );
+			c += ( ( uKeyColor + amb * 0.6 ) * smoothstep( 0.30, 0.70, s ) + uRimColor * smoothstep( 0.30, 0.80, r ) * 0.6 ) * spec * ao;
+		}
+		return c;
+	}
+`;
+
+const END = /* glsl */`
+	#include <tonemapping_fragment>
+	#include <colorspace_fragment>
+	#include <fog_fragment>
+`;
+
+// skinned position and world normal; SWAY moves loose cloth after the bones
+const SKIN_VERT = /* glsl */`
+	#include <beginnormal_vertex>
+	#include <skinbase_vertex>
+	#include <skinnormal_vertex>
+	#include <begin_vertex>
+	#include <morphtarget_vertex>
+	#include <skinning_vertex>
+`;
+const SKIN_PARS = /* glsl */`
+	#include <common>
+	#include <fog_pars_vertex>
+	#include <morphtarget_pars_vertex>
+	#include <skinning_pars_vertex>
+	varying vec2 vUv;
+	varying vec3 vN, vWorld;
+`;
+const SWAY = /* glsl */`
+	uniform vec3 uSway;
+	uniform vec2 uFlutter;
+	uniform float uTimeV;
+	vec3 sway( vec3 p, vec3 n, float loose ) {
+		float a = p.y * 21.0 + p.x * 9.0 - uTimeV * 17.0, b = p.z * 24.0 - p.y * 13.0 + uTimeV * 12.5;
+		return loose * ( uSway + n * ( sin( a ) + sin( b ) * 0.8 ) * uFlutter.x );
+	}
+`;
+
+// SKIN KNIT WOOL SOCK SHIRT SHOE SOLE SILK SHORTS BUTTON (tools/heroine/geo.py)
+const BODY_VERT = /* glsl */`
+	attribute float aMat;
+	attribute vec3 aTint, aFx;
+	attribute vec2 aDuv;
+	varying vec2 vDuv;
+	varying vec3 vTint, vShade;
+	varying vec4 vDet, vPar;
+	varying vec4 vFx;
+	${ SKIN_PARS }
+	${ SWAY }
+	void main() {
+		vUv = uv; vDuv = aDuv;
+		vTint = pow( aTint, vec3( 2.2 ) );
+		int m = int( aMat + 0.5 );
+		// detail channel; ( tiles per metre, bump depth, albedo modulation, terminator softness ); ( ao, rim, gloss, wetness )
+		vDet = vec4( 0.0 ); vPar = vec4( 1.0, 0.0, 0.0, 0.10 ); vShade = vec3( 0.78, 0.55, 0.54 ); vFx = vec4( aFx.x, 0.75, 0.0, 0.25 );
+		if ( m == 1 ) { vDet.x = 1.0; vPar = vec4( 21.0, 0.0016, 0.34, 0.055 ); vShade = vec3( 0.66, 0.64, 0.74 ); vFx.yw = vec2( 0.9, 0.9 ); }
+		else if ( m == 2 ) { vDet.y = 1.0; vPar = vec4( 11.0, 0.0005, 0.22, 0.05 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx.yw = vec2( 0.8, 1.0 ); }
+		else if ( m == 3 ) { vDet.z = 1.0; vPar = vec4( 22.0, 0.0008, 0.50, 0.06 ); vShade = vec3( 0.62, 0.66, 0.82 ); vFx.yw = vec2( 0.8, 1.0 ); }
+		else if ( m == 4 ) { vPar.w = 0.04; vShade = vec3( 0.68, 0.72, 0.86 ); }
+		else if ( m == 5 ) { vPar.w = 0.05; vShade = vec3( 0.66, 0.70, 0.82 ); vFx.yzw = vec3( 0.9, 0.12, 0.6 ); }
+		else if ( m == 6 ) { vDet.w = 1.0; vPar = vec4( 11.0, 0.004, 0.7, 0.10 ); vShade = vec3( 0.6 ); vFx.zw = vec2( 0.2, 1.0 ); }
+		else if ( m == 7 ) { vPar.w = 0.05; vShade = vec3( 0.62, 0.56, 0.68 ); vFx.z = 0.10; }
+		else if ( m == 8 ) { vShade = vec3( 0.7 ); vFx.yw = vec2( 0.3, 0.6 ); }
+		else if ( m == 9 ) { vShade = vec3( 0.6 ); vFx.z = 0.5; }
+		${ SKIN_VERT }
+		transformed += sway( transformed, objectNormal, aFx.y );
+		vN = mat3( modelMatrix ) * objectNormal;
+		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+		gl_Position = projectionMatrix * mvPosition;
+		vWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+		#include <fog_vertex>
+	}
+`;
+const BODY_FRAG = /* glsl */`
+	uniform sampler2D map, detail;
+	varying vec2 vUv, vDuv;
+	varying vec3 vN, vWorld, vTint, vShade;
+	varying vec4 vDet, vPar, vFx;
+	#include <common>
+	#include <fog_pars_fragment>
+	${ LIGHT }
+	void main() {
+		vec3 albedo = texture2D( map, vUv ).rgb * vTint, N = normalize( vN ), V = normalize( cameraPosition - vWorld );
+		float ao = vFx.x;
+		if ( ! gl_FrontFacing ) { N = - N; ao *= 0.4; }
+		if ( vPar.y > 0.0 ) {
+			float h = dot( texture2D( detail, vDuv * vPar.x ), vDet );
+			N = bump( N, vWorld, h, vPar.y );
+			albedo *= 1.0 + ( h - 0.55 ) * vPar.z;
+		}
+		float wet = uWet * vFx.w * ( 0.55 + 0.45 * smoothstep( - 0.2, 0.6, N.y ) );
+		albedo *= mix( vec3( 1.0 ), vec3( 0.66, 0.70, 0.76 ), wet );
+		gl_FragColor = vec4( toonLit( albedo, vShade, N, V, ao, vPar.w, vFx.y, vFx.z + wet * 0.10, 34.0 ), 1.0 );
+		${ END }
+	}
+`;
+
+const HAIR_VERT = /* glsl */`
+	attribute vec4 aHair;
+	attribute vec2 aKind;
+	attribute vec3 aTan;
+	varying vec4 vHair;
+	varying vec3 vTan;
+	varying vec2 vKind;
+	${ SKIN_PARS }
+	void main() {
+		vUv = uv; vHair = aHair; vKind = aKind;
+		${ SKIN_VERT }
+		vec3 tg = aTan;
+		#ifdef USE_SKINNING
+			tg = mat3( skinMatrix ) * tg;
+		#endif
+		vTan = mat3( modelMatrix ) * tg;
+		vN = mat3( modelMatrix ) * objectNormal;
+		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+		gl_Position = projectionMatrix * mvPosition;
+		vWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+		#include <fog_vertex>
+	}
+`;
+const HAIR_FRAG = /* glsl */`
+	uniform sampler2D map;
+	uniform vec3 uRoot, uTip;
+	varying vec4 vHair;
+	varying vec3 vN, vWorld, vTan;
+	varying vec2 vUv, vKind;
+	#include <common>
+	#include <fog_pars_fragment>
+	${ LIGHT }
+	void main() {
+		vec3 N = normalize( vN ), V = normalize( cameraPosition - vWorld ), T = normalize( vTan );
+		if ( ! gl_FrontFacing ) N = - N;
+		vec3 m = texture2D( map, vUv ).rgb;
+		float ao = vHair.x, along = vHair.y;
+		vec3 albedo = mix( uRoot, uTip, smoothstep( 0.15, 1.0, along ) ) * ( 0.62 + 0.60 * m.r ) * ( 0.88 + 0.24 * m.g );
+		if ( vKind.x > 6.5 ) { // the clip
+			gl_FragColor = vec4( toonLit( vec3( 0.62, 0.66, 0.72 ), vec3( 0.6 ), N, V, 1.0, 0.1, 1.0, 0.8, 60.0 ), 1.0 );
+			${ END }
+			return;
+		}
+		albedo *= 1.0 - 0.30 * uWet;
+		vec3 c = toonLit( albedo, vec3( 0.62, 0.62, 0.80 ), N, V, ao, 0.16, 0.0, 0.0, 1.0 );
+		// highlight band: strand-wise anisotropic, broken up by the fine strands
+		vec3 amb = mix( uAmbGround, uAmbSky, 0.75 );
+		vec3 Ts = normalize( T + N * ( ( m.b - 0.5 ) * 0.42 - 0.06 ) );
+		float th = dot( Ts, normalize( normalize( uKeyDir + vec3( 0.0, 0.8, 0.0 ) ) + V ) );
+		float band = pow( sqrt( max( 0.0, 1.0 - th * th ) ), mix( 90.0, 60.0, uWet ) ) * saturate( dot( N, V ) * 1.4 );
+		c += ( amb * 0.9 + uKeyColor * 0.30 ) * vec3( 0.62, 0.74, 0.92 ) * smoothstep( 0.28, 0.80, band * ( 0.55 + 0.75 * m.b ) ) * ( 0.26 + 0.22 * uWet ) * ao;
+		// light from behind: thin silhouettes glow, strands catch it
+		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.25, 0.6, dot( N, uRimDir ) );
+		c += uRimColor * ( smoothstep( 0.46, 0.92, fres + ( m.b - 0.5 ) * 0.22 ) * side * 0.42 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
+		gl_FragColor = vec4( c, 1.0 );
+		${ END }
+	}
+`;
+
+const FACE_VERT = /* glsl */`
+	attribute float aMat, aLine;
+	varying float vMat, vAo;
+	${ SKIN_PARS }
+	void main() {
+		vUv = uv; vMat = aMat; vAo = aLine;
+		${ SKIN_VERT }
+		vN = mat3( modelMatrix ) * objectNormal;
+		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+		gl_Position = projectionMatrix * mvPosition;
+		vWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
+		#include <fog_vertex>
+	}
+`;
+const FACE_FRAG = /* glsl */`
+	uniform sampler2D map;
+	uniform vec3 uFaceCenter, uFaceDir;
+	uniform float uBlush;
+	varying vec2 vUv;
+	varying vec3 vN, vWorld;
+	varying float vMat, vAo;
+	#include <common>
+	#include <fog_pars_fragment>
+	${ LIGHT }
+	void main() {
+		vec4 tex = texture2D( map, vUv );
+		vec3 N = normalize( vN ), V = normalize( cameraPosition - vWorld );
+		#ifdef OVERLAY
+			// iris, glint, eye line, lash, brow: drawn over the opaque face
+			vec3 L = uAmbSky * 0.85 + uKeyColor * ( 0.55 + 0.35 * saturate( dot( uFaceDir, uKeyDir ) ) );
+			vec3 c = tex.rgb * ( vMat < 0.5 ? L * 1.05 + 0.012 : vMat < 1.5 ? L * 1.5 + 0.10 : L * 0.9 );
+			gl_FragColor = vec4( c, tex.a );
+		#else
+			if ( ! gl_FrontFacing ) N = - N;
+			vec3 ball = normalize( normalize( vWorld - uFaceCenter ) + uFaceDir * 0.45 );
+			float skin = 1.0 - step( 0.5, vMat );
+			vec3 Nl = normalize( mix( N, ball, 0.80 * skin ) );
+			vec3 albedo = tex.rgb;
+			vec3 c = toonLit( albedo, vMat < 1.5 ? vec3( 0.80, 0.58, 0.56 ) : vec3( 0.80, 0.80, 0.88 ), Nl, V, vAo, 0.13, 0.0, 0.0, 1.0 );
+			float fres = 1.0 - saturate( dot( N, V ) );
+			c += uRimColor * mix( vec3( 1.0 ), albedo, 0.6 ) * smoothstep( 0.52, 0.80, fres ) * smoothstep( - 0.05, 0.6, dot( N, uRimDir ) ) * 0.55 * skin * vAo;
+			if ( vMat > 0.5 && vMat < 1.5 ) c *= 0.8;
+			gl_FragColor = vec4( c, 1.0 );
+		#endif
+		${ END }
+	}
+`;
+
+const LINE_VERT = /* glsl */`
+	uniform float uWidth;
+	varying vec3 vLine;
+	${ SKIN_PARS }
+	#if LINE == 0
+		attribute float aMat;
+		attribute vec3 aTint, aFx;
+		${ SWAY }
+	#elif LINE == 1
+		attribute vec4 aHair;
+	#else
+		attribute float aLine2;
+	#endif
+	void main() {
+		vUv = uv;
+		${ SKIN_VERT }
+		float w = 1.0;
+		#if LINE == 0
+			transformed += sway( transformed, objectNormal, aFx.y );
+			w = aFx.z; vec3 t = pow( aTint, vec3( 2.2 ) ); int m = int( aMat + 0.5 );
+			vLine = m == 0 ? vec3( 0.20, 0.075, 0.062 ) : m == 4 || m == 5 ? vec3( 0.105, 0.11, 0.14 ) : m == 7 ? vec3( 0.03, 0.008, 0.012 ) : t * mix( vec3( 0.13, 0.11, 0.12 ), vec3( 0.35 ), step( max( t.r, t.b ), 0.1 ) );
+		#elif LINE == 1
+			w = aHair.w; vLine = vec3( 0.0045, 0.0050, 0.0075 );
+		#else
+			w = aLine2; vLine = vec3( 0.17, 0.060, 0.052 );
+		#endif
+		vN = vec3( 0.0 ); vWorld = vec3( 0.0 );
+		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
+		vec3 nv = normalize( ( modelViewMatrix * vec4( objectNormal, 0.0 ) ).xyz );
+		float d = - mvPosition.z;
+		// constant on screen near the camera, never thicker than a pen line in the world, gone in the distance
+		float px = min( d * uWidth, 0.0030 ) * ( 1.0 - smoothstep( 14.0, 26.0, d ) );
+		mvPosition.xyz += nv * px * w;
+		gl_Position = projectionMatrix * mvPosition;
+		#include <fog_vertex>
+	}
+`;
+const LINE_FRAG = /* glsl */`
+	uniform vec3 uAmbSky, uKeyColor;
+	varying vec3 vLine;
+	#include <common>
+	#include <fog_pars_fragment>
+	void main() {
+		gl_FragColor = vec4( vLine * ( 0.25 + ( uAmbSky + uKeyColor ) * 0.9 ), 1.0 );
+		${ END }
+	}
+`;
+
+/** All materials of the figure share these uniforms by reference. */
+export function makeShared( light ) {
+
+	return { light: light.uniforms, uTime: { value: 0 }, uTimeV: { value: 0 }, uSway: { value: new THREE.Vector3() }, uFlutter: { value: new THREE.Vector2() }, uWidth: { value: 0.00125 } };
+
+}
+
+function material( name, S, vertexShader, fragmentShader, uniforms, opts = {} ) {
+
+	const { light, ...own } = S;
+	return new THREE.ShaderMaterial( {
+		name, vertexShader, fragmentShader, fog: true,
+		uniforms: { ...THREE.UniformsUtils.clone( THREE.UniformsLib.fog ), ...light, ...own, ...uniforms },
+		...opts
+	} );
+
+}
+
+export const bodyMaterial = ( S, map, detail ) => material( 'heroineBody', S, BODY_VERT, BODY_FRAG, { map: { value: map }, detail: { value: detail } }, { side: THREE.DoubleSide } );
+export const hairMaterial = ( S, map ) => material( 'heroineHair', S, HAIR_VERT, HAIR_FRAG, { map: { value: map }, uRoot: { value: new THREE.Color( 0x1f222b ) }, uTip: { value: new THREE.Color( 0x343a47 ) } }, { side: THREE.DoubleSide } );
+export const faceMaterial = ( S, map ) => material( 'heroineFace', S, FACE_VERT, FACE_FRAG, { map: { value: map }, uBlush: { value: 0 } } );
+export const overMaterial = ( S, map ) => material( 'heroineEyes', S, FACE_VERT, FACE_FRAG, { map: { value: map }, uBlush: { value: 0 } }, { defines: { OVERLAY: '' }, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } );
+export const lineMaterial = ( S, kind ) => material( 'heroineLine', S, LINE_VERT, LINE_FRAG, {}, { defines: { LINE: kind }, side: THREE.BackSide } );
+
+// ---------------------------------------------------------------- umbrella vinyl
+
+const VINYL_VERT = /* glsl */`
+	attribute vec3 aP;
+	varying vec3 vN, vWorld, vP;
+	#include <common>
+	#include <fog_pars_vertex>
+	void main() {
+		vP = aP;
+		vN = mat3( modelMatrix ) * normal;
+		vec4 w = modelMatrix * vec4( position, 1.0 );
+		vWorld = w.xyz;
+		vec4 mvPosition = viewMatrix * w;
+		gl_Position = projectionMatrix * mvPosition;
+		#include <fog_vertex>
+	}
+`;
+const VINYL_FRAG = /* glsl */`
+	uniform float uOpen, uRain;
+	varying vec3 vN, vWorld, vP;
+	#include <common>
+	#include <fog_pars_fragment>
+	${ LIGHT }
+	vec3 hash3( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * vec3( 0.1031, 0.1030, 0.0973 ) ); q += dot( q, q.yxz + 33.33 ); return fract( ( q.xxy + q.yzz ) * q.zyx ); }
+	// one bead per cell: height in cell units, 0 outside
+	float bead( vec2 p, float seed, float dens ) {
+		vec2 g = floor( p ), f = p - g - 0.5; vec3 r = hash3( g + seed );
+		float rad = mix( 0.12, 0.40, r.z * r.z ); vec2 d = ( f - ( r.xy - 0.5 ) * ( 0.9 - 2.0 * rad ) ) / rad;
+		return hash3( g - seed ).x < dens ? sqrt( max( 0.0, 1.0 - dot( d, d ) ) ) * rad : 0.0;
+	}
+	void main() {
+		vec3 N = normalize( vN ), V = normalize( cameraPosition - vWorld );
+		if ( ! gl_FrontFacing ) N = - N;
+		float t = vP.y, s = vP.z, ph = ( vP.x + t ) * 0.78539816, k = min( t, 1.0 - t );
+		vec2 q = vec2( sin( ph ), cos( ph ) ) * s * 0.60;
+		// beads and slow runs of water
+		float fade = 1.0 - smoothstep( 0.35, 1.1, fwidth( q.x ) / 0.012 + fwidth( q.y ) / 0.012 );
+		float b1 = bead( q / 0.026, 1.7, 0.75 ), b2 = bead( q / 0.0125 + 7.3, 5.1, 0.6 );
+		float lane = ( vP.x + t ) * 7.0, li = floor( lane ), lr = hash3( vec2( li, 3.0 ) ).x, run = fract( s * 0.9 - uTime * ( 0.05 + 0.09 * lr ) + lr * 7.0 );
+		float trail = smoothstep( 0.16, 0.0, abs( fract( lane ) - 0.5 + 0.12 * sin( s * 23.0 + lr * 40.0 ) ) ) * smoothstep( 0.55, 0.98, run ) * step( 0.55, hash3( vec2( li, floor( s * 0.9 - uTime * ( 0.05 + 0.09 * lr ) + lr * 7.0 ) ) ).y );
+		float water = uRain * smoothstep( 0.35, 0.95, uOpen ), h = ( b1 * 0.026 + b2 * 0.0125 ) * water;
+		float on = saturate( smoothstep( 0.02, 0.10, b1 ) + smoothstep( 0.02, 0.10, b2 ) ) * water;
+		vec3 Nd = normalize( mix( N, bump( N, vWorld, h, 1.0 ), fade ) );
+		float nv = abs( dot( N, V ) ), fres = pow( 1.0 - nv, 2.0 );
+		vec3 amb = mix( uAmbGround, uAmbSky, 0.65 );
+		float back = pow( saturate( dot( - V, uRimDir ) ), 3.0 );
+		vec3 L = amb * 1.35 + uKeyColor * ( 0.30 + 0.45 * saturate( dot( N, uKeyDir ) * 0.5 + 0.5 ) ) + uRimColor * ( 0.10 + 0.40 * back );
+		// film: milky towards the edge, welded seams, a turned rim
+		float seam = smoothstep( 0.030, 0.012, k ), rim = smoothstep( 0.972, 0.986, s ), cap = smoothstep( 0.075, 0.055, s );
+		float a = 0.075 + 0.40 * fres + 0.05 * smoothstep( 0.6, 1.0, s );
+		a = max( a, seam * 0.34 ); a = max( a, rim * 0.62 ); a = max( a, cap * 0.7 );
+		a = mix( max( a, 0.38 + 0.3 * fres ), a, smoothstep( 0.2, 0.9, uOpen ) );
+		vec3 c = vec3( 0.86, 0.93, 0.97 ) * L * ( 1.0 + 0.35 * rim + 0.2 * seam );
+		// beads: a dark lower lip, a lens of light, a spark
+		float lens = saturate( dot( Nd, normalize( vec3( 0.0, - 0.4, 0.0 ) + V ) ) );
+		a = mix( a, a * 0.7 + 0.22, on * fade ); a += trail * water * 0.10;
+		c = mix( c, L * ( 0.35 + 1.5 * pow( 1.0 - lens, 1.5 ) ), on * fade * 0.8 );
+		vec3 H = normalize( V + uKeyDir ), Hr = normalize( V + uRimDir ), Hu = normalize( V + vec3( - 0.25, 0.95, 0.2 ) );
+		float g = 60.0 + 160.0 * on;
+		vec3 spec = uKeyColor * pow( abs( dot( Nd, H ) ), g ) * 1.3 + uRimColor * pow( abs( dot( Nd, Hr ) ), g ) * 1.1 + amb * pow( abs( dot( Nd, Hu ) ), g ) * 1.4;
+		spec += L * on * ( 1.0 - fade ) * 0.10 + L * trail * water * 0.12 + uRimColor * back * 0.05;
+		gl_FragColor = vec4( c, a );
+		#include <tonemapping_fragment>
+		#include <colorspace_fragment>
+		gl_FragColor.rgb = gl_FragColor.rgb * a + spec;
+		gl_FragColor.a = saturate( a + dot( spec, vec3( 0.25 ) ) );
+	}
+`;
+
+export function vinylMaterial( S ) {
+
+	return material( 'umbrellaVinyl', S, VINYL_VERT, VINYL_FRAG, { uOpen: { value: 1 }, uRain: { value: 1 } }, { side: THREE.DoubleSide, forceSinglePass: true, transparent: true, depthWrite: false, premultipliedAlpha: true } );
+
+}

@@ -798,6 +798,282 @@ def( 'sc_coffee', 0.26, 0.34, 182, 238, ( W, H ) => {
 
 } );
 
+// ---------------------------------------------------------------- wear
+
+/** fractal noise in one colour, only where the shape is; more gain and off = sparser, harder flecks */
+function speckle( shape, W, H, color, { fx = 0.2, fy = fx, seed = 1, gain = 4, off = 2, oct = 3, op = 1 } = {} ) {
+
+	const i = id(), [ r, g, b ] = [ 1, 3, 5 ].map( k => n( parseInt( color.slice( k, k + 2 ), 16 ) / 255 ) );
+	return `<filter id="${ i }" filterUnits="userSpaceOnUse" x="0" y="0" width="${ W }" height="${ H }" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${ fx } ${ fy }" numOctaves="${ oct }" seed="${ seed }"/><feColorMatrix values="0 0 0 0 ${ r }  0 0 0 0 ${ g }  0 0 0 0 ${ b }  ${ gain } 0 0 0 ${ - off }"/><feComposite in2="SourceAlpha" operator="in"/></filter><g filter="url(#${ i })" opacity="${ op }">${ shape }</g>`;
+
+}
+
+/** the drawing with holes worn through it */
+function worn( body, W, H, { fx = 0.1, fy = fx, seed = 1, gain = 7, off = 4 } = {} ) {
+
+	const i = id();
+	return `<filter id="${ i }" filterUnits="userSpaceOnUse" x="0" y="0" width="${ W }" height="${ H }" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="${ fx } ${ fy }" numOctaves="3" seed="${ seed }"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${ gain } 0 0 0 ${ - off }" result="h"/><feComposite in="SourceGraphic" in2="h" operator="out"/></filter><g filter="url(#${ i })">${ body }</g>`;
+
+}
+
+/** years out in the weather: paled, streaked by rain, a little dirt */
+const weather = ( W, H, seed, pale = 0.13 ) => {
+
+	const all = R( 0, 0, W, H, '#000' );
+	return R( 0, 0, W, H, '#d9d6c8', 0, `opacity="${ pale }"` )
+		+ speckle( all, W, H, '#4b463a', { fx: 0.09, fy: 0.008, seed, gain: 2.2, off: 1.15, op: 0.22 } )
+		+ speckle( all, W, H, '#3f3a30', { fx: 0.6, seed: seed + 1, gain: 7, off: 4.6, op: 0.4 } );
+
+};
+
+// ---------------------------------------------------------------- street: pole ads and plates
+
+const screws = ( W, H ) => [ 9, H - 9 ].map( y => O( W / 2, y, 2.6, '#8d9092' ) + O( W / 2, y, 1, '#4c4f52' ) ).join( '' );
+
+def( 'dp_1', 0.34, 1.24, 96, 350, ( W, H ) =>
+	R( 0, 0, W, H, '#2c4a73' ) + box( 3, 3, W - 6, H - 6, C.ivory, 1.2 )
+	+ mark( 48, 42, 24, C.ivory, '#c9a24c' )
+	+ V( 63, 80, 39, NAME, { f: 'maru', w: 900, k: 0.5, tr: 0.05, c: C.ivory } )
+	+ V( 23, 90, 17, 'この先', { w: 700, k: 0.4, tr: 0.1, c: C.gold } )
+	+ T( 25, 180, 22, '30', { a: 'm', w: 900, c: C.gold } ) + T( 25, 199, 17, 'm', { a: 'm', w: 900, c: C.gold } )
+	+ R( 8, 281, 80, 48, C.ivory ) + P( 'M48 287l19 18h-11v18H40v-18H29z', '#2c4a73' )
+	+ weather( W, H, 11 ) + screws( W, H ) );
+
+def( 'dp_2', 0.34, 1.24, 96, 350, ( W, H ) =>
+	R( 0, 0, W, H, '#e6e2d2' ) + R( 0, 0, W, 66, '#557a66' ) + R( 0, H - 62, W, 62, '#557a66' )
+	+ R( 40, 17, 16, 34, '#e6e2d2', 2 ) + R( 31, 26, 34, 16, '#e6e2d2', 2 )
+	+ V( 61, 78, 34, 'みどり内科', { w: 900, k: 0.5, tr: 0.04, c: '#33503f' } )
+	+ V( 22, 84, 14, '内科・小児科', { w: 700, k: 0.3, tr: 0.08, c: '#33503f' } )
+	+ T( 48, 312, 14, 'この先', { a: 'm', w: 700, c: '#f0ede0' } ) + T( 48, 334, 17, '左へ', { a: 'm', w: 900, c: '#f0ede0', tr: 0.1 } )
+	+ weather( W, H, 23 ) + screws( W, H ) );
+
+def( 'dp_plate', 0.15, 0.5, 66, 220, ( W, H ) =>
+	R( 0, 0, W, H, '#305478' ) + box( 3, 3, W - 6, H - 6, C.ivory, 1.2, 4 )
+	+ V( 33, 20, 25, '月見台二丁目', { w: 700, k: 0.3, tr: 0.04, c: C.ivory } )
+	+ R( 14, 171, 38, 1.2, C.ivory ) + T( 33, 205, 32, '7', { a: 'm', w: 900, c: C.ivory } )
+	+ weather( W, H, 37, 0.1 ) );
+
+// ---------------------------------------------------------------- street: road paint and iron
+
+// road lettering is built from even, straight-cut bars, not from a font; 100 x 100 per character
+const ROAD = [
+	[ 'M53 2V90', 'M53 43H91', 'M22 31V90', 'M3 90H97' ],
+	[ 'M11 17H89', 'M17 43H83', 'M55 1V73C55 97 15 99 13 81C13 64 53 64 93 93' ],
+	[ 'M29 1V99', 'M4 25H42L7 73', 'M29 55C44 36 58 20 68 24C79 29 72 50 70 70C68 94 83 96 97 74' ]
+];
+
+def( 'rd_tomare', 1.7, 3.2, 200, 376, ( W, H ) => {
+
+	const paint = ROAD.map( ( strokes, i ) => G( `translate(30 ${ 6 + i * 126 }) scale(1.4 1.12)`, ...strokes.map( d => S( d, '#d9d8d0', 11.5, 'stroke-linejoin="miter"' ) ) ) ).join( '' );
+	const body = paint + speckle( paint, W, H, '#8f8f89', { fx: 0.35, seed: 8, gain: 6, off: 3.3, op: 0.8 } )
+		+ speckle( paint, W, H, '#b9b7ab', { fx: 0.03, seed: 4, gain: 4, off: 2, op: 0.7 } );
+	// broad patches rubbed thin by tyres, then the grain of the asphalt showing through
+	return worn( worn( body, W, H, { fx: 0.045, fy: 0.02, seed: 12, gain: 10, off: 6.1 } ), W, H, { fx: 0.3, seed: 5, gain: 9, off: 5.55 } );
+
+}, { alpha: true } );
+
+def( 'rd_manhole', 0.68, 0.68, 256, 256, ( W, H ) => {
+
+	const c = 128, clip = id(), face = '#6c6e6f';
+	/** raised metal: a shadow below, a lit top edge, then the face */
+	const raised = ( d, w = 0, col = face ) => [ [ 1.6, '#1f2123' ], [ - 0.9, '#92948f' ], [ 0, col ] ].map( ( [ o, k ] ) => G( `translate(${ o } ${ o })`, w ? S( d, k, w, 'stroke-linecap="round"' ) : P( d, k ) ) ).join( '' );
+	const ring = ( r, w ) => raised( `M${ c - r } ${ c }a${ r } ${ r } 0 1 0 ${ r * 2 } 0a${ r } ${ r } 0 1 0 ${ - r * 2 } 0`, w );
+	const dot = ( x, y, r ) => raised( `M${ n( x - r ) } ${ n( y ) }a${ r } ${ r } 0 1 0 ${ r * 2 } 0a${ r } ${ r } 0 1 0 ${ - r * 2 } 0z` );
+
+	let s = O( c, c, 127, '#34363a' ) + ring( 122, 5 );
+	for ( let i = 0; i < 40; i ++ ) s += G( `rotate(${ i * 9 } ${ c } ${ c })`, R( c - 4.5, 11, 9, 10, face, 1.5 ) );
+	s += ring( 102, 6 );
+
+	// waves: rows of nested arches, the nearer row covering the one behind
+	let sea = '';
+	for ( let row = 0; row < 5; row ++ ) for ( let k = - 1; k < 7; k ++ ) {
+
+		const x = 26 + k * 40 + ( row % 2 ) * 20, y = 148 + row * 20;
+		sea += P( `M${ x - 22 } ${ y + 2 }a22 22 0 0 1 44 0z`, '#34363a' );
+		for ( const r of [ 20, 13.5, 7 ] ) sea += raised( `M${ x - r } ${ y }a${ r } ${ r } 0 0 1 ${ r * 2 } 0`, 3.4 );
+
+	}
+
+	s += `<clipPath id="${ clip }"><circle cx="${ c }" cy="${ c }" r="97"/></clipPath><g clip-path="url(#${ clip })">${ sea }</g>`;
+
+	// the moon over the water, a ring round it, and stars
+	s += ring( 0.01, 0.01 ) + dot( 128, 80, 33 ) + O( 140, 70, 27, '#34363a' ) + S( 'M140 43a27 27 0 0 1 0 54', '#1f2123', 1.5 );
+	for ( const [ x, y, r ] of [ [ 70, 82, 5 ], [ 186, 92, 4 ], [ 84, 52, 3.5 ], [ 176, 56, 5.5 ], [ 58, 114, 3.5 ], [ 196, 122, 3 ], [ 128, 36, 3 ] ] ) s += dot( x, y, r );
+	s += raised( 'M48 126h38M170 126h38M96 136h64', 4.5 );
+	// lifting slots
+	s += R( 119, 232, 18, 7, '#101113', 3 ) + R( 119, 17, 18, 7, '#101113', 3 );
+
+	const disc = O( c, c, 127, '#000' );
+	return s + speckle( disc, W, H, '#17181a', { fx: 0.3, seed: 6, gain: 6, off: 3.1, op: 0.7 } )
+		+ speckle( disc, W, H, '#9a9c98', { fx: 0.55, seed: 9, gain: 8, off: 5, op: 0.45 } )
+		+ speckle( disc, W, H, '#6a4a33', { fx: 0.022, seed: 2, gain: 4, off: 2.1, op: 0.4 } )
+		+ `<circle cx="${ c }" cy="${ c }" r="126" fill="none" stroke="#1d1e20" stroke-width="2"/>`;
+
+}, { alpha: true } );
+
+// ---------------------------------------------------------------- street: bus stop
+
+def( 'bs_head', 0.56, 0.56, 170, 170, ( W, H ) => {
+
+	const c = 85, disc = O( c, c, 84, '#000' );
+	return O( c, c, 84, '#305478' ) + O( c, c, 77, '#ece8da' )
+		+ T( c, 40, 19, 'バス停', { a: 'm', w: 900, tr: 0.12, c: '#305478' } )
+		+ R( 8, 53, 154, 45, '#305478' ) + T( c, 83, 23, '月見台二丁目', { a: 'm', w: 900, k: 0.6, c: C.ivory } )
+		// bus, seen from the front
+		+ G( 'translate(85 126)', R( - 19, - 20, 38, 36, '#305478', 6 ) + R( - 14, - 13, 28, 14, '#ece8da', 2 ) + R( - 8, - 17.5, 16, 2.5, '#ece8da', 1 ) + O( - 10, 8, 3, '#ece8da' ) + O( 10, 8, 3, '#ece8da' ) + R( - 16, 16, 8, 5, '#305478', 1 ) + R( 8, 16, 8, 5, '#305478', 1 ) )
+		+ speckle( disc, W, H, '#6f5a3c', { fx: 0.04, seed: 14, gain: 4, off: 2.1, op: 0.35 } )
+		+ speckle( disc, W, H, '#3f3a30', { fx: 0.5, seed: 15, gain: 7, off: 4.6, op: 0.4 } );
+
+}, { alpha: true } );
+
+def( 'bs_table', 0.38, 0.5, 228, 300, ( W, H ) => {
+
+	let s = R( 0, 0, W, H, '#f1eee2' ) + R( 0, 0, W, 52, '#305478' )
+		+ T( 114, 24, 17, '月見台二丁目', { a: 'm', w: 900, c: C.ivory, k: 0.5 } ) + T( 114, 43, 11, '月見駅ゆき　時刻表', { a: 'm', w: 700, c: C.ivory, k: 0.3 } )
+		+ R( 8, 58, 212, 15, C.sand ) + T( 24, 69.5, 9.5, '時', { a: 'm', w: 700, c: C.ink } ) + T( 84, 69.5, 9.5, '平日', { a: 'm', w: 700, c: C.ink } ) + T( 172, 69.5, 9.5, '土曜・休日', { a: 'm', w: 700, c: C.ink, k: 0.4 } );
+	const week = [ '22 48', '08 24 41 56', '05 18 33 49', '12 42', '12 42', '12 42', '12 42', '12 42', '12 42', '12 42', '08 33 56', '14 36 55', '12 34 55', '18 47', '16 46', '15 45', '12 46', '10' ];
+	const rest = [ '45', '18 48', '14 39', '02 32', '12 42', '12 42', '12 42', '12 42', '12 42', '12 42', '12 42', '12 42', '12 42', '15 45', '15 45', '18 48', '24', '02' ];
+	week.forEach( ( m, i ) => {
+
+		const y = 75 + i * 11.6;
+		if ( i % 2 ) s += R( 8, y, 212, 11.6, '#e4e0d1' );
+		s += T( 24, y + 9.2, 9.5, String( 6 + i ), { a: 'm', w: 900, c: '#305478' } ) + T( 45, y + 9.2, 9.5, m, { w: 500, c: C.ink } ) + T( 137, y + 9.2, 9.5, rest[ i ], { w: 500, c: C.ink } );
+
+	} );
+	return s + R( 40, 58, 1, 226, C.line ) + R( 129, 58, 1, 226, C.line ) + T( 10, 294, 8.5, '道路の状況により、遅れることがあります。', { w: 500, c: C.ink, k: 0.5 } )
+		+ weather( W, H, 41, 0.05 );
+
+} );
+
+// ---------------------------------------------------------------- street: nobori flags
+
+/** flag with its sewn edge and the loops that hold it to the pole (on the left) and the arm (on top) */
+function flag( key, ground, c, accent, word, size, lead, art ) {
+
+	def( key, 0.56, 1.75, 130, 406, ( W, H ) => {
+
+		let s = R( 0, 0, W, H, ground ) + art( W, H );
+		s += R( 0, 0, 10, H, '#ebe7da' ) + R( 0, 0, W, 9, '#ebe7da' );
+		for ( let y = 24; y < H - 12; y += 62 ) s += R( 0, y, 11, 15, '#cfcab9' ) + R( 2, y + 3.5, 7, 8, '#8f8b7e', 1 );
+		for ( const x of [ 34, 74, 112 ] ) s += R( x, 0, 15, 10, '#cfcab9' ) + R( x + 3.5, 2, 8, 6, '#8f8b7e', 1 );
+		s += S( `M13 ${ H }V12H${ W }`, c, 0.8, 'stroke-dasharray="4 3" opacity=".45"' );
+		// the small lead-in hangs beside the big word, which stays clear of the picture
+		s += V( 31, 30, 15, lead, { f: 'antique', w: 400, k: 0.3, tr: 0.1, c: accent } )
+			+ V( 80, 34, size, word, { f: 'antique', w: 400, k: 0.6, tr: 0.02, c } );
+		// soft folds in the cloth
+		const i = id();
+		return s + `<linearGradient id="${ i }" x1="0" y1="0" x2="1" y2=".06"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset=".22" stop-color="#000" stop-opacity=".09"/><stop offset=".4" stop-color="#fff" stop-opacity=".07"/><stop offset=".68" stop-color="#000" stop-opacity=".08"/><stop offset=".86" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".06"/></linearGradient>` + R( 0, 0, W, H, `url(#${ i })` );
+
+	} );
+
+}
+
+flag( 'nb_oden', C.deep, C.ivory, C.gold, 'おでん', 72, 'だしがしみてる', () =>
+	O( 70, 352, 49, '#28466f' ) + shadow( 70, 386, 45, 6, 0.6, '#040912' ) + photo( 'oden', 15, 309, 112 ) );
+flag( 'nb_nikuman', '#f1e8d2', C.navy, C.red, '肉まん', 72, 'ふかしたて', () =>
+	O( 70, 352, 49, C.moon ) + shadow( 70, 383, 42, 6, 0.4 ) + photo( 'nikuman', 17, 312, 106 ) );
+flag( 'nb_coffee', '#3f6f70', C.ivory, C.moon, '淹れたて珈琲', 45, '一杯ずつ', () =>
+	O( 70, 356, 42, '#558283' ) + shadow( 72, 396, 27, 4, 0.5, '#122627' ) + photo( 'coffee', 38, 312, 66 ) );
+
+// ---------------------------------------------------------------- street: fence banner
+
+def( 'fence_banner', 3.4, 1.1, 420, 136, ( W, H ) => {
+
+	const cloth = 'M4 6Q105 11 210 7T416 5Q412 68 417 130Q315 125 210 130T3 131Q8 70 4 6Z';
+	const holes = [ [ 14, 16 ], [ 210, 15 ], [ 406, 15 ], [ 14, 121 ], [ 210, 121 ], [ 406, 121 ] ];
+	const ring = ( x, y, r ) => `M${ x - r } ${ y }a${ r } ${ r } 0 1 0 ${ r * 2 } 0a${ r } ${ r } 0 1 0 ${ - r * 2 } 0Z`;
+	const shape = cloth + holes.map( ( [ x, y ] ) => ring( x, y, 3 ) ).join( '' );
+	const c = '#e9e8de', o = { f: 'maru', w: 900, k: 0.5, tr: 0.12, c, a: 'm' };
+	const letters = T( 210, 53, 33, 'やさしさが', o ) + T( 210, 95, 33, 'この街をつなぐ', o ) + T( 210, 117, 10.5, '月見通り商店街', { ...o, w: 700, tr: 0.3 } );
+	const all = P( shape, '#000', 'fill-rule="evenodd"' );
+	return P( shape, '#607f86', 'fill-rule="evenodd"' ) + S( 'M9 24Q210 28 411 23M9 113Q210 109 411 112', '#b9c3bd', 1, 'stroke-dasharray="5 3" opacity=".55"' )
+		+ worn( letters, W, H, { fx: 0.28, seed: 19, gain: 8, off: 4.9 } )
+		// sun-bleached, with old rain marks
+		+ speckle( all, W, H, '#c9ccc0', { fx: 0.012, fy: 0.02, seed: 7, gain: 3, off: 1.35, op: 0.42 } )
+		+ speckle( all, W, H, '#3e4a48', { fx: 0.07, fy: 0.01, seed: 17, gain: 3.5, off: 2, op: 0.3 } )
+		+ holes.map( ( [ x, y ] ) => S( ring( x, y, 4.2 ), '#9b9a8e', 2.4 ) ).join( '' );
+
+}, { alpha: true } );
+
+// ---------------------------------------------------------------- street: boards and labels
+
+def( 'p_sign', 0.56, 0.76, 224, 304, ( W, H ) =>
+	R( 0, 0, W, H, '#efece0' ) + box( 6, 6, W - 12, H - 12, C.navy, 2, 6 )
+	+ R( 62, 22, 100, 100, C.navy, 10 ) + T( 114, 101, 82, 'P', { a: 'm', w: 900, c: C.ivory } )
+	+ T( 112, 165, 40, '駐車場', { a: 'm', w: 900, k: 0.5, tr: 0.08 } )
+	+ R( 22, 179, 180, 1.2, C.navy )
+	+ T( 112, 204, 17, 'ツキマートご利用の', { a: 'm', w: 700, k: 0.6, c: C.ink } ) + T( 112, 227, 17, 'お客様専用', { a: 'm', w: 700, k: 0.5, c: C.ink, tr: 0.06 } )
+	+ R( 22, 242, 180, 42, C.navy, 4 ) + T( 112, 272, 27, '30分まで', { a: 'm', w: 900, c: C.gold, k: 0.5, tr: 0.04 } )
+	+ weather( W, H, 53, 0.06 ) );
+
+def( 'lb_apt', 0.9, 0.24, 300, 80, ( W, H ) =>
+	R( 0, 0, W, H, '#37403f' ) + box( 4, 4, W - 8, H - 8, '#b9a979', 1.5 )
+	+ T( 150, 52, 36, 'コーポ月見', { a: 'm', f: 'antique', w: 400, k: 0.45, tr: 0.14, c: '#e9e2c8' } )
+	+ T( 150, 68, 8, 'CORPO TSUKIMI', { a: 'm', f: 'maru', w: 700, tr: 0.35, c: '#b9a979' } )
+	+ weather( W, H, 61, 0.03 ) );
+
+def( 'lb_smoke', 0.4, 0.2, 170, 85, ( W, H ) =>
+	R( 0, 0, W, H, C.paper ) + box( 4, 4, W - 8, H - 8, C.navy, 1.2, 3 )
+	+ G( 'translate(35 48)', R( - 19, 0, 29, 8, C.navy, 1 ) + R( 12, 0, 3, 8, C.navy ) + R( 17, 0, 3, 8, C.navy ) + S( 'M16-5c0-7-11-5-11-13s6-5 6-10M22-5c0-9-7-9-7-15', C.teal, 2.4, 'stroke-linecap="round"' ) )
+	+ T( 111, 43, 28, '喫煙所', { a: 'm', f: 'maru', w: 900, k: 0.5, tr: 0.05 } )
+	+ T( 111, 64, 9.5, '20歳未満は立入禁止', { a: 'm', w: 700, c: C.ink, k: 0.5 } ) );
+
+def( 'lb_ice', 0.6, 0.2, 210, 70, ( W, H ) => {
+
+	const flake = ( x, y, r ) => G( `translate(${ x } ${ y })`, ...[ 0, 60, 120 ].map( a => G( `rotate(${ a })`, S( `M0 ${ - r }V${ r }M-4 ${ - r + 1 }L0 ${ - r + 5 }L4 ${ - r + 1 }M-4 ${ r - 1 }L0 ${ r - 5 }L4 ${ r - 1 }`, C.ivory, 2, 'stroke-linecap="round"' ) ) ) );
+	return R( 0, 0, W, H, '#3f7f8c' ) + R( 0, H - 6, W, 6, C.ivory ) + flake( 36, 32, 19 )
+		+ T( 132, 38, 30, 'アイス・氷', { a: 'm', f: 'maru', w: 900, k: 0.6, tr: 0.02, c: C.ivory } )
+		+ T( 132, 54, 9.5, 'ICE CREAM & ICE', { a: 'm', f: 'maru', w: 700, tr: 0.16, c: C.ivory } );
+
+} );
+
+def( 'lb_recycle', 0.4, 0.18, 180, 81, ( W, H ) =>
+	R( 0, 0, W, H, C.paper ) + R( 0, 0, W, 34, C.teal )
+	+ T( 90, 24, 18, 'リサイクル回収', { a: 'm', w: 900, c: C.paper, k: 0.55, tr: 0.04 } )
+	+ T( 90, 53, 12.5, 'ペットボトルのキャップ', { a: 'm', w: 700, c: C.ink, k: 0.6 } )
+	+ T( 90, 71, 10, 'ご協力ありがとうございます', { a: 'm', w: 500, c: C.ink, k: 0.6 } ) );
+
+def( 'notice', 0.9, 0.6, 390, 260, ( W, H ) => {
+
+	const paper = ( x, y, w, h, rot, fill, ...s ) => G( `rotate(${ rot } ${ x + w / 2 } ${ y + h / 2 })`, R( x + 2, y + 3, w, h, '#000', 0, 'opacity=".22"' ), R( x, y, w, h, fill ), ...s, O( x + w / 2, y + 6, 3.4, C.red ), O( x + w / 2 - 1, y + 5, 1.1, '#f0b7ae' ) );
+	const t = ( x, y, size, str, o = {} ) => T( x, y, size, str, { a: 'm', w: 700, c: C.ink, k: 0.5, ...o } );
+	// a sitting cat: tail, body, head with ears, white chest
+	const cat = G( 'translate(75 151)',
+		S( 'M14 24C32 26 34 8 27 1', C.ink, 6, 'stroke-linecap="round"' )
+		+ P( 'M-17 28c-2-18 4-30 17-30s19 12 17 30z', C.ink )
+		+ P( 'M-15-10l-1-21 10 8c4-1 8-1 12 0l10-8-1 21c0 9-7 14-15 14s-15-5-15-14z', C.ink )
+		+ P( 'M-6 8q6 5 12 0l-3 16h-6z', C.paper ) + O( - 6, - 11, 2.6, C.gold ) + O( 6, - 11, 2.6, C.gold ) + P( 'M-2-5h4l-2 2.500z', C.paper )
+		+ S( 'M-8-3l-12-1M-8 0l-11 3M8-3l12-1M8 0l11 3', C.grey, 0.8 ) );
+	let s = R( 0, 0, W, H, '#8a6f52' ) + R( 9, 9, W - 18, H - 18, '#5f7a68' ) + box( 9, 9, W - 18, H - 18, '#3f5245', 2 )
+		+ speckle( R( 9, 9, W - 18, H - 18, '#000' ), W, H, '#2f4236', { fx: 0.5, seed: 27, gain: 6, off: 3.3, op: 0.6 } )
+		+ R( 111, 15, 168, 27, C.paper, 2 ) + t( 195, 34.5, 16, '月見台二丁目 掲示板', { c: C.navy, w: 900 } );
+	s += paper( 20, 52, 116, 192, - 1.6, '#fbf8ee',
+		t( 78, 78, 14, '迷い猫のおしらせ', { w: 900, c: C.red } ),
+		t( 78, 100, 10.5, '黒猫の「こむぎ」です。' ), cat,
+		t( 78, 196, 9.5, '金色の目、首輪はありません。' ), t( 78, 212, 9.5, '見かけた方は、ツキマート' ), t( 78, 225, 9.5, '店頭までお知らせください。' ) );
+	let lanterns = S( 'M152 66q41 9 82 0', C.ink, 1 );
+	for ( let i = 0; i < 4; i ++ ) {
+
+		const x = 160 + i * 22, y = 69 + [ 0, 3, 3, 0 ][ i ];
+		lanterns += R( x - 5, y, 10, 3, C.ink ) + `<ellipse cx="${ x }" cy="${ y + 11 }" rx="8" ry="9" fill="${ C.red }"/>` + S( `M${ x - 7 } ${ y + 8 }h14M${ x - 7 } ${ y + 14 }h14`, '#e7a79c', 0.8 ) + R( x - 5, y + 19, 10, 3, C.ink );
+
+	}
+
+	s += paper( 146, 54, 108, 148, 1.3, '#f6e6bd', lanterns,
+		t( 200, 125, 27, '秋まつり', { f: 'antique', w: 400, k: 0.55, c: C.navy } ),
+		R( 162, 135, 76, 1, C.navy ),
+		t( 200, 153, 12.5, '10月18日' ), t( 200, 169, 10.5, '午前10時から' ), t( 200, 184, 10.5, '月見台公園にて' ) );
+	const day = ( y, a, b ) => T( 272, y, 10.5, a, { w: 700, c: C.ink, k: 0.5 } ) + T( 367, y, 10.5, b, { a: 'e', w: 900, k: 0.6 } ) + R( 272, y + 6, 95, 0.8, C.line );
+	s += paper( 264, 58, 111, 134, - 0.9, '#e6eeec',
+		t( 319.5, 84, 15, 'ゴミの日', { w: 900, c: C.navy } ),
+		day( 108, 'もえるゴミ', '月・木' ), day( 129, 'びん・缶', '水' ), day( 150, 'ペットボトル', '金' ),
+		t( 319.5, 173, 9, '朝8時までに出してください' ) );
+	return s + paper( 158, 213, 204, 30, - 0.6, '#f3f1e8', t( 260, 233, 11, '夜間の騒音に、ご配慮ください。' ) );
+
+} );
+
+def( 'white', 0.1, 0.1, 8, 8, () => R( 0, 0, 8, 8, '#fff' ) );
+
 // ---------------------------------------------------------------- page
 
 export async function init( { fonts, photos } ) {
@@ -806,15 +1082,24 @@ export async function init( { fonts, photos } ) {
 
 }
 
-export const list = () => Object.entries( SIGNS ).map( ( [ key, s ] ) => ( { key, m: s.m, px: s.px, alpha: s.alpha, bleed: s.bleed || false } ) );
+// Atlas density of signs that are small or far away in the game: they are drawn at the size given in def()
+// and rendered down by this factor, so that everything fits one 2048 sheet.
+const DENSITY = {
+	pylon: 0.82, pl_snack: 0.82, pl_noodle: 0.82, pl_drink: 0.82, pl_daily: 0.82, pl_chill: 0.82,
+	hd_fridge: 0.86, sc_atm: 0.85, notice: 0.88, bs_table: 0.84, p_sign: 0.82, rd_manhole: 0.86, rd_tomare: 0.9, clock: 0.86
+};
+
+const size = key => SIGNS[ key ].px.map( v => Math.round( v * ( DENSITY[ key ] || 1 ) ) );
+
+export const list = () => Object.entries( SIGNS ).map( ( [ key, s ] ) => ( { key, m: s.m, px: size( key ), alpha: s.alpha, bleed: s.bleed || false } ) );
 
 /** svg markup of one sign, and the texts whose ink leaves the sheet */
 export function render( key ) {
 
 	const s = SIGNS[ key ], [ W, H ] = s.px;
 	log.length = 0;
-	const body = s.draw( W, H );
+	const body = s.draw( W, H ), [ pw, ph ] = size( key );
 	const out = log.filter( q => q.box[ 0 ] < 0 || q.box[ 1 ] < 0 || q.box[ 2 ] > W || q.box[ 3 ] > H ).map( q => q.str );
-	return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${ W }" height="${ H }" viewBox="0 0 ${ W } ${ H }" text-rendering="geometricPrecision" style="display:block;font-kerning:normal">${ body }</svg>`, W, H, out, texts: log.map( q => q.str ) };
+	return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${ pw }" height="${ ph }" viewBox="0 0 ${ W } ${ H }" preserveAspectRatio="none" text-rendering="geometricPrecision" style="display:block;font-kerning:normal">${ body }</svg>`, W: pw, H: ph, out, texts: log.map( q => q.str ) };
 
 }

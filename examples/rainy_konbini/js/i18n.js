@@ -52,6 +52,8 @@ const STRINGS = {
 	'atm.done': { ja: 'ご利用ありがとうございました', zh: '謝謝您的使用', en: 'Thank you' },
 	'atm.fail': { ja: 'ただいまお取り扱いできません', zh: '目前無法使用', en: 'Not available right now' },
 
+	'atm.yen': { ja: '{n}円', zh: '{n} 圓', en: '¥{n}' },
+
 	// register
 	'reg.title': { ja: 'お会計', zh: '結帳', en: 'Checkout' },
 	'reg.count': { ja: '{n}点', zh: '{n} 件', en: '{n} items' },
@@ -79,6 +81,12 @@ const STRINGS = {
 	'mag.next': { ja: 'めくる', zh: '下一本', en: 'Next' },
 	'mag.prev': { ja: 'もどる', zh: '上一本', en: 'Back' },
 	'mag.close': { ja: '棚にもどす', zh: '放回架上', en: 'Put it back' },
+	'mag.c1': { ja: 'ねこ日和', zh: '貓日和', en: 'Cat Weather' },
+	'mag.c1.line': { ja: '名前は、呼びやすいものを', zh: '名字，取好叫的就好', en: 'Names easy to call out' },
+	'mag.c2': { ja: '雨の手帖', zh: '雨天手帖', en: 'Rain Notes' },
+	'mag.c2.line': { ja: '傘の似合う道、十二選', zh: '適合撐傘的十二條路', en: 'Twelve streets for an umbrella' },
+	'mag.c3': { ja: '夜ふかし', zh: '熬夜', en: 'Up Late' },
+	'mag.c3.line': { ja: '深夜に食べる、おいしいもの', zh: '深夜裡吃的好東西', en: 'Good things to eat at midnight' },
 
 	// receipt
 	'rc.branch': { ja: '雨町三丁目店', zh: '雨町三丁目店', en: 'Amemachi 3-chome' },

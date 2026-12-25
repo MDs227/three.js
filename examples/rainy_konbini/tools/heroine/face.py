@@ -3,7 +3,7 @@ import numpy as np
 from vrm import compact
 from geo import *
 
-MORPHS = ['EYE_Close', 'EYE_Joy', 'EYE_Sorrow', 'EYE_Surprised', 'EYE_Fun', 'BRW_Joy', 'BRW_Fun', 'BRW_Sorrow', 'BRW_Surprised', 'BRW_Angry',
+MORPHS = ['EYE_Close', 'EYE_Joy', 'EYE_Sorrow', 'EYE_Surprised', 'BRW_Joy', 'BRW_Fun', 'BRW_Sorrow', 'BRW_Surprised', 'BRW_Angry',
 	'MTH_A', 'MTH_I', 'MTH_U', 'MTH_E', 'MTH_O', 'MTH_Up', 'MTH_Fun', 'MTH_Joy', 'MTH_Sorrow', 'MTH_Surprised']
 # prim -> (atlas slot, layer); overlays are drawn in this order
 OPAQUE = {7: 'skin', 8: 'skin', 0: 'mouth', 1: 'white'}
@@ -11,7 +11,7 @@ OVER = [(5, 'iris'), (6, 'glint'), (2, 'line'), (3, 'lash'), (4, 'brow')]
 
 
 def build(rig, vrm, slots):
-	m = vrm.mesh(0); mo = vrm.morphs(0); names = [n for n in MORPHS if n in mo]
+	m = vrm.mesh(0); mo = {k.replace('Fcl_', ''): x for k, x in vrm.morphs(0).items()}; names = [n for n in MORPHS if n in mo]
 
 	def grab(k, slot, tint, layer):
 		c = compact(m, m['prim'] == k); p = part(c['P'], c['tris'], layer, tint, N=c['N'], uv=place(c['UV'], slots[slot]))

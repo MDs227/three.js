@@ -52,6 +52,27 @@ GAITS = dict(
 )
 
 
+REF['slow'] = dict(hip={k: v * .62 + 1.5 for k, v in REF['walk']['hip'].items()}, knee={k: 5 + (v - 5) * .78 for k, v in REF['walk']['knee'].items()}, ankle={k: v * .7 for k, v in REF['walk']['ankle'].items()})
+GAITS['slow'] = dict(v=0.7, f=0.86, vz=(1, 0.6), duty=0.66, pitch={0: 11, 6: 7, 14: 0, 20: 0, 56: 0, 66: -3, 76: -10, 87: -24, 100: -44}, drop=0.016, bob=0.012, z0=0.205, low=0.045)
+KEYS = ('slow', 'walk', 'jog', 'sprint')
+
+
+def measure(rig):
+	d = lambda a, b: np.linalg.norm(rig.p(a) - rig.p(b)); return dict(thigh=d('upperLegL', 'lowerLegL'), shank=d('lowerLegL', 'footL'), ankle_h=rig.p('footL')[1], hip_h=rig.p('upperLegL')[1])
+
+
+def tables(n=64):
+	"""per key gait: speed, duty, stance travel, contact offset and three curves over a warped phase (stance = 0 .. .5,
+	swing = .5 .. 1): ankle z ahead of the hip joint, ankle height, foot pitch; hip height over the plain phase"""
+	out = []
+	for k in KEYS:
+		D = design(k); M = len(D['ph']); d = D['g']['duty']; w = np.arange(n) / n; ph = np.where(w < .5, w * 2 * d, d + (w * 2 - 1) * (1 - d))
+		at = lambda a: np.interp(ph * M, np.arange(M + 1), np.append(a, a[0]))
+		out.append(dict(v=D['g']['v'], duty=d, travel=round(float(D['travel']), 5), z0=D['g']['z0'], z=np.round(at(D['az']), 4).tolist(), y=np.round(at(D['ay']), 4).tolist(),
+			p=np.round(at(D['pitch']), 2).tolist(), h=np.round(D['hy'][::M // 48], 4).tolist()))
+	return out
+
+
 def stance_ankle(F, pitch, L=LEG):
 	"""ankle position (z, y) for a foot whose flat reference point is F (ankle projected to the ground)."""
 	a = np.radians(pitch)

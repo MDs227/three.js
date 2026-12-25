@@ -1,6 +1,6 @@
 import { settings, setSetting, onSetting, progress } from './store.js';
 import { t, tri, entry, langs, phrases, yen } from './i18n.js';
-import { ITEMS, STAMPS } from './script.js';
+import { ITEMS, STAMPS, ENDINGS } from './script.js';
 
 // The whole DOM layer. Everything on screen is something the shop prints or shows.
 //
@@ -271,6 +271,13 @@ export class UI {
 
 	}
 
+	/** A label that follows the language, for controls built outside this file. */
+	label( key ) {
+
+		return tx( key, { one: true } );
+
+	}
+
 	// ------------------------------------------------ stack of screens
 
 	/** Put a screen on top. { onCancel, onConfirm, onAct( action ) → handled, first: element to focus } */
@@ -283,7 +290,8 @@ export class UI {
 		this._stack.push( layer );
 		this._sync();
 		const first = opts.first || el.querySelector( '[data-first]' );
-		if ( first ) this._focus( first );
+		// no scrolling here: a long screen opens at its top, and a finger needs no focus at all
+		if ( first && this.device !== 'touch' ) first.focus( { preventScroll: true } );
 		else if ( document.activeElement && document.activeElement !== document.body ) document.activeElement.blur();
 		return layer;
 
@@ -413,6 +421,15 @@ export class UI {
 	_onKey( e ) {
 
 		if ( e.isComposing || e.ctrlKey || e.metaKey || e.altKey ) return;
+		const own = this._top?.keys?.[ e.code ];
+		if ( own && ! e.repeat ) {
+
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			return own();
+
+		}
+
 		const action = KEYS[ e.code ];
 		if ( ! action || ! this.blocking ) return;
 		this.setDevice( 'kb' );
@@ -909,6 +926,7 @@ export class UI {
 			this.skip( false );
 			this._snd( 'close' );
 			if ( cb ) cb();
+			this.onSkipped?.();
 
 		}, 720 );
 
@@ -1141,7 +1159,1200 @@ export class UI {
 
 	}
 
+	// ------------------------------------------------ screens the shop shows
+
+	/**
+	 * A screen with an answer. build( el, done, layer ) fills it and returns options for the stack;
+	 * done( value ) takes it off and resolves. done() twice is harmless.
+	 */
+	_screen( cls, label, build ) {
+
+		return new Promise( resolve => {
+
+			const el = h( 'div.modal.veil.' + cls, { role: 'dialog', 'aria-modal': 'true', 'aria-label': plain( label ) } );
+			const layer = {};
+			let over = false;
+			const timers = new Set();
+			const later = ( fn, ms ) => {
+
+				const id = setTimeout( () => {
+
+					timers.delete( id );
+					fn();
+
+				}, ms );
+				timers.add( id );
+				return id;
+
+			};
+
+			const done = value => {
+
+				if ( over ) return;
+				over = true;
+				timers.forEach( clearTimeout );
+				this._pop( layer.ref, { ms: 420 } );
+				resolve( value );
+
+			};
+
+			this.$screens.append( el );
+			const opts = build( el, done, { later, get over() {
+
+				return over;
+
+			} } ) || {};
+			layer.ref = this._push( el, opts );
+			el._layer = layer.ref;
+			this._snd( 'open' );
+
+		} );
+
+	}
+
+	confirm( { text, ok, cancel } = {} ) {
+
+		return this._screen( 'ask', text || '', ( el, done ) => {
+
+			const answer = v => {
+
+				this._snd( v ? 'tick' : 'close' );
+				done( v );
+
+			};
+
+			el.append( h( 'div.slip', null,
+				h( 'p.slip-text', null, tx( text || '' ) ),
+				h( 'div.row', null,
+					h( 'button.key', { 'data-first': true, onclick: () => answer( false ) }, tx( cancel || 'no' ) ),
+					h( 'button.key.solid', { onclick: () => answer( true ) }, tx( ok || 'yes' ) ) ) ) );
+			return { onCancel: () => answer( false ) };
+
+		} );
+
+	}
+
+	// ------------------------------------------------ phone
+
+	phone( { from, time = '23:41', messages = [] } = {} ) {
+
+		return this._once( 'phone', () => this._screen( 'phone', 'phone.new', ( el, done, ctx ) => {
+
+			const list = h( 'ol.ph-list', { 'aria-live': 'polite' } );
+			const dots = h( 'li.them.dots', null, h( 'i' ), h( 'i' ), h( 'i' ) );
+			let shown = 0, timer = 0;
+
+			const add = () => {
+
+				const m = messages[ shown ++ ];
+				list.append( h( 'li.' + ( m.me ? 'me' : 'them' ), null, h( 'p', null, tx( m.text ) ), m.me ? h( 'small', null, tx( 'phone.read', { one: true } ) ) : null ) );
+				list.scrollTop = list.scrollHeight;
+				if ( ! m.me ) this._snd( 'phone' );
+
+			};
+
+			const next = () => {
+
+				dots.remove();
+				if ( shown >= messages.length ) return;
+				const m = messages[ shown ];
+				if ( ! m.me ) {
+
+					list.append( dots );
+					list.scrollTop = list.scrollHeight;
+
+				}
+
+				timer = ctx.later( () => {
+
+					dots.remove();
+					add();
+					timer = ctx.later( next, 420 );
+
+				}, m.me ? 640 : 760 );
+
+			};
+
+			const all = () => {
+
+				clearTimeout( timer );
+				dots.remove();
+				while ( shown < messages.length ) add();
+
+			};
+
+			const away = () => {
+
+				this._snd( 'close' );
+				done();
+
+			};
+
+			const press = () => shown < messages.length ? all() : away();
+
+			el.append( h( 'div.handset', null,
+				h( 'div.ph-status', { 'aria-hidden': 'true' }, h( 'span.num', null, time ), h( 'i.bat' ) ),
+				h( 'header', null,
+					h( 'p.ph-clock.num', null, time ),
+					h( 'p.ph-new', null, tx( 'phone.new', { one: true } ) ),
+					from ? h( 'p.ph-from', null, h( 'i', null, tri( from )[ 0 ].slice( 0, 1 ) ), tx( from, { one: true } ) ) : null ),
+				list,
+				h( 'button.ph-close', { 'data-first': true, onclick: press }, tx( 'phone.close' ) ) ) );
+			list.addEventListener( 'click', all );
+			timer = ctx.later( next, this.still ? 60 : 520 );
+			if ( this.still ) all();
+			return {
+				onCancel: away,
+				onConfirm: press,
+				onAct: a => {
+
+					if ( a !== 'up' && a !== 'down' ) return false;
+					list.scrollTop += a === 'up' ? - 80 : 80;
+					return true;
+
+				}
+			};
+
+		} ) );
+
+	}
+
+	// ------------------------------------------------ ATM
+
+	atm( { balance = 0, onWithdraw } = {} ) {
+
+		return this._once( 'atm', () => this._screen( 'atm', 'atm.bank', ( el, done, ctx ) => {
+
+			let stage = 'choose', got, money = balance;
+			const body = h( 'div.atm-body', { 'aria-live': 'polite' } );
+			const slot = h( 'div.atm-slot', null, h( 'i' ) );
+			const sum = h( 'b.num', null, yen( money ) );
+
+			const leave = () => {
+
+				this._snd( 'close' );
+				done( got );
+
+			};
+
+			const choose = failed => {
+
+				stage = 'choose';
+				slot.className = 'atm-slot';
+				const keys = [ 1000, 2000, 3000, 5000 ].map( n => h( 'button.atm-key', { 'data-n': n, disabled: n > money, onclick: () => take( n ) }, h( 'span.num', null, tx( 'atm.yen', { vars: { n: n.toLocaleString( 'en-US' ) }, one: true } ) ) ) );
+				body.replaceChildren(
+					h( 'p.atm-ask' + ( failed ? '.bad' : '' ), null, tx( failed ? 'atm.fail' : 'atm.choose' ) ),
+					h( 'div.atm-keys', null, keys ),
+					h( 'button.atm-cancel', { onclick: leave }, tx( 'atm.cancel' ) ) );
+				const first = keys.find( k => ! k.disabled ) || body.lastChild;
+				first.setAttribute( 'data-first', '' );
+				if ( el.classList.contains( 'in' ) && this.device !== 'touch' ) this._focus( first );
+
+			};
+
+			const take = n => {
+
+				if ( stage !== 'choose' ) return;
+				stage = 'busy';
+				this._snd( 'tick' );
+				body.replaceChildren( h( 'p.atm-ask', null, tx( 'atm.busy' ) ), h( 'p.atm-sub', null, tx( 'atm.wait' ) ), h( 'p.atm-wait', null, h( 'i' ), h( 'i' ), h( 'i' ), h( 'i' ), h( 'i' ) ) );
+				document.activeElement?.blur();
+
+				// a machine that never answers must not keep her here
+				const answer = Promise.race( [ Promise.resolve().then( () => onWithdraw?.( n ) ), wait( 9000 ).then( () => Promise.reject( new Error( 'timeout' ) ) ) ] );
+				Promise.all( [ answer, wait( 1400 ) ] ).then( () => {
+
+					if ( ctx.over ) return;
+					stage = 'take';
+					got = n;
+					money -= n;
+					sum.textContent = yen( money );
+					this._snd( 'print' );
+					slot.className = 'atm-slot out';
+					slot.replaceChildren( h( 'i' ), h( 'div.bills', { 'aria-hidden': 'true' }, Array.from( { length: Math.min( 3, Math.ceil( n / 1000 ) ) }, () => h( 'span', null, h( 'b.num', null, n === 5000 ? '5000' : '1000' ) ) ) ) );
+					const key = h( 'button.atm-key.wide', { 'data-first': true, onclick: thanks }, tx( 'atm.takeKey' ) );
+					body.replaceChildren( h( 'p.atm-ask', null, tx( 'atm.take' ) ), h( 'p.atm-sum.num', null, yen( n ) ), key );
+					if ( this.device !== 'touch' ) this._focus( key );
+
+				}, () => {
+
+					if ( ctx.over ) return;
+					this._snd( 'error' );
+					choose( true );
+
+				} );
+
+			};
+
+			const thanks = () => {
+
+				if ( stage !== 'take' ) return;
+				stage = 'done';
+				this._snd( 'tick' );
+				slot.className = 'atm-slot taken';
+				body.replaceChildren( h( 'p.atm-ask.big', null, tx( 'atm.done' ) ) );
+				ctx.later( leave, 1100 );
+
+			};
+
+			el.append( h( 'div.machine', null,
+				h( 'div.screen', null,
+					h( 'header', null, h( 'span', null, tx( 'atm.bank', { one: true } ) ), h( 'span', null, tx( 'atm.hello', { one: true } ) ) ),
+					h( 'p.atm-balance', null, h( 'span', null, tx( 'atm.balance' ) ), sum ),
+					body ),
+				slot ) );
+			choose();
+			return {
+				onCancel: () => {
+
+					if ( stage === 'choose' ) leave();
+					else if ( stage === 'take' ) thanks();
+					else if ( stage === 'done' ) leave();
+
+				}
+			};
+
+		} ) );
+
+	}
+
+	// ------------------------------------------------ register
+
+	register( { lines = [], total, money = 0, nikuman, onPay } = {} ) {
+
+		const sum = total ?? lines.reduce( ( s, l ) => s + l.price, 0 );
+		return this._once( 'register', () => this._screen( 'reg', 'reg.title', ( el, done, ctx ) => {
+
+			let bun = false, stage = 'pos';
+			const amount = () => sum + ( bun ? nikuman.price : 0 );
+			const rows = () => bun ? [ ...lines, { label: ITEMS.nikuman.label, price: nikuman.price } ] : lines;
+			const list = h( 'ul.reg-lines' );
+			const count = h( 'span' );
+			const totalEl = h( 'b.num' );
+			const short = h( 'p.reg-note', { role: 'status' } );
+			const pay = h( 'button.key.solid', { onclick: () => go() }, tx( 'reg.pay' ) );
+			const bunKey = nikuman ? h( 'button.reg-bun', { role: 'checkbox', 'aria-checked': 'false', onclick: () => {
+
+				if ( stage !== 'pos' ) return;
+				bun = ! bun;
+				this._snd( 'tick' );
+				draw();
+
+			} }, h( 'i.box' ), h( 'span.name', null, tx( 'reg.add' ) ), h( 'span.num.dot', null, yen( nikuman.price ) ) ) : null;
+
+			const draw = () => {
+
+				const r = rows();
+				list.replaceChildren( ...r.map( l => h( 'li', null, h( 'span.name', null, tx( l.label ) ), h( 'span.num', null, yen( l.price ) ) ) ) );
+				setText( count.firstChild || count.appendChild( tx( 'reg.count1', { one: true } ) ), r.length === 1 ? 'reg.count1' : 'reg.count', { n: r.length } );
+				totalEl.textContent = yen( amount() );
+				bunKey?.setAttribute( 'aria-checked', bun );
+				const lacking = amount() > money;
+				pay.setAttribute( 'aria-disabled', lacking );
+				short.replaceChildren( ...( lacking ? [ tx( 'reg.short' ) ] : [] ) );
+
+			};
+
+			const leave = () => {
+
+				this._snd( 'close' );
+				done( 'cancel' );
+
+			};
+
+			const paid = () => {
+
+				this._snd( 'tick' );
+				done( 'paid' );
+
+			};
+
+			const pos = h( 'div.pos', null,
+				h( 'header', null, h( 'h2', null, tx( 'reg.title' ) ), count ),
+				list,
+				h( 'div.reg-foot', null,
+					h( 'p.reg-total', null, h( 'span', null, tx( 'rc.total' ) ), totalEl ),
+					h( 'p.reg-have', null, h( 'span', null, tx( 'reg.have' ) ), h( 'span.num', null, yen( money ) ) ),
+					short,
+					bunKey,
+					h( 'div.row', null, h( 'button.key', { onclick: leave }, tx( 'reg.cancel' ) ), pay ) ) );
+
+			const go = () => {
+
+				if ( stage !== 'pos' ) return;
+				if ( amount() > money ) {
+
+					this._snd( 'error' );
+					short.classList.remove( 'shake' );
+					reflow( short );
+					short.classList.add( 'shake' );
+					return;
+
+				}
+
+				stage = 'busy';
+				this._snd( 'tick' );
+				const due = amount(), bought = rows(), opts = { nikuman: bun };
+				short.replaceChildren( tx( 'reg.busy' ) );
+				el.classList.add( 'busy' );
+				document.activeElement?.blur();
+				const answer = Promise.race( [ Promise.resolve().then( () => onPay?.( opts ) ), wait( 9000 ).then( () => Promise.reject( new Error( 'timeout' ) ) ) ] );
+				answer.then( change => {
+
+					if ( ctx.over ) return;
+					stage = 'paid';
+					el.classList.remove( 'busy' );
+					feed( bought, due, Number.isFinite( change ) ? change : money - due );
+
+				}, () => {
+
+					if ( ctx.over ) return;
+					stage = 'pos';
+					el.classList.remove( 'busy' );
+					this._snd( 'error' );
+					short.replaceChildren( tx( 'reg.fail' ) );
+					if ( this.device !== 'touch' ) this._focus( pay );
+
+				} );
+
+			};
+
+			// the slip comes out of the printer a line at a time
+			const feed = ( bought, due, change ) => {
+
+				const row = ( k, v, cls = '' ) => h( 'p.rc-row' + cls, null, h( 'span', null, typeof k === 'string' ? tx( k ) : tx( k ) ), h( 'span.num', null, v ) );
+				const all = [
+					h( 'p.rc-shop', null, 'TSUKI MART' ),
+					h( 'p.rc-center', null, tx( 'rc.branch', { one: true } ) ),
+					h( 'hr' ),
+					...bought.map( l => row( l.label, yen( l.price ) ) ),
+					h( 'hr' ),
+					row( 'rc.total', yen( due ), '.big' ),
+					row( 'rc.cash', yen( due + change ) ),
+					row( 'rc.change', yen( change ) )
+				];
+				const key = h( 'button.key.solid', { onclick: paid }, tx( 'reg.take' ) );
+				const paper = h( 'div.slip.printed.dot' );
+				const box = h( 'div.reg-out', null, h( 'div.printer' ), h( 'div.feed', null, paper ), key );
+				pos.replaceWith( box );
+				let i = 0;
+				const step = () => {
+
+					paper.append( all[ i ++ ] );
+					if ( i % 2 ) this._snd( 'print' );
+					paper.parentElement.scrollTop = 1e5;
+					if ( i < all.length ) this.still ? step() : ctx.later( step, 110 );
+					else if ( this.device !== 'touch' ) this._focus( key );
+
+				};
+
+				step();
+
+			};
+
+			el.append( pos );
+			draw();
+			pay.setAttribute( 'data-first', '' );
+			return {
+				onCancel: () => {
+
+					if ( stage === 'pos' ) leave();
+					else if ( stage === 'paid' ) paid();
+
+				},
+				onConfirm: () => {
+
+					if ( stage === 'paid' ) paid();
+
+				}
+			};
+
+		} ) );
+
+	}
+
+	// ------------------------------------------------ vending machine
+
+	vending( { items = [], money = 0, onBuy } = {} ) {
+
+		return this._once( 'vending', () => this._screen( 'vend', 'vend.press', ( el, done, ctx ) => {
+
+			let cash = money, busy = false, got;
+			const led = h( 'b.num', null, yen( cash ) );
+			const msg = h( 'p.vd-msg', { role: 'status' }, tx( 'vend.press' ) );
+			const tray = h( 'div.vd-tray' );
+			const say = key => msg.replaceChildren( tx( key ) );
+
+			const leave = () => {
+
+				this._snd( 'close' );
+				done( got );
+
+			};
+
+			const buy = ( it, key ) => {
+
+				if ( busy || got !== undefined ) return;
+				if ( it.price > cash ) {
+
+					this._snd( 'error' );
+					return say( 'vend.short' );
+
+				}
+
+				busy = true;
+				key.classList.add( 'lit' );
+				this._snd( 'tick' );
+				const answer = Promise.race( [ Promise.resolve().then( () => onBuy?.( it.id ) ), wait( 9000 ).then( () => Promise.reject( new Error( 'timeout' ) ) ) ] );
+				answer.then( () => {
+
+					if ( ctx.over ) return;
+					got = it.id;
+					cash -= it.price;
+					led.textContent = yen( cash );
+					say( 'vend.thanks' );
+					this._snd( 'open' );
+					tray.replaceChildren( drink( it ) );
+					ctx.later( leave, 1700 );
+
+				}, () => {
+
+					if ( ctx.over ) return;
+					busy = false;
+					key.classList.remove( 'lit' );
+					this._snd( 'error' );
+					say( 'vend.fail' );
+
+				} );
+
+			};
+
+			const drink = it => h( 'i.drink.' + ( DRINKS[ it.id ] || 'can' ), { 'data-id': it.id, 'aria-hidden': 'true' }, h( 'b' ) );
+
+			const slots = items.map( ( it, i ) => {
+
+				const key = h( 'button.vd-slot' + ( it.hot ? '.hot' : '' ), { 'data-first': i === 0, onclick: () => buy( it, key ) },
+					h( 'span.vd-show', null, drink( it ) ),
+					h( 'span.vd-temp', null, tx( it.hot ? 'vend.hot' : 'vend.cold', { one: true } ) ),
+					h( 'span.vd-name', null, tx( it.label ) ),
+					h( 'span.vd-price.num.dot', null, yen( it.price ) ),
+					h( 'span.vd-lamp' ) );
+				return key;
+
+			} );
+
+			el.append( h( 'div.vendor', null,
+				h( 'div.vd-window', null, slots ),
+				h( 'div.vd-panel', null, msg, h( 'p.vd-money', null, h( 'span', null, tx( 'vend.money', { one: true } ) ), h( 'span.dot', null, led ) ) ),
+				tray,
+				h( 'button.vd-close', { onclick: leave }, tx( 'vend.close' ) ) ) );
+			return {
+				onCancel: () => {
+
+					if ( ! busy || got !== undefined ) leave();
+
+				},
+				onConfirm: () => {
+
+					if ( got !== undefined ) leave();
+
+				}
+			};
+
+		} ) );
+
+	}
+
+	// ------------------------------------------------ magazine rack
+
+	magazine( { covers = [], title, text } = {} ) {
+
+		return this._once( 'magazine', () => this._screen( 'mag', title || 'mag.close', ( el, done ) => {
+
+			const pages = ( covers.length ? covers : COVERS ).map( ( c, i ) => {
+
+				const page = h( 'div.mg-page' );
+				if ( typeof c === 'string' ) page.append( h( 'img', { src: c, alt: '', draggable: 'false' } ) );
+				else if ( c instanceof Node ) page.append( c );
+				else page.append( h( 'div.mg-drawn.' + c.cls, null, h( 'h3.mincho', null, tx( c.name, { one: true } ) ), h( 'p', null, tx( c.line, { one: true } ) ), h( 'b.num', null, c.no ) ) );
+				page.dataset.i = i;
+				return page;
+
+			} );
+			const n = pages.length;
+			const no = h( 'span.num.dot' );
+			let at = 0;
+
+			const show = ( i, dir ) => {
+
+				at = ( i + n ) % n;
+				pages.forEach( ( p, k ) => {
+
+					const d = ( k - at + n ) % n; // how deep in the stack
+					p.style.setProperty( '--d', Math.min( d, 3 ) );
+					p.classList.toggle( 'top', d === 0 );
+
+				} );
+				if ( dir ) this._snd( 'tick' );
+				no.textContent = `${ at + 1 } / ${ n }`;
+
+			};
+
+			const leave = () => {
+
+				this._snd( 'close' );
+				done();
+
+			};
+
+			const stack = h( 'div.mg-stack', { onclick: () => show( at + 1, 1 ) }, pages );
+			let x0 = null;
+			stack.addEventListener( 'pointerdown', e => x0 = e.clientX );
+			stack.addEventListener( 'pointerup', e => {
+
+				if ( x0 !== null && e.clientX - x0 > 40 ) {
+
+					e.stopPropagation();
+					show( at - 2, 1 ); // the click that follows turns one forward
+
+				}
+
+				x0 = null;
+
+			} );
+			el.append( h( 'div.rack', null,
+				stack,
+				h( 'div.mg-side', null,
+					title ? h( 'h2', null, tx( title ) ) : null,
+					text ? h( 'p.mg-text', null, tx( text ) ) : null,
+					h( 'div.mg-nav', null,
+						h( 'button.key', { onclick: () => show( at - 1, 1 ) }, tx( 'mag.prev' ) ),
+						no,
+						h( 'button.key', { 'data-first': true, onclick: () => show( at + 1, 1 ) }, tx( 'mag.next' ) ) ),
+					h( 'button.key.solid', { onclick: leave }, tx( 'mag.close' ) ) ) ) );
+			show( 0 );
+			return {
+				onCancel: leave,
+				onAct: a => {
+
+					if ( a !== 'left' && a !== 'right' ) return false;
+					show( at + ( a === 'right' ? 1 : - 1 ), 1 );
+					return true;
+
+				}
+			};
+
+		} ) );
+
+	}
+
+	// ------------------------------------------------ ending
+
+	ending( { id = 'plain', image = null, title, text } = {} ) {
+
+		const e = ENDINGS[ id ] || ENDINGS.plain;
+		title ||= e.title;
+		text ||= e.text;
+		return this._once( 'ending', () => this._screen( 'end', title, ( el, done, ctx ) => {
+
+			const art = h( 'div.end-art.' + ( image ? 'pic' : 'drawn' ) );
+			if ( image ) art.style.backgroundImage = `url("${ image }")`;
+			else art.innerHTML = VIGNETTES[ id ] || VIGNETTES.plain;
+			const lines = h( 'div.end-text' );
+			const next = h( 'button.end-next', { 'data-first': true, onclick: () => press() }, tx( 'say.next' ) );
+			let shown = false;
+
+			const lay = () => {
+
+				const [ a, b ] = pair( text );
+				const [ la, lb ] = langs();
+				const rows = a.split( '\n' ), sub = b ? b.split( '\n' ) : [];
+				lines.replaceChildren( ...rows.map( ( r, i ) => {
+
+					const p = h( 'p', null, span( r, la, 'p' ), sub[ i ] ? span( sub[ i ], lb, 's' ) : null );
+					p.style.setProperty( '--i', i );
+					return p;
+
+				} ) );
+
+			};
+
+			const all = () => {
+
+				shown = true;
+				el.classList.add( 'all' );
+
+			};
+
+			const press = () => {
+
+				if ( ! shown ) return all();
+				this._snd( 'close' );
+				done();
+
+			};
+
+			this._live( lines, lay );
+			el.append( art, h( 'div.end-body', null, h( 'h2.mincho', null, tx( title ) ), lines, next ) );
+			el.addEventListener( 'click', ev => {
+
+				if ( ! ev.target.closest( 'button' ) ) press();
+
+			} );
+			ctx.later( all, this.still ? 0 : 1600 + pair( text )[ 0 ].split( '\n' ).length * 900 );
+			return { onCancel: press, onConfirm: press };
+
+		} ) );
+
+	}
+
+	// ------------------------------------------------ the receipt at the end of the night
+
+	_stampMark( s, { earned, fresh } = {} ) {
+
+		const i = STAMPS.indexOf( s );
+		const e = h( 'i.mark' + ( earned ? '.got' : '' ) + ( fresh ? '.fresh' : '' ), { 'aria-hidden': 'true', svg: stampSvg( i ) } );
+		e.style.setProperty( '--r', TILT[ i % TILT.length ] + 'deg' );
+		return e;
+
+	}
+
+	receipt( { ending = 'plain', time = 0, wet = 0, distance = 0, splashes = 0, items = [], total, change = 0, stamps, newStamps = [], onRetry, onWalk, onShare } = {} ) {
+
+		const e = ENDINGS[ ending ] || ENDINGS.plain;
+		const bought = items.map( it => typeof it === 'string' ? ITEMS[ it ] : it ).filter( Boolean );
+		const due = total ?? bought.reduce( ( s, it ) => s + it.price, 0 );
+		const have = new Set( stamps || Object.keys( progress.stamps ) );
+		newStamps.forEach( id => have.add( id ) );
+
+		return this._once( 'receipt', () => this._screen( 'result', 'rc.title', ( el, done, ctx ) => {
+
+			const now = new Date();
+			const date = h( 'span.num' ), clock = h( 'span.num', null, `${ String( now.getHours() ).padStart( 2, '0' ) }:${ String( now.getMinutes() ).padStart( 2, '0' ) }` );
+			this._live( date, () => {
+
+				const wd = t( 'rc.wd' ), d = now.getDay();
+				date.textContent = t( 'rc.date', { y: now.getFullYear(), mo: now.getMonth() + 1, d: now.getDate(), w: settings.lang === 'en' ? wd.slice( d * 3, d * 3 + 3 ) : wd[ d ] } );
+
+			} );
+			const row = ( k, v, cls = '', vars ) => h( 'p.rc-row' + cls, null, h( 'span', null, tx( k, { vars } ) ), typeof v === 'string' ? h( 'span.num', null, v ) : v );
+			const secs = Math.max( 0, Math.round( time ) );
+
+			const marks = h( 'div.rc-marks', { role: 'img', 'aria-label': `${ plain( 'rc.stamps' ) } ${ have.size } / ${ STAMPS.length }` },
+				STAMPS.map( s => this._stampMark( s, { earned: have.has( s.id ), fresh: newStamps.includes( s.id ) } ) ) );
+
+			const parts = [
+				h( 'p.rc-shop', null, 'TSUKI MART' ),
+				h( 'p.rc-center', null, 'ツキマート ', tx( 'rc.branch', { one: true } ) ),
+				h( 'p.rc-title', null, tx( 'rc.title' ) ),
+				h( 'p.rc-row', null, date, clock ),
+				h( 'p.rc-row', null, h( 'span', null, tx( 'rc.reg', { one: true } ) ), h( 'span', null, tx( 'rc.staff', { one: true } ) ) ),
+				h( 'hr' ),
+				...bought.map( it => h( 'p.rc-row.item', null, h( 'span', null, tx( it.label ) ), h( 'span.num', null, yen( it.price ) + '※' ) ) ),
+				h( 'hr' ),
+				row( 'rc.subtotal', yen( due ) ),
+				row( 'rc.total', yen( due ), '.big' ),
+				row( 'rc.tax', '(' + yen( Math.floor( due * 8 / 108 ) ) + ')', '', { r: 8 } ),
+				row( 'rc.cash', yen( due + change ) ),
+				row( 'rc.change', yen( change ) ),
+				h( 'p.rc-small', null, tx( 'rc.light' ) ),
+				h( 'hr' ),
+				row( 'rc.time', h( 'span.num', null, tx( 'rc.min', { vars: { m: Math.floor( secs / 60 ), s: String( secs % 60 ).padStart( 2, '0' ) }, one: true } ) ) ),
+				row( 'rc.dist', Math.round( distance ).toLocaleString( 'en-US' ) + 'm' ),
+				row( 'rc.splash', h( 'span.num', null, tx( 'rc.times', { vars: { n: splashes }, one: true } ) ) ),
+				row( 'rc.wet', Math.round( clamp( wet, 0, 1 ) * 100 ) + '%' ),
+				h( 'hr' ),
+				h( 'div.rc-note', null, h( 'h3', null, tx( 'rc.note' ) ), h( 'p', null, tx( e.note ) ) ),
+				h( 'div.rc-card', null, h( 'p.rc-row', null, h( 'span', null, tx( 'rc.stamps' ) ), h( 'span.num', null, `${ have.size }/${ STAMPS.length }` ) ), marks ),
+				h( 'p.rc-thanks', null, tx( 'rc.thanks' ) ),
+				h( 'p.rc-code', { 'aria-hidden': 'true' } )
+			];
+
+			const paper = h( 'div.slip.printed.dot.long', null, parts );
+			const roll = h( 'div.rc-scroll', null, paper );
+			const finish = ( fn, v ) => {
+
+				this._snd( 'close' );
+				done( v );
+				fn?.();
+
+			};
+
+			const nav = h( 'nav.menu.rc-menu', null,
+				h( 'button', { 'data-first': true, onclick: () => finish( onRetry, 'retry' ) }, tx( 'rc.retry' ) ),
+				h( 'button', { onclick: () => finish( onWalk, 'walk' ) }, tx( 'rc.walk' ) ),
+				onShare ? h( 'button', { onclick: () => {
+
+					this._snd( 'print' );
+					onShare();
+
+				} }, tx( 'rc.share' ) ) : null );
+			el.append( roll, nav );
+
+			let i = 0;
+			// a slip that almost fits is shown a little smaller, so one picture holds all of it
+			const fit = () => {
+
+				paper.style.zoom = '';
+				const room = roll.clientHeight - 36, tall = paper.offsetHeight;
+				if ( tall > room && room / tall > 0.8 ) paper.style.zoom = room / tall;
+
+			};
+
+			const finished = () => {
+
+				if ( el.classList.contains( 'done' ) ) return;
+				el.classList.add( 'done' );
+				if ( newStamps.length ) this._snd( 'stamp' );
+				// back to the shop's name, unless a hand is already on the paper
+				ctx.later( () => ! touched && roll.scrollTo( { top: 0, behavior: this.still ? 'auto' : 'smooth' } ), 1800 );
+
+			};
+
+			let touched = false;
+			const printed = () => {
+
+				touched = true;
+				i = parts.length;
+				parts.forEach( p => p.classList.add( 'on' ) );
+				finished();
+
+			};
+
+			const step = () => {
+
+				if ( i >= parts.length ) return;
+				const p = parts[ i ++ ];
+				p.classList.add( 'on' );
+				if ( i % 3 === 0 ) this._snd( 'print' );
+				const over = p.offsetTop + p.offsetHeight + 40 - roll.clientHeight;
+				if ( over > roll.scrollTop ) roll.scrollTop = over;
+				if ( i < parts.length ) ctx.later( step, 85 );
+				else finished();
+
+			};
+
+			ctx.later( fit, 0 );
+			if ( this.still ) {
+
+				parts.forEach( p => p.classList.add( 'on' ) );
+				i = parts.length;
+				el.classList.add( 'done' );
+
+			} else ctx.later( step, 350 );
+			roll.addEventListener( 'click', printed );
+			roll.addEventListener( 'wheel', printed, { passive: true } );
+			roll.addEventListener( 'touchstart', printed, { passive: true } );
+			return {
+				onCancel: () => i < parts.length ? printed() : finish( onWalk, 'walk' ),
+				onAct: a => {
+
+					if ( i < parts.length && ( a === 'confirm' || a === 'cancel' ) ) {
+
+						printed();
+						return true;
+
+					}
+
+					// up and down unroll the paper, left and right choose
+					if ( a === 'up' || a === 'down' ) {
+
+						roll.scrollBy( { top: a === 'up' ? - 120 : 120, behavior: this.still ? 'auto' : 'smooth' } );
+						if ( roll.scrollHeight > roll.clientHeight + 2 ) return true;
+
+					}
+
+					return false;
+
+				}
+			};
+
+		} ) );
+
+	}
+
+	// ------------------------------------------------ stamp card
+
+	stamps() {
+
+		return this._once( 'stamps', () => this._screen( 'card', 'st.title', ( el, done ) => {
+
+			const have = progress.stamps;
+			const got = STAMPS.filter( s => have[ s.id ] ).length;
+			const close = () => {
+
+				this._snd( 'close' );
+				done();
+
+			};
+
+			el.append( h( 'div.stampcard', null,
+				h( 'header', null,
+					h( 'h2', null, tx( 'st.title' ) ),
+					h( 'p.lead.mincho', null, tx( got === STAMPS.length ? 'st.full' : 'st.lead' ) ),
+					h( 'p.count.dot.num', null, `${ got } / ${ STAMPS.length }` ) ),
+				h( 'ol', null, STAMPS.map( s => h( 'li' + ( have[ s.id ] ? '.got' : '' ), null,
+					this._stampMark( s, { earned: !! have[ s.id ] } ),
+					h( 'p.name', null, tx( s.label ) ),
+					h( 'p.how', null, tx( s.how ) ) ) ) ),
+				h( 'button.key', { 'data-first': true, onclick: close }, tx( 'st.close' ) ) ) );
+			const card = el.firstChild;
+			return {
+				onCancel: close,
+				onAct: a => {
+
+					// one button only: up and down move the card when it is taller than the screen
+					if ( a !== 'up' && a !== 'down' ) return false;
+					el.scrollBy( { top: a === 'up' ? - 140 : 140 } );
+					card.scrollBy( { top: a === 'up' ? - 140 : 140 } );
+					return true;
+
+				}
+			};
+
+		} ) );
+
+	}
+
+	// ------------------------------------------------ pause
+
+	pause( { onResume, onRestart, onTitle, onPhoto } = {} ) {
+
+		if ( this._paused ) return;
+		let asking = false;
+		this._screen( 'halt', 'pause.title', ( el, done ) => {
+
+			const close = () => {
+
+				if ( ! this._paused ) return;
+				// whatever was opened from here goes with it
+				const i = this._stack.indexOf( el._layer );
+				this._stack.slice( i + 1 ).reverse().forEach( l => l.onCancel?.() );
+				this._paused = null;
+				done();
+
+			};
+
+			const leave = fn => {
+
+				this._snd( 'close' );
+				close();
+				fn?.();
+
+			};
+
+			const sure = fn => {
+
+				if ( asking ) return;
+				asking = true;
+				this.confirm( { text: 'pause.sure' } ).then( yes => {
+
+					asking = false;
+					if ( yes && this._paused ) leave( fn );
+
+				} );
+
+			};
+
+			this._paused = close;
+			el.append( h( 'div.halt-box', null,
+				h( 'h2.mincho', null, tx( 'pause.title' ) ),
+				this._menu( [
+					{ id: 'resume', text: 'pause.resume', run: () => leave( onResume ) },
+					onPhoto ? { id: 'photo', text: 'pause.photo', run: () => leave( onPhoto ) } : null,
+					{ id: 'stamps', text: 'menu.stamps', run: () => this.stamps() },
+					{ id: 'settings', text: 'menu.settings', run: () => this.settingsPanel() },
+					onRestart ? { id: 'restart', text: 'pause.restart', run: () => sure( onRestart ) } : null,
+					onTitle ? { id: 'title', text: 'pause.exit', run: () => sure( onTitle ) } : null
+				] ) ) );
+			return { onCancel: () => leave( onResume ) };
+
+		} );
+
+	}
+
+	closePause() {
+
+		this._paused?.();
+
+	}
+
+	// ------------------------------------------------ settings
+
+	settingsPanel() {
+
+		return this._once( 'settings', () => this._screen( 'set', 'set.title', ( el, done ) => {
+
+			const off = [];
+			const watch = ( key, fn ) => {
+
+				off.push( onSetting( k => k === key && fn() ) );
+				fn();
+
+			};
+
+			const set = ( key, v ) => {
+
+				if ( settings[ key ] === v ) return;
+				setSetting( key, v );
+				this._snd( 'tick' );
+
+			};
+
+			const row = ( key, control ) => h( 'div.set-row', null, h( 'span.set-label', { id: 'set-' + key }, tx( 'set.' + key ) ), control );
+
+			const choice = ( key, values ) => {
+
+				const keys = values.map( v => h( 'button', { 'data-v': v, onclick: () => set( key, v ) }, tx( `set.${ key }.${ v }`, { one: true } ) ) );
+				watch( key, () => keys.forEach( b => b.setAttribute( 'aria-pressed', b.dataset.v === settings[ key ] ) ) );
+				return row( key, h( 'div.seg', { role: 'group', 'aria-labelledby': 'set-' + key }, keys ) );
+
+			};
+
+			const slider = ( key, min, max, step, format ) => {
+
+				const s = this._slider( { min, max, step, label: plain( 'set.' + key ), format, get: () => settings[ key ], put: v => set( key, v ) } );
+				watch( key, s.draw );
+				return row( key, s.el );
+
+			};
+
+			const toggle = key => {
+
+				const b = h( 'button.check', { role: 'switch', 'aria-labelledby': 'set-' + key, onclick: () => set( key, ! settings[ key ] ) }, h( 'i.box' ) );
+				watch( key, () => b.setAttribute( 'aria-checked', settings[ key ] ) );
+				const r = row( key, b );
+				r.classList.add( 'flag' );
+				r.addEventListener( 'click', ev => ev.target.closest( 'button' ) || b.click() );
+				return r;
+
+			};
+
+			const percent = v => Math.round( v * 100 ) + '';
+			const close = () => {
+
+				off.forEach( fn => fn() );
+				this._snd( 'close' );
+				done();
+
+			};
+
+			const group = ( name, ...rows ) => h( 'section', null, h( 'h3', null, tx( name ) ), rows );
+			const body = h( 'div.set-body', null,
+				group( 'set.lang', choice( 'lang', [ 'jz', 'zh', 'en' ] ) ),
+				group( 'set.sound', slider( 'master', 0, 1, 0.1, percent ), slider( 'music', 0, 1, 0.1, percent ), slider( 'sfx', 0, 1, 0.1, percent ) ),
+				group( 'set.view', choice( 'quality', [ 'auto', 'low', 'mid', 'high' ] ), toggle( 'reduceMotion' ), toggle( 'reduceFlash' ) ),
+				group( 'set.control', slider( 'sens', 0.3, 2, 0.1, v => '×' + v.toFixed( 1 ) ), toggle( 'invertY' ), toggle( 'hints' ) ) );
+			body.firstChild.firstChild.remove(); // the language row names itself
+			el.append( h( 'div.set-sheet', null,
+				h( 'h2.mincho', null, tx( 'set.title' ) ),
+				body,
+				h( 'button.key.solid.set-done', { onclick: close }, tx( 'set.close' ) ) ) );
+			body.querySelector( '[aria-pressed="true"]' )?.setAttribute( 'data-first', '' );
+			return { onCancel: close };
+
+		} ) );
+
+	}
+
+	/** A thin line with a mark on it. Arrows and the d-pad step it, a finger drags it. */
+	_slider( { min, max, step, label, format, get, put } ) {
+
+		const fill = h( 'i' ), out = h( 'output.num.dot' );
+		const track = h( 'span.track', null, fill );
+		const el = h( 'div.slider', { role: 'slider', tabindex: 0, 'aria-label': label, 'aria-valuemin': min, 'aria-valuemax': max }, track, out );
+		const snap = v => Math.round( clamp( Math.round( ( v - min ) / step ) * step + min, min, max ) * 100 ) / 100;
+		const draw = () => {
+
+			const v = get();
+			el.style.setProperty( '--k', ( v - min ) / ( max - min ) );
+			out.textContent = format( v );
+			el.setAttribute( 'aria-valuenow', v );
+			el.setAttribute( 'aria-valuetext', format( v ) );
+
+		};
+
+		const to = v => {
+
+			put( snap( v ) );
+			draw();
+
+		};
+
+		el._step = d => to( get() + d * step );
+		const at = ev => {
+
+			const b = track.getBoundingClientRect();
+			to( min + clamp( ( ev.clientX - b.left ) / b.width, 0, 1 ) * ( max - min ) );
+
+		};
+
+		el.addEventListener( 'pointerdown', ev => {
+
+			try {
+
+				el.setPointerCapture( ev.pointerId );
+
+			} catch ( e ) { /* the pointer is already gone */ }
+
+			el.focus( { preventScroll: true } );
+			at( ev );
+
+		} );
+		el.addEventListener( 'pointermove', ev => el.hasPointerCapture( ev.pointerId ) && at( ev ) );
+		draw();
+		return { el, draw };
+
+	}
+
+	// ------------------------------------------------ photo mode
+
+	get photoMode() {
+
+		return !! this._photo && this._top === this._photo.layer;
+
+	}
+
+	/**
+	 * A camera over the living scene: the canvas still gets drags and the wheel.
+	 * onChange( key, value ) with key 'fov' (degrees) | 'dof' 0..1 | 'exposure' (factor) | 'roll' (degrees) | 'pose' (count).
+	 */
+	photo( { on = true, values, onShutter, onExit, onChange } = {} ) {
+
+		if ( ! on ) {
+
+			const p = this._photo;
+			if ( ! p ) return;
+			this._photo = null;
+			this.root.removeAttribute( 'data-photo' );
+			this._pop( p.layer );
+			return;
+
+		}
+
+		if ( this._photo ) return;
+		const v = { fov: 45, dof: 0.3, exposure: 1, roll: 0, ...values };
+		let pose = 0;
+		const el = h( 'div.modal.photo', { role: 'dialog', 'aria-label': plain( 'pause.photo' ) } );
+		const slider = ( key, min, max, step, format ) => {
+
+			const s = this._slider( { min, max, step, label: plain( 'ph.' + key ), format, get: () => v[ key ], put: n => {
+
+				if ( n === v[ key ] ) return;
+				v[ key ] = n;
+				onChange?.( key, n );
+
+			} } );
+			return h( 'div.ph-row', null, h( 'span', null, tx( 'ph.' + key, { one: true } ) ), s.el );
+
+		};
+
+		const exit = () => {
+
+			this.photo( { on: false } );
+			this._snd( 'close' );
+			onExit?.();
+
+		};
+
+		const hide = flag => {
+
+			el.classList.toggle( 'bare', flag );
+			if ( flag ) document.activeElement?.blur();
+			else if ( this.device !== 'touch' ) this._focus( shutter );
+
+		};
+
+		const flash = h( 'i.ph-flash', { 'aria-hidden': 'true' } );
+		const shoot = () => {
+
+			this._snd( 'print' );
+			flash.classList.remove( 'go' );
+			reflow( flash );
+			if ( ! settings.reduceFlash ) flash.classList.add( 'go' );
+			onShutter?.();
+
+		};
+
+		const shutter = h( 'button.ph-shutter', { 'data-first': true, 'aria-label': plain( 'ph.shutter' ), onclick: shoot }, h( 'i' ), tx( 'ph.shutter', { one: true } ) );
+		el.append(
+			h( 'i.ph-frame', { 'aria-hidden': 'true' } ),
+			h( 'div.ph-controls', null,
+				h( 'div.ph-sliders', null,
+					slider( 'fov', 20, 70, 5, n => Math.round( n ) + '°' ),
+					slider( 'dof', 0, 1, 0.1, n => Math.round( n * 100 ) + '' ),
+					slider( 'exposure', 0.5, 1.5, 0.1, n => ( n > 1 ? '+' : n < 1 ? '−' : '±' ) + Math.abs( n - 1 ).toFixed( 1 ) ),
+					slider( 'roll', - 20, 20, 2, n => Math.round( n ) + '°' ) ),
+				h( 'div.ph-actions', null,
+					h( 'button.key', { onclick: () => {
+
+						this._snd( 'tick' );
+						onChange?.( 'pose', ++ pose );
+
+					} }, tx( 'ph.pose', { one: true } ) ),
+					h( 'button.key', { onclick: () => hide( true ) }, tx( 'ph.hide', { one: true } ) ),
+					shutter,
+					h( 'button.key', { onclick: exit }, tx( 'ph.exit', { one: true } ) ) ) ),
+			h( 'button.ph-back', { 'aria-label': plain( 'back' ), tabindex: - 1, onclick: () => hide( false ) }, tx( 'back', { one: true } ) ),
+			flash );
+		this.root.setAttribute( 'data-photo', '' );
+		const bare = () => el.classList.contains( 'bare' );
+		const layer = this._push( el, {
+			onCancel: () => bare() ? hide( false ) : exit(),
+			onAct: a => {
+
+				if ( ! bare() || a === 'cancel' ) return false;
+				if ( a === 'confirm' ) shoot();
+				else hide( false );
+				return true;
+
+			},
+			keys: { KeyP: exit, KeyH: () => hide( ! bare() ) },
+			first: this.device === 'touch' ? null : shutter
+		} );
+		this._photo = { layer };
+		this._snd( 'open' );
+
+	}
+
 }
+
+// what an ending looks like when the game has no picture for it: ivory line on the night
+const vignette = body => `<svg viewBox="0 0 400 400" aria-hidden="true">${ body }<path class="wet" d="M70 330h90M190 338h150M120 352h70M230 356h60M160 368h90"/></svg>`;
+const CAT_AT = ( x, y ) => `<path class="fill" transform="translate(${ x } ${ y })" d="M0 60C-2 40 6 30 14 26L12 4l12 10q6-2 12 0L48 4l-2 22c8 6 12 18 10 34zM54 58c20 4 22-18 14-22 14-2 20 30-12 30z"/>`;
+const UMBRELLA = 'M70 170C80 40 320 40 330 170q-22-18-43 0q-22-18-43 0q-22-18-44 0q-22-18-43 0q-22-18-43 0q-22-18-44 0zM200 73V56M200 73q-60 30-71 97M200 73q-20 40-28 97M200 73q20 40 28 97M200 73q60 30 71 97M200 170v130q-2 22-24 14';
+const VIGNETTES = {
+	plain: vignette( '<path d="M140 190h120l-10 130H150zM168 190v-18a32 32 0 0 1 64 0v18"/><path class="gold" d="M186 236h28l-6 30h-16zM182 236q18-14 36 0"/>' ),
+	umbrella: vignette( `<path d="${ UMBRELLA }"/>` + CAT_AT( 214, 254 ) ),
+	together: vignette( `<path d="${ UMBRELLA }" transform="rotate(9 200 200)"/>` + CAT_AT( 226, 256 ) + '<circle class="fill" cx="138" cy="202" r="21"/><path class="fill" d="M112 320l10-86q16-12 32 0l12 86z"/>' )
+};
+
+const DRINKS = { water: 'bottle', cocoa: 'can', corn: 'can', coldbrew: 'tall', latte: 'tall' };
+
+// shown when the game hands over no cover pictures
+const COVERS = [
+	{ cls: 'cat', name: 'mag.c1', line: 'mag.c1.line', no: '12' },
+	{ cls: 'rain', name: 'mag.c2', line: 'mag.c2.line', no: '6' },
+	{ cls: 'night', name: 'mag.c3', line: 'mag.c3.line', no: '23' }
+];
+
+const TILT = [ - 8, 5, - 3, 9, - 6, 4, - 10, 7, - 4, 6 ];
+
+// one little drawing per stamp, in the order of STAMPS
+const GLYPHS = [
+	'M10 15h12l-1 10H11zM13 15v-2a3 3 0 0 1 6 0v2', // errand: the bag
+	'M11 22c-2-6 0-8 0-11l4 4h2l4-4c0 3 2 5 0 11q-5 4-10 0zM14 19h.1M18 19h.1', // petted
+	'M10 14c0-2.5 12-2.5 12 0s-12 2.500-12 0v9c0 2.500 12 2.500 12 0v-9', // the can
+	'M7 17a9 8 0 0 1 18 0zM16 9V7.500M16 17v7a2 2 0 0 1-4 0', // umbrella
+	'M7 16a9 8 0 0 1 18 0zM16 16v9M11 25v-4M21 25v-3', // two under it
+	'M7 22c0-7 5-9 9-11 4 2 9 4 9 11q-9 4-18 0zM16 11v5M13 13l1.500 4M19 13l-1.500 4', // pork bun
+	'M16 8q5 6.500 5 10a5 5 0 0 1-10 0q0-3.500 5-10zM7 25q9 3 18 0', // puddle
+	'M11 15h10v11H11zM13.500 12q-1.500-2 0-4M18.500 12q-1.500-2 0-4', // hot can
+	'M16 12q-4-3-9-1v13q5-2 9 1 4-3 9-1V11q-5-2-9 1zM16 12v13', // magazine
+	'M20 8a9 9 0 1 0 4 15.500A8 8 0 0 1 20 8z' // dry: a clear moon
+];
+
+const stampSvg = i => `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5"/><circle cx="16" cy="16" r="12.3" class="thin"/><path d="${ GLYPHS[ i ] || '' }"/></svg>`;
 
 // where the rain lands on the memo: x, y, r in a 100 × 140 box, first drops first
 const STAINS = [
