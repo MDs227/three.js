@@ -300,10 +300,10 @@ export function buildExterior( ctx ) {
 	// bicycles
 	const BM = { rubber: X.rubber, chrome: X.chrome, extPaint: X.paint, metal: X.metal, extPlastic: X.paint, emit: L.small };
 	const bike = ( x, z, yaw, col, i ) => addBike( f.B, BM, M( x, 0, z, 0, Math.PI / 2 + yaw, 0 ), col, ctx.quality === 'low' ? 0 : 1, i );
-	bike( - 3.22, 1.72, 0.07, 0x6f7f8c, 0 );
-	bike( - 2.12, 1.84, - 0.1, 0x8a2f2d, 1 );
-	bike( - 1.0, 1.7, 0.13, 0xcfcabd, 2 );
-	for ( const x of [ - 3.22, - 2.12, - 1.0 ] ) collide( x - 0.3, x + 0.3, 0.85, 2.7, 1.1 );
+	bike( - 3.22, 2.0, 0.07, 0x6f7f8c, 0 );
+	bike( - 2.12, 2.08, - 0.1, 0x8a2f2d, 1 );
+	bike( - 1.0, 1.98, 0.13, 0xcfcabd, 2 );
+	for ( const x of [ - 3.22, - 2.12, - 1.0 ] ) collide( x - 0.3, x + 0.3, 1.12, 2.98, 1.1 );
 	bike( 8.5, - 3.4, 0.04, 0x39424d, 3 );
 	collide( 8.2, 8.8, - 4.3, - 2.5, 1.1 );
 
@@ -372,7 +372,7 @@ export function buildExterior( ctx ) {
 
 	} );
 
-	ctx.interactables.push( { id: 'bikes', position: V( - 2.1, 0.9, 2.95 ), radius: 0.9 }, { id: 'umbrella_stand', position: V( 1.62, 0.6, 0.95 ), radius: 0.95 }, { id: 'cat', position: V( - 4.27, 0.3, 0.95 ), radius: 1.15 } );
+	ctx.interactables.push( { id: 'bikes', position: V( - 2.1, 0.9, 3.2 ), radius: 0.95 }, { id: 'umbrella_stand', position: V( 1.62, 0.6, 0.95 ), radius: 0.95 }, { id: 'cat', position: V( - 4.27, 0.3, 0.95 ), radius: 1.15 } );
 	void R;
 
 }

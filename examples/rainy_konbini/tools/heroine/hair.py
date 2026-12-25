@@ -74,7 +74,7 @@ def build(rig, vrm, first, occ):
 		below = np.nonzero(c[:, 1] < y0)[0]; s0 = s[below[0]] if len(below) else s[-1] * .5; s0 = min(s0, s[-1] * .7)
 		g = np.linspace(0, 1, n + 1); sj = s0 + (s[-1] - s0) * (g if kd == BANG else g ** 1.06)
 		J = at(c, s, sj)
-		ts = np.unique(np.r_[np.linspace(0, s0, max(3, int(np.ceil(s0 / .021)) + 1)), np.linspace(s0, s[-1], rows)])
+		ts = np.unique(np.r_[np.linspace(0, s0, max(3, int(np.ceil(s0 / .024)) + 1)), np.linspace(s0, s[-1], rows)])
 		R2 = np.stack([at(R[:, i], s, ts) for i in range(4)], 1); U2 = np.stack([np.interp(ts, s, U[:, i]) for i in range(5)], 1); V2 = np.interp(ts, s, V)
 		P, T, uv, row, ins = ribbon(R2, U2, V2, len(ts), outer); p = part(P, T, 0, uv=uv)
 		p['N'] = normals(P, T, weld=False); k = len(P); x = ts[row]; D = np.zeros((k, first + 700)); mid = (sj[:-1] + sj[1:]) / 2

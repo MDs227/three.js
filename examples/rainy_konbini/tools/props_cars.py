@@ -51,6 +51,16 @@ class Car:
 			step = min( seg, pr.t[ i + far[ 0 ] ] - t[ - 1 ] if len( far ) else seg )
 			t.append( min( end, t[ - 1 ] + max( step, 0.008 ) ) )
 		t = np.array( t )
+		# rows along every tight fold, so that reflections run around it instead of across
+		curl = np.abs( np.gradient( ang, pr.t ) )
+		hot = np.flatnonzero( np.diff( np.concatenate( [ [ 0 ], ( curl > 5.5 ).astype( int ), [ 0 ] ] ) ) )
+		folds = []
+		for a, b in zip( hot[ ::2 ], hot[ 1::2 ] ):
+			turn = np.abs( ang[ b - 1 ] - ang[ a ] )
+			if turn > 0.12 and 0.02 < pr.t[ a ] and pr.t[ b - 1 ] < pr.len - 0.02:
+				k = 3 if turn > 0.75 else 2
+				folds += [ float( pr.t[ a + np.argmin( np.abs( np.abs( ang[ a:b ] - ang[ a ] ) - turn * f ) ) ] ) for f in np.linspace( 0, 1, k ) ]
+		marks = ( *marks, *folds )
 		for m in marks:
 			t = np.append( t[ np.abs( t - m ) > 0.004 ], m )
 		self.t = np.sort( t )
@@ -62,6 +72,8 @@ class Car:
 		for k in rows:
 			self.side.guide( LineString( self.E[ :, :2 ] ).buffer( q0 * k ).boundary )
 			self.strip.guide( LineString( np.stack( [ self.t, z ], 1 ) ).buffer( q0 * k ).boundary )
+		for m in folds:
+			self.strip.guide( [ ( m, 0 ), ( m, 1 ) ] )
 
 	def outlines( self ):
 
@@ -385,7 +397,7 @@ class Atlas:
 def materials( g, tex, paint, paint2, lamps ):
 
 	M = {}
-	M[ 'paint' ] = g.material( 'paint', lin( paint ), 0.30, 0.20 )
+	M[ 'paint' ] = g.material( 'paint', lin( paint ), 0.45, 0.17 )
 	if paint2:
 		M[ 'paint2' ] = g.material( 'paint2', lin( paint2 ), 0.10, 0.22 )
 	M[ 'glass' ] = g.material( 'glass', lin( '#222b2b' ), 0.0, 0.05, alpha=0.40 )
@@ -558,7 +570,7 @@ def build_kei( path, log=print ):
 	T.step( fog, 0.020, 0.010, 'black' )
 	T.groove( [ ( tf( 0.585 ), 0.9 ), ( tf( 0.585 ), 0.50 ), ( tf( 0.640 ), 0.43 ), ( tf( 0.690 ), 0.415 ) ], 0.006 )
 	bn = lambda x: pr.find( 0, x, 'nose', 'cowl' )
-	for x in ( 1.44, 1.32, 1.20 ):
+	for x in ( 1.42, 1.26 ):
 		T.guide( [ ( bn( x ), 0 ), ( bn( x ), 0.62 ) ] )
 	T.guide( [ ( bn( 1.50 ), 0.30 ), ( bn( 1.15 ), 0.31 ) ] )
 	T.groove( LineString( [ ( tf( 0.878 ), 0 ), ( tf( 0.878 ), 0.46 ), ( tf( 0.878 ) + 0.02, 0.535 ), ( bn( 1.46 ), 0.585 ), ( bn( 1.145 ), 0.618 ) ] ), 0.006 )
@@ -660,7 +672,7 @@ def build_kei( path, log=print ):
 	W = [ ( 'wheel', 'wheel_FL', ( AX, WR, - wz ), True ), ( 'wheel', 'wheel_FR', ( AX, WR, wz ), False ), ( 'wheel', 'wheel_RL', ( - AX, WR, - wz ), True ), ( 'wheel', 'wheel_RR', ( - AX, WR, wz ), False ) ]
 	log( f'  { m.cull( W ) } hidden triangles removed' )
 	m.occlude( W, strength={ 'paint': 0.12, 'chrome': 0.10, 'plate': 0.25 }, roof=1.38 )
-	return write_car( m, path, at, '#24383f', wheels=W, log=log )
+	return write_car( m, path, at, '#35525c', wheels=W, lamps=( 0.0, 0.05, 0.0 ), log=log )
 
 
 def kei_plate( at, x, y ):
@@ -798,7 +810,7 @@ def build_taxi( path, log=print ):
 	cl = [ ( x, crease( x ) ) for x in np.linspace( - 2.5, 2.5, 21 ) ]
 	S.paint( Polygon( cl + [ ( 2.5, 0 ), ( - 2.5, 0 ) ] ), 'paint' )
 	S.paint( LineString( cl ).buffer( 0.0062, cap_style='flat' ), 'gold' )
-	for k in ( - 0.060, 0.030, 0.090 ):
+	for k in ( - 0.055, 0.045 ):
 		S.guide( [ ( x, crease( x ) + k ) for x in np.linspace( - 2.25, 2.22, 9 ) ] )
 	S.guide( [ ( - 0.90, 0.435 ), ( 1.12, 0.435 ) ] )
 	S.paint( rect( - 0.98, 0.10, 1.20, 0.268 ), 'black' ).paint( rect( 1.6, 0.1, 2.5, 0.262 ), 'black' ).paint( rect( - 2.5, 0.1, - 1.4, 0.285 ), 'black' )
@@ -841,7 +853,7 @@ def build_taxi( path, log=print ):
 	T.step( Polygon( [ ( lamp[ 0 ], 0.692 ), ( lamp[ 0 ], 0.95 ), ( lamp[ 1 ], 0.95 ), ( lamp[ 1 ], 0.692 ) ] ), - 0.006, 0.006, 'lamp_amber' )
 	T.groove( LineString( [ ( tn + 0.020, 0 ), ( tn + 0.020, 0.585 ), ( tn + 0.075, 0.650 ), ( bn( 1.70 ), 0.690 ), ( bn( 1.115 ), 0.705 ) ] ) )
 	T.step( rounded( sym( [ ( tn + 0.085, 0.170 ), ( bn( 1.30 ), 0.300 ) ] ), 0.03, 2 ), - 0.006, 0.030, 'paint2' )
-	for x in ( 1.95, 1.62, 1.32 ):
+	for x in ( 1.92, 1.50 ):
 		T.guide( [ ( bn( x ), 0 ), ( bn( x ), 0.9 ) ] )
 	T.guide( [ ( bn( 2.2 ), 0.44 ), ( bn( 1.15 ), 0.50 ) ] )
 	T.step( rounded( sym( [ ( tc - 0.070, 0.660 ), ( tc + 0.004, 0.672 ) ] ), 0.010, 2 ), 0.008, 0.006, 'black' )
@@ -854,7 +866,9 @@ def build_taxi( path, log=print ):
 	T.step( rw, 0.007, 0.007, 'chrome', 'black' )
 	T.paint( inset( rw, 0.022 ), 'glass' )
 	T.groove( LineString( [ ( dk( - 1.575 ), 0 ), ( dk( - 1.575 ), 0.640 ), ( dk( - 1.620 ), 0.690 ), ( tl - 0.03, 0.672 ), ( rear[ 0 ] - 0.014, 0.655 ), ( rear[ 0 ] - 0.012, 0.462 ), ( tr( 0.610 ), 0.455 ), ( tr( 0.590 ), 0.435 ), ( tr( 0.590 ), 0 ) ] ) )
-	T.guide( [ ( td + 0.10, 0.36 ), ( tl - 0.05, 0.36 ) ] )
+	for x in ( - 1.78, - 2.02 ):
+		T.guide( [ ( dk( x ), 0 ), ( dk( x ), 0.9 ) ] )
+	T.guide( [ ( td + 0.10, 0.36 ), ( tl - 0.02, 0.36 ) ] )
 	T.step( rounded( sym( [ ( tr( 0.822 ), 0.240 ), ( tr( 0.618 ), 0.225 ) ] ), 0.02, 2 ), 0.016, 0.014, 'paint2', 'black' )
 	T.step( rounded( sym( [ ( tr( 0.866 ), 0.400 ), ( tr( 0.846 ), 0.400 ) ] ), 0.006, 2 ), - 0.009, 0.007, 'chrome' )
 	z0, z1, z2 = 0.474, 0.545, 0.622
@@ -944,14 +958,13 @@ def build_taxi( path, log=print ):
 	m.add( 'interior', place( rbox( ( 2.40, 0.06, 1.50 ), 0.01 ), ( - 0.22, 0.300, 0 ) ), color=dye( '#2a2b2b' ) )
 	m.add( 'interior', place( rbox( ( 0.42, 0.24, 1.42 ), 0.05 ), ( 0.850, 0.840, 0 ) ), color=dye( '#25282a' ) )
 	m.add( 'interior', place( rbox( ( 0.22, 0.08, 0.36 ), 0.03 ), ( 0.740, 0.970, 0.360 ) ), color=dye( '#202325' ) )
-	m.add( 'interior', place( rbox( ( 0.42, 0.012, 1.22 ), 0.004 ), ( - 1.430, 1.012, 0 ) ), color=dye( '#3b3a36' ) )
+	m.add( 'interior', place( rbox( ( 0.34, 0.012, 1.16 ), 0.004 ), ( - 1.350, 1.004, 0 ) ), color=dye( '#3b3a36' ) )
 	for z in ( - 0.36, 0.36 ):
 		seat( m, 0.06, z, 0.52, 0.80, 0.56, 12, '#34383d', '#dcd6c6' )
 	seat( m, - 0.86, 0, 1.30, 0.80, 0.54, 16, '#34383d', '#dcd6c6' )
 	steering( m, np.array( [ 0.500, 0.905, 0.360 ] ), 0.180 )
 	driver( m, 0.090, 0.360 )
 	m.add( 'interior', place( rbox( ( 0.02, 0.060, 0.21 ), 0.008 ), ( 0.520, 1.340, 0 ) ), color=dye( '#1c1f21' ) )
-	m.add( 'lamp_tail', place( rbox( ( 0.030, 0.032, 0.300 ), 0.008 ), ( - 1.365, 1.055, 0 ) ) )
 
 	# ---- underbody
 	m.add( 'gap', place( rbox( ( 4.20, 0.10, 0.98 ), 0.02 ), ( 0, 0.270, 0 ) ) )
@@ -966,7 +979,7 @@ def build_taxi( path, log=print ):
 	W = [ ( 'wheel', 'wheel_FL', ( AF, WR, - wz ), True ), ( 'wheel', 'wheel_FR', ( AF, WR, wz ), False ), ( 'wheel', 'wheel_RL', ( AB, WR, - wz ), True ), ( 'wheel', 'wheel_RR', ( AB, WR, wz ), False ) ]
 	log( f'  { m.cull( W ) } hidden triangles removed' )
 	m.occlude( W, strength={ 'paint': 0.12, 'paint2': 0.12, 'chrome': 0.10, 'plate': 0.25 }, roof=1.38 )
-	return write_car( m, path, at, '#17463a', '#efe4c8', wheels=W, lamps=( 6.0, 0.35, 1.5 ), log=log )
+	return write_car( m, path, at, '#1f6350', '#f2e8ce', wheels=W, lamps=( 6.0, 0.35, 1.5 ), log=log )
 
 
 def taxi_pictures( at ):

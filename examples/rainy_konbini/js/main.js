@@ -159,6 +159,8 @@ function draw() {
 	const cam = rig.camera, U = stage.post.uniforms, k = expose.value;
 	U.uExposure.value = ( 2.15 + ( 1.22 - 2.15 ) * k ) * ( photo.on ? photo.exposure : 1 );
 	U.uTint.value.set( 1 - 0.065 * k, 1, 1 + 0.16 * k );
+	// seen from the blue street the shop glows like a lantern; inside, the eye takes its light for white
+	stage.gi.uniforms.uGiIn.value.set( 1.12 - 0.12 * k, 0.95 + 0.05 * k, 0.70 + 0.30 * k );
 	stage.lightToon( girl.light, girl.root.position, cam, { lift: 2.2 } );
 	if ( cat ) stage.lightToon( cat.light, cat.root.position, cam, { height: 0.25, lift: 2 } );
 	if ( clerk ) stage.lightToon( clerk.light, clerk.root.position, cam, { lift: 1 } );

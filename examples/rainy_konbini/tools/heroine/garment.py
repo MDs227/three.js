@@ -18,6 +18,16 @@ def gauss_weights(P, src, D, sigma=.03, k=24):
 	return np.einsum('vk,vkb->vb', w, D[i])
 
 
+def spread(a, P, T, n):
+	"""smooth a vertex value over the surface, across seams"""
+	from scipy.sparse import coo_matrix
+	_, k = np.unique(np.round(P / 2e-4).astype(int), axis=0, return_inverse=True); k = k.ravel(); m = k.max() + 1
+	e = k[T][:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2); e = np.concatenate([e, e[:, ::-1]]); A = coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (m, m)).tocsr(); d = np.maximum(1, np.asarray(A.sum(1)).ravel())
+	v = np.bincount(k, a, m) / np.bincount(k, minlength=m)
+	for _ in range(n): v = .4 * v + .6 * (A @ v) / d
+	return v[k]
+
+
 def step(a, b, x):
 	t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
@@ -176,7 +186,7 @@ def cardigan(rig, body, D, scale=1.0):
 		p['D'] = np.tile(w, (len(P), 1)); p['tag'] = np.zeros((len(P), 2), int); parts.append(p)
 	card = merge(parts)
 	# occlusion in the design pose (arms down), against herself and the clothes below
-	card['ao'] *= .58 + .42 * ao(card['P'], card['N'], [(X, tri(F)), (Bp, body['tris'])], .10, 40)
+	card['ao'] *= .58 + .42 * spread(ao(card['P'], card['N'], [(X, tri(F)), (Bp, body['tris'])], .10, 40), card['P'], card['T'], 6)
 	card['P'] = unskin(card['P'], card['D'], M); card['N'] = turn_normals(card['N'], card['D'], M, True)
 	card.pop('tag'); return card
 

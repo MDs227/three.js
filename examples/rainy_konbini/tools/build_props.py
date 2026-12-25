@@ -4,7 +4,7 @@
 #   python tools/build_props.py cat kei    only these
 #
 # Needs Blender as a Python module plus a few packages (Python 3.13):
-#   pip install bpy numpy pillow scipy scikit-image numba fonttools
+#   pip install bpy numpy pillow scipy scikit-image numba fonttools shapely
 # Everything is generated from code with fixed seeds; running it again gives the same bytes.
 
 import os

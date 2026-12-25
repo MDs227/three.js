@@ -11,7 +11,7 @@ const NOSE = 2.4, WHEEL_R = 0.312, REAR = 1.27, TRACK = 0.73;
 const START = 74, END = 80;
 
 const RUNNING = 0.30, BRAKING = 1.25; // tail lamp emissive strength
-const SPOT = 220;
+const SPOT = 270;
 
 const clamp = ( x, a, b ) => Math.min( b, Math.max( a, x ) );
 const approach = ( a, b, rate, dt ) => a + ( b - a ) * ( 1 - Math.exp( - rate * dt ) );
@@ -46,6 +46,10 @@ const inlineImages = parser => ( {
 	}
 } );
 
+// How strongly each surface mirrors its surroundings: a hint for gi.patch( m, { spec: m.userData.spec } ), which dims
+// reflections in dark places. Wet lacquer and glass should keep theirs.
+const SPEC = { paint: 2.6, paint2: 1.8, glass: 3, chrome: 2, black: 1.6, plate: 1.2 };
+
 async function parse( bytes ) {
 
 	const buffer = ArrayBuffer.isView( bytes ) ? bytes.buffer.slice( bytes.byteOffset, bytes.byteOffset + bytes.byteLength ) : bytes;
@@ -55,6 +59,7 @@ async function parse( bytes ) {
 
 		if ( ! o.isMesh ) return;
 		materials.add( o.material );
+		o.material.userData.spec = SPEC[ o.material.name ] || 1;
 		o.castShadow = o.material.name !== 'glass';
 		if ( o.material.name === 'glass' ) {
 
@@ -148,6 +153,13 @@ const glowPicture = () => picture( 64, 64, ( x, y ) => {
 
 } );
 
+const haloPicture = () => picture( 128, 128, ( x, y ) => {
+
+	const r2 = x * x + y * y;
+	return Math.max( 0, 0.30 * Math.exp( - r2 * 16 ) + 0.66 / ( 1 + 110 * r2 ) - 0.006 ) * clamp( ( 1 - r2 ) * 3, 0, 1 );
+
+} );
+
 /** Soft dark patch that ties a car to the ground. */
 function contactShadow( length, width, opacity ) {
 
@@ -197,7 +209,7 @@ function beams() {
 			varying vec3 vN, vV;
 			void main() {
 				float d = length( vV ), k = abs( dot( normalize( vN ), vV / d ) );
-				float a = k * k * pow( 1.0 - vU, 2.2 ) * smoothstep( 0.4, 1.8, d );
+				float a = k * k * k * pow( 1.0 - vU, 2.0 ) / ( 0.06 + vU ) * smoothstep( 0.4, 2.5, d );
 				gl_FragColor = vec4( uColor, a * uGain );
 				#include <tonemapping_fragment>
 				#include <colorspace_fragment>
@@ -215,7 +227,7 @@ class Spray {
 	constructor( scene, count = 110 ) {
 
 		this.n = count;
-		this.p = Array.from( { length: count }, () => ( { life: 0, span: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, a: 0 } ) );
+		this.p = Array.from( { length: count }, () => ( { life: 0, span: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, a: 0, wait: 0 } ) );
 		this.next = 0;
 		this.debt = 0;
 		const g = new THREE.InstancedBufferGeometry();
@@ -266,7 +278,10 @@ class Spray {
 
 			this.debt --;
 			const q = this.p[ this.next = ( this.next + 1 ) % this.n ], side = Math.random() < 0.5 ? - 1 : 1, mist = Math.random() < 0.42;
-			q.x = x - dir * ( REAR + 0.18 + Math.random() * 0.12 );
+			// spread over the time step, or the trail would come in puffs
+			const age = Math.random() * dt;
+			q.wait = dt - age;
+			q.x = x - dir * ( REAR + 0.18 + Math.random() * 0.12 + v * age );
 			q.z = z + side * ( TRACK + ( Math.random() - 0.5 ) * 0.2 );
 			q.y = 0.05 + Math.random() * 0.10;
 			// thrown backwards by the tyre, but still carried along by the car
@@ -274,9 +289,9 @@ class Spray {
 			q.vz = side * ( 0.2 + Math.random() * ( mist ? 0.7 : 1.5 ) );
 			q.vy = ( mist ? 0.5 : 0.9 ) + Math.random() * ( mist ? 0.6 : 1.7 );
 			q.span = q.life = mist ? 0.55 + Math.random() * 0.5 : 0.22 + Math.random() * 0.28;
-			q.size = mist ? 0.09 : 0.012 + Math.random() * 0.014;
+			q.size = mist ? 0.13 : 0.007 + Math.random() * 0.010;
 			q.grow = mist ? 0.62 : 0;
-			q.a = mist ? 0.075 : 0.42;
+			q.a = mist ? 0.055 : 0.40;
 
 		}
 
@@ -285,19 +300,21 @@ class Spray {
 		for ( const q of this.p ) {
 
 			if ( q.life <= 0 ) continue;
-			q.life -= dt;
-			const drag = Math.exp( - ( q.grow ? 2.2 : 0.6 ) * dt );
+			const h = Math.max( 0, dt - q.wait );
+			q.wait = 0;
+			q.life -= h;
+			const drag = Math.exp( - ( q.grow ? 2.2 : 0.6 ) * h );
 			q.vx *= drag;
 			q.vz *= drag;
-			q.vy = q.vy * drag - ( q.grow ? 0.8 : 9.8 ) * dt;
-			q.x += q.vx * dt;
-			q.y = Math.max( 0.01, q.y + q.vy * dt );
-			q.z += q.vz * dt;
-			q.size += q.grow * dt;
+			q.vy = q.vy * drag - ( q.grow ? 0.8 : 9.8 ) * h;
+			q.x += q.vx * h;
+			q.y = Math.max( 0.01, q.y + q.vy * h );
+			q.z += q.vz * h;
+			q.size += q.grow * h;
 			const u = clamp( q.life / q.span, 0, 1 ), behind = ( x - q.x ) * dir - 2.3;
 			const red = ( 0.35 + 0.65 * brake ) * Math.exp( - Math.max( 0, behind ) * 0.55 ) * ( behind > - 0.25 ? 1 : 0.2 );
-			A[ k * 4 ] = q.x; A[ k * 4 + 1 ] = q.y; A[ k * 4 + 2 ] = q.z; A[ k * 4 + 3 ] = q.size;
-			C[ k * 4 ] = 0.42 + red * 1.5; C[ k * 4 + 1 ] = 0.50 + red * 0.05; C[ k * 4 + 2 ] = 0.62; C[ k * 4 + 3 ] = q.a * u * Math.min( 1, ( 1 - u ) * 8 );
+			A[ k * 4 ] = q.x; A[ k * 4 + 1 ] = Math.max( q.y, q.size * 0.9 ); A[ k * 4 + 2 ] = q.z; A[ k * 4 + 3 ] = q.size;
+			C[ k * 4 ] = 0.42 + red * 1.1; C[ k * 4 + 1 ] = 0.50 + red * 0.05; C[ k * 4 + 2 ] = 0.62; C[ k * 4 + 3 ] = q.a * u * Math.min( 1, ( 1 - u ) * 8 );
 			k ++;
 
 		}
@@ -349,11 +366,11 @@ export class Taxi {
 
 		// The only real light. It always stays in the scene, dark while no car is there: a changing number of lights
 		// would make three.js compile every material again.
-		this.spot = new THREE.SpotLight( 0xfff0d8, 0, 40, 0.42, 0.45, 1.5 );
+		this.spot = new THREE.SpotLight( 0xfff0d8, 0, 40, 0.50, 0.95, 1.5 );
 		this.spot.name = 'taxi head lamps';
 		scene.add( this.spot, this.spot.target );
 
-		const glow = glowPicture();
+		const glow = glowPicture(), halo = haloPicture();
 		this.shadow = contactShadow( 4.7, 1.7, 0.72 );
 		this.tailGlow = effect( new THREE.Mesh( new THREE.PlaneGeometry( 4.2, 3.4 ).rotateX( - Math.PI / 2 ), new THREE.MeshBasicMaterial( { map: glow, color: new THREE.Color( 1, 0.045, 0.02 ), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false } ) ), 3 );
 		this.tailGlow.name = 'tail glow';
@@ -363,8 +380,8 @@ export class Taxi {
 		this.chassis.add( this.beams );
 		this.halos = [ - 0.592, 0.592 ].map( z => {
 
-			const s = effect( new THREE.Sprite( new THREE.SpriteMaterial( { map: glow, color: new THREE.Color( 1, 0.9, 0.72 ), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false } ) ), 9 );
-			s.position.set( 2.42, 0.714, z );
+			const s = effect( new THREE.Sprite( new THREE.SpriteMaterial( { map: halo, color: new THREE.Color( 1, 0.9, 0.72 ), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false } ) ), 9 );
+			s.userData.lamp = new THREE.Vector3( 2.28, 0.714, z );
 			this.chassis.add( s );
 			return s;
 
@@ -385,6 +402,7 @@ export class Taxi {
 		this.brake = 0;
 		this.honked = false;
 		this.passed = false;
+		this.holding = false; // stopping, or standing, for somebody in the lane
 		this._light = { position: new THREE.Vector3(), color: new THREE.Color( 1, 0.94, 0.82 ), intensity: 1.4, radius: 7 };
 		this._right = new THREE.Vector3();
 		this._q = new THREE.Quaternion();
@@ -437,7 +455,7 @@ export class Taxi {
 		this.x = - from * this.dir;
 		this.v = CRUISE;
 		this.a = this.pitch = this.pitchV = this.brake = 0;
-		this.honked = this.passed = false;
+		this.honked = this.passed = this.holding = false;
 		this.mesh.visible = true;
 		this.mesh.rotation.y = this.dir > 0 ? 0 : Math.PI;
 		return true;
@@ -479,9 +497,14 @@ export class Taxi {
 		let target = CRUISE;
 		if ( street && aside < 4.6 && ahead > - 4 && ahead < 30 ) target = PASSING; // somebody at the kerb: ease off
 		const inLane = street && aside < 1.8 && ahead > 0 && ahead < 26;
+		let want = clamp( ( target - this.v ) * ( target < this.v ? 5 : 1.2 ), - 2.4, 2.2 );
 		if ( inLane ) {
 
-			target = Math.min( target, Math.sqrt( 2 * 5 * Math.max( 0, ahead - NOSE - 1.7 ) ) );
+			// brake no harder than it takes to stop in front of her, and stay there until the lane is free
+			const gap = Math.max( 0.02, ahead - NOSE - 1.6 ), need = this.v * this.v / ( 2 * gap );
+			if ( need > 2.8 ) this.holding = true;
+			else if ( gap > 9 ) this.holding = false;
+			if ( this.holding ) want = this.v > 0 ? - clamp( need * 1.06, 1.6, 9.5 ) : 0;
 			if ( ! this.honked && ahead < 15 ) {
 
 				this.honked = true;
@@ -489,12 +512,11 @@ export class Taxi {
 
 			}
 
-		}
+		} else this.holding = false;
 
-		const want = clamp( ( target - this.v ) * ( target < this.v ? 5 : 1.2 ), inLane ? - 9.5 : - 2.4, 2.2 );
 		this.a = approach( this.a, want, want < this.a ? 14 : 3.5, dt );
 		this.v = Math.max( 0, this.v + this.a * dt );
-		if ( this.v < 0.12 && target < 0.15 ) this.v = 0;
+		if ( this.holding && this.v < 0.12 ) this.v = 0;
 		if ( this.v === 0 && this.a < 0 ) this.a = approach( this.a, 0, 20, dt );
 		// whoever jumps in front of the bumper is not run over
 		if ( inLane && ahead - NOSE < 0.45 ) this.v = 0;
@@ -530,12 +552,11 @@ export class Taxi {
 		this.brake = approach( this.brake, braking ? 1 : 0, 22, dt );
 		if ( this.lamps.tail ) this.lamps.tail.emissiveIntensity = RUNNING + ( BRAKING - RUNNING ) * this.brake;
 		const away = Math.abs( this.x ), there = clamp( ( END - away ) / 14, 0, 1 );
-		this.tailGlow.material.opacity = ( 0.16 + 0.42 * this.brake ) * there;
+		this.tailGlow.material.opacity = ( 0.08 + 0.17 * this.brake ) * there;
 		const c = Math.cos( this.pitch ), si = Math.sin( this.pitch );
 		this.spot.intensity = SPOT * there;
 		this.spot.position.set( this.x + this.dir * 2.42, 0.72 + si * 2.3, this.z );
 		this.spot.target.position.set( this.x + this.dir * 2.42 + this.dir * 11.6 * c, 0.72 + si * 2.3 - 1.22 + si * 11.6, this.z );
-		this.beams.material.uniforms.uGain.value = 0.17 * there;
 		this._glare( camera, there );
 
 		this.spray.update( dt, this.x, this.z, this.dir, this.v, this.brake );
@@ -554,14 +575,22 @@ export class Taxi {
 	/** Halo of the lamps, for whoever looks into them. */
 	_glare( camera, there ) {
 
+		const gain = this.beams.material.uniforms.uGain;
+		gain.value = 0.0105 * there;
 		if ( ! camera ) return;
 		const dx = camera.position.x - ( this.x + this.dir * 2.4 ), dz = camera.position.z - this.z, dy = camera.position.y - 0.7;
 		const d = Math.hypot( dx, dy, dz ), face = clamp( dx * this.dir / Math.max( d, 0.01 ), 0, 1 );
 		const k = there * Math.exp( - d * d * 0.00016 ) * ( 0.05 + 0.95 * Math.pow( face, 1.6 ) );
+		gain.value *= 1 - 0.85 * face * face; // looking into the lamps the halo takes over
 		for ( const s of this.halos ) {
 
-			s.material.opacity = 0.85 * k;
-			s.scale.setScalar( 0.55 + 0.65 * k + 0.022 * d );
+			// a little towards the camera, so that it stays centred on the lamp without being cut by the bodywork
+			s.position.copy( s.userData.lamp );
+			s.position.x += dx * this.dir / d * 0.4;
+			s.position.y += dy / d * 0.4;
+			s.position.z += dz * this.dir / d * 0.4;
+			s.material.opacity = 0.62 * k;
+			s.scale.setScalar( 0.55 + 0.75 * k + 0.02 * d );
 
 		}
 

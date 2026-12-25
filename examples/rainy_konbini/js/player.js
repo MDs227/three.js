@@ -88,7 +88,7 @@ export class Player {
 		this.y = damp( this.y, gy, 16, dt );
 
 		// rain
-		const open = hasUmbrella && this.umbrella > 0.6, cover = this.covered ? 1 : open ? 0.93 - 0.05 * Math.min( 1, this.speed / 5 ) : 0;
+		const open = hasUmbrella && this.umbrella > 0.6, cover = this.covered ? 1 : open ? 0.975 - 0.05 * Math.min( 1, this.speed / 5 ) : 0;
 		if ( rain > 0.02 && ! this.covered ) this.wet += ( 1 - cover ) * rain * 0.075 * dt;
 		this.wet = clamp( this.wet - ( this.inside ? 0.004 : 0 ) * dt, 0, 1 );
 		this.wetSum = Math.max( this.wetSum, this.wet );

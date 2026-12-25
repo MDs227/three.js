@@ -100,7 +100,7 @@ def face_atlas(vrm):
 	A[:1024, 1024:1028] = A[:1024, 1023:1024]
 	i = bleed(vrm.image(9)); l = lum(i)[..., None]; warm = duotone(np.clip(l[..., 0] * 1.05, 0, 1), [(0, 0x15131a), (.25, 0x2e2a35), (.5, 0x5e4a46), (.75, 0xa97c58), (1, 0xf3e2c4)])
 	i[..., :3] = i[..., :3] * .35 + warm * .65; paste(A, i, FACE_SLOT['iris'])
-	paste(A, arr(vrm.image(4)), FACE_SLOT['white']); paste(A, bleed(vrm.image(10)), FACE_SLOT['glint']); paste(A, arr(vrm.image(0)), FACE_SLOT['mouth'])
+	paste(A, arr(vrm.image(4)), FACE_SLOT['white']); paste(A, bleed(vrm.image(10)), FACE_SLOT['glint']); mo = arr(vrm.image(0)); g = lum(mo)[..., None]; mo[..., :3] = np.clip((mo[..., :3] * .55 + g * .45) * [1.0, .90, .88], 0, 1); paste(A, mo, FACE_SLOT['mouth'])
 	for k, slot, col in ((5, 'line', (.30, .15, .17)), (7, 'lash', (.24, .13, .16)), (8, 'brow', (.17, .18, .25))):
 		a = bleed(vrm.image(k)); a[..., :3] = np.clip(a[..., :3] * np.array(col, np.float32), 0, 1); paste(A, a, FACE_SLOT[slot])
 	return img(A)

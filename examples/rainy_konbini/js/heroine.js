@@ -70,6 +70,10 @@ export class Heroine {
 
 	get hasUmbrella() { return this._has; }
 
+	/** how strongly she answers to the light; 1 is made for the film curve of the game */
+	get gain() { return this.shared.uGain.value; }
+	set gain( v ) { this.shared.uGain.value = v; }
+
 	// ------------------------------------------------------------------------------------------------ construction
 
 	_bones( head ) {
@@ -347,6 +351,14 @@ export class Heroine {
 		_m.copy( u.group.matrixWorld ).multiply( new THREE.Matrix4().makeTranslation( 0, mid, 0 ) ).decompose( g.position, g.quaternion, g.scale );
 		this._has = false; u.group.visible = false; this.uo = 0; this.oc = 0;
 		return g;
+
+	}
+
+	/** she has her umbrella again ( closed until umbrellaOpen says otherwise ) */
+	takeUmbrella() {
+
+		if ( this._has ) return;
+		this._has = true; this.umbrella.group.visible = true; this.uo = this.oc = 0; this.umbrella.setOpen( 0 );
 
 	}
 
@@ -931,7 +943,7 @@ const EXPR = {
 	soft: { MTH_Fun: 0.20, BRW_Fun: 0.12 },
 	breath: { MTH_A: 0.20, MTH_Fun: 0.12, BRW_Sorrow: 0.10 },
 	smile: { MTH_Fun: 0.55, BRW_Fun: 0.35, EYE_Joy: 0.10 },
-	happy: { EYE_Joy: 1, MTH_Joy: 0.75, BRW_Joy: 0.8 },
+	happy: { EYE_Joy: 1, MTH_Joy: 0.52, BRW_Joy: 0.8 },
 	surprised: { EYE_Surprised: 0.75, BRW_Surprised: 1, MTH_O: 0.30 },
 	troubled: { BRW_Sorrow: 1, EYE_Sorrow: 0.55, MTH_Sorrow: 0.6 },
 	closed: { EYE_Close: 1 }

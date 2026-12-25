@@ -84,10 +84,10 @@ const COMPOSITE = /* glsl */`
 	void main() {
 		vec2 uv = vUv, d = uv - 0.5;
 		vec3 c = lens( uv );
-		if ( uLens > 0.0 ) { // a trace of lateral colour towards the corners
+		#ifndef DOF // a trace of lateral colour towards the corners. Not together with blur: two channels would stay sharp
 			vec2 o = d * dot( d, d ) * 0.006 * uLens;
 			c.r = mix( c.r, texture2D( tScene, uv - o ).r, 0.8 ); c.b = mix( c.b, texture2D( tScene, uv + o ).b, 0.8 );
-		}
+		#endif
 		if ( any( isnan( c ) ) ) c = vec3( 0.0 );
 		vec3 g = texture2D( tGlow, uv ).rgb, w = texture2D( tWide, uv ).rgb;
 		c += g * uGlow * vec3( 1.0, 0.94, 0.88 ) + w * uHalo * vec3( 1.12, 0.93, 0.80 );

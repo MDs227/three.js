@@ -124,16 +124,17 @@ export class Game {
 
 		const p = this.player, calm = settings.reduceMotion;
 		this.reel = n % 3; this.reelTime = 0; this.slow = calm ? 0.05 : 0.11;
+		// the lettering stands on the left: she runs right of it, towards the light
 		const R = [
-			{ from: [ - 3.4, 9.0 ], yaw: Math.PI + 0.42, cam: s => ( { pos: [ - 1.1, 0.62, 12.6 ], look: [ - 1.9, 1.45, 3 ], fov: 38, to: { pos: [ - 1.5, 0.56, 11.7 ], look: [ - 2.1, 1.5, 3 ], fov: 38 }, time: s } ) },
-			{ from: [ - 6.6, 7.4 ], yaw: Math.PI / 2 - 0.1, cam: s => ( { pos: [ - 2.6, 1.0, 11.4 ], look: [ - 3.2, 1.25, 4 ], fov: 34, to: { pos: [ - 1.4, 1.0, 11.2 ], look: [ - 1.9, 1.25, 4 ], fov: 34 }, time: s } ) },
-			{ from: [ 1.6, 21.0 ], yaw: Math.PI + 0.1, cam: s => ( { pos: [ 4.6, 0.7, 24.6 ], look: [ 0.6, 1.9, 8 ], fov: 40, to: { pos: [ 4.2, 0.8, 24.0 ], look: [ 0.5, 1.9, 8 ], fov: 40 }, time: s } ) }
+			{ from: [ 2.3, 20.9 ], yaw: Math.PI + 0.12, cam: { pos: () => V( 4.55 - ( 20.9 - p.z ) * 0.1, 0.72, p.z + 3.75 ), look: () => V( - 2.2, 1.95, p.z - 12.6 ), fov: 40 } },
+			{ from: [ - 3.5, 9.4 ], yaw: Math.PI + 0.55, cam: { pos: () => V( - 0.75, 0.66, p.z + 3.5 ), look: () => V( - 6.0, 1.62, p.z - 6 ), fov: 40 } },
+			{ from: [ - 6.6, 7.2 ], yaw: Math.PI / 2 - 0.04, cam: { pos: () => V( p.x + 0.75, 1.02, 11.7 ), look: () => V( p.x + 1.15, 1.3, 4 ), fov: 34 } }
 		][ this.reel ];
 		p.place( R.from[ 0 ], R.from[ 1 ], R.yaw );
 		p.umbrella = 1; p.want = true;
-		this.reelLength = calm ? 26 : 15;
+		this.reelLength = calm ? 26 : 14;
 		this.reelDir = [ Math.sin( R.yaw ), Math.cos( R.yaw ) ];
-		this.rig.shot( { ...R.cam( this.reelLength + 2 ), ease: 'linear' } );
+		this.rig.shot( { ...R.cam, time: 60, ease: 'linear' } );
 
 	}
 
@@ -176,20 +177,21 @@ export class Game {
 		ui.skip( true, () => this.skipScene() );
 		sound.music( 'street', { fade: 3 } );
 
-		// 1. the street from above, a taxi goes by
-		player.place( 9.2, 23.6, - Math.PI / 2 );
-		rig.shot( { pos: [ - 13.5, 6.4, 20.5 ], look: [ 6, 1.2, 12 ], fov: 36, to: { pos: [ - 11.8, 5.6, 20.6 ], look: [ 5, 1.3, 11.5 ], fov: 36 }, time: 6.5, ease: 'linear' } );
+		// 1. the street in the rain, a taxi goes by
+		player.place( 10.4, 23.6, - Math.PI / 2 );
+		rig.shot( { pos: [ - 15.5, 4.6, 23.6 ], look: [ 3.2, 1.7, 11.5 ], fov: 37, to: { pos: [ - 13.6, 4.0, 23.5 ], look: [ 3.0, 1.75, 11.2 ], fov: 36 }, time: 6.5, ease: 'linear' } );
 		taxi?.call( 1 );
 		await this.wait( 0.1 );
 		ui.fade( 0, 1400 );
 		player.walkTo( AWAY.x, AWAY.z, { speed: SPEED.walk, yaw: Math.PI, limit: 12 } );
-		await this.wait( 4.6 ); this._alive( n );
+		await this.wait( 5.2 ); this._alive( n );
 
-		// 2. low over a puddle: feet, and the sign upside down in the water
-		player.place( 5.6, 23.05, - Math.PI / 2 );
-		player.walkTo( AWAY.x, AWAY.z, { speed: SPEED.walk, yaw: Math.PI, limit: 9 } );
-		rig.shot( { pos: [ 1.7, 0.42, 25.1 ], look: [ 4.4, 0.55, 20 ], fov: 38, to: { pos: [ 1.9, 0.5, 25.0 ], look: [ 3.6, 1.0, 19 ], fov: 38 }, time: 3.6, ease: 'inout' } );
-		await this.wait( 3.0 ); this._alive( n );
+		// 2. her shoes at the edge of the water, the shop upside down in it
+		player.place( 4.9, 23.0, - Math.PI / 2 );
+		player.walkTo( AWAY.x, AWAY.z, { speed: SPEED.walk * 0.8, yaw: Math.PI, limit: 9 } );
+		rig.shot( { pos: [ 2.35, 0.62, 24.55 ], look: [ 3.85, 0.02, 22.75 ], fov: 27, to: { pos: [ 2.15, 0.62, 24.5 ], look: [ 3.35, 0.03, 22.7 ], fov: 27 }, time: 3.4, ease: 'inout' } );
+		this.dof = { focus: 2.35, strength: 0.7 };
+		await this.wait( 2.7 ); this._alive( n );
 
 		// 3. the phone
 		player.stop(); player.place( AWAY.x, AWAY.z, Math.PI - 0.35 );

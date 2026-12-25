@@ -5,19 +5,27 @@ import * as THREE from 'three';
 
 const LIGHT = /* glsl */`
 	uniform vec3 uAmbSky, uAmbGround, uKeyDir, uKeyColor, uRimDir, uRimColor;
-	uniform float uWet, uTime;
+	uniform float uWet, uTime, uGain;
+
+	// the eye adapts: coloured light tints her less than it tints the walls, and she stays readable at night without burning out in the shop
+	vec3 calm( vec3 c ) { return mix( vec3( dot( c, vec3( 0.30, 0.50, 0.20 ) ) ), c, 0.58 ); }
+	#define AMB_SKY calm( uAmbSky )
+	#define AMB_GROUND calm( uAmbGround )
+	#define KEY_COLOR calm( uKeyColor )
+	#define RIM_COLOR calm( uRimColor )
+	float nightGain() { return uGain * min( 2.4, 0.88 * inversesqrt( max( 0.01, dot( uAmbSky + uKeyColor * 0.45, vec3( 0.30, 0.45, 0.25 ) ) ) ) ); }
 
 	vec3 toonLit( vec3 albedo, vec3 shade, vec3 N, vec3 V, float ao, float soft, float rimK, float spec, float gloss ) {
 		float t = dot( N, uKeyDir ) * 0.5 + 0.5;
 		float lit = smoothstep( 0.5 - soft, 0.5 + soft, t - ( 1.0 - ao ) * 0.45 );
-		vec3 amb = mix( uAmbGround, uAmbSky, N.y * 0.5 + 0.5 ) * ( 0.30 + 0.70 * ao );
-		vec3 c = mix( albedo * shade * ( amb + uKeyColor * 0.34 ), albedo * ( amb + uKeyColor * ( 0.90 + 0.16 * t ) ), lit );
+		vec3 amb = mix( AMB_GROUND, AMB_SKY, N.y * 0.5 + 0.5 ) * ( 0.30 + 0.70 * ao );
+		vec3 c = mix( albedo * shade * ( amb + KEY_COLOR * 0.36 ), albedo * ( amb + KEY_COLOR * ( 0.90 + 0.16 * t ) ), lit ) * nightGain();
 		float fres = 1.0 - saturate( dot( N, V ) ), thin = 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ); // a rim thinner than a pixel would sparkle
-		float side = smoothstep( - 0.15, 0.55, dot( N, uRimDir ) );
-		c += uRimColor * mix( vec3( 1.0 ), albedo, 0.5 ) * smoothstep( 0.44, 0.74, fres ) * side * rimK * thin * ( 0.4 + 0.6 * ao );
+		float side = smoothstep( - 0.5, 0.4, dot( N, uRimDir ) ); // a light right behind her still draws both edges
+		c += RIM_COLOR * mix( vec3( 1.0 ), albedo, 0.5 ) * smoothstep( 0.44, 0.74, fres ) * side * rimK * thin * ( 0.4 + 0.6 * ao );
 		if ( spec > 0.001 ) {
 			float s = pow( saturate( dot( N, normalize( V + uKeyDir ) ) ), gloss ), r = pow( saturate( dot( N, normalize( V + uRimDir ) ) ), gloss * 0.6 );
-			c += ( ( uKeyColor + amb * 0.6 ) * smoothstep( 0.30, 0.70, s ) + uRimColor * smoothstep( 0.30, 0.80, r ) * 0.6 ) * spec * ao;
+			c += ( ( KEY_COLOR + amb * 0.6 ) * smoothstep( 0.30, 0.70, s ) + RIM_COLOR * smoothstep( 0.30, 0.80, r ) * 0.6 ) * spec * ao;
 		}
 		return c;
 	}
@@ -71,9 +79,10 @@ const BODY_VERT = /* glsl */`
 		vUv = uv; vDuv = aDuv;
 		vTint = pow( aTint, vec3( 2.2 ) );
 		int m = int( aMat + 0.5 );
+		if ( m == 0 ) vTint *= vec3( 1.05, 1.08, 1.13 );
 		// detail channel; ( tiles per metre, bump depth, albedo modulation, terminator softness ); ( ao, rim, gloss, wetness )
-		vDet = vec4( 0.0 ); vPar = vec4( 1.0, 0.0, 0.0, 0.10 ); vShade = vec3( 0.88, 0.67, 0.65 ); vFx = vec4( aFx.x, 0.75, 0.0, 0.25 );
-		if ( m == 1 ) { vDet.x = 1.0; vPar = vec4( 21.0, 0.0011, 0.34, 0.055 ); vShade = vec3( 0.66, 0.64, 0.74 ); vFx.yw = vec2( 0.9, 0.9 ); }
+		vDet = vec4( 0.0 ); vPar = vec4( 1.0, 0.0, 0.0, 0.10 ); vShade = vec3( 0.96, 0.84, 0.85 ); vFx = vec4( aFx.x, 0.75, 0.0, 0.25 );
+		if ( m == 1 ) { vDet.x = 1.0; vPar = vec4( 21.0, 0.0011, 0.34, 0.055 ); vShade = vec3( 0.74, 0.745, 0.80 ); vFx.yw = vec2( 0.9, 0.9 ); }
 		else if ( m == 2 ) { vDet.y = 1.0; vPar = vec4( 11.0, 0.0005, 0.22, 0.05 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx.yw = vec2( 0.34 * smoothstep( 0.55, 0.95, aFx.x ), 1.0 ); }
 		else if ( m == 3 ) { vDet.z = 1.0; vPar = vec4( 22.0, 0.0008, 0.50, 0.06 ); vShade = vec3( 0.62, 0.66, 0.82 ); vFx.yw = vec2( 0.8, 1.0 ); }
 		else if ( m == 4 ) { vPar.w = 0.04; vShade = vec3( 0.68, 0.72, 0.86 ); }
@@ -159,26 +168,26 @@ const HAIR_FRAG = /* glsl */`
 		if ( ! gl_FrontFacing ) N = - N;
 		vec3 m = texture2D( map, vUv ).rgb;
 		float ao = vHair.x, along = vHair.y;
-		vec3 albedo = mix( uRoot, uTip, smoothstep( 0.15, 1.0, along ) ) * ( 0.50 + 0.80 * m.r ) * ( 0.80 + 0.40 * m.g ) * ( 0.80 + 0.40 * vKind.y );
+		vec3 albedo = mix( uRoot, uTip, smoothstep( 0.15, 1.0, along ) ) * ( 0.55 + 1.15 * m.r ) * ( 0.80 + 0.45 * m.g ) * ( 0.78 + 0.50 * vKind.y );
 		if ( vKind.x > 6.5 ) { // the clip
 			gl_FragColor = vec4( toonLit( vec3( 0.62, 0.66, 0.72 ), vec3( 0.6 ), N, V, 1.0, 0.1, 1.0, 0.8, 60.0 ), 1.0 );
 			${ END }
 			return;
 		}
 		albedo *= 1.0 - 0.30 * uWet;
-		vec3 c = toonLit( albedo, vec3( 0.62, 0.62, 0.80 ), N, V, ao, 0.16, 0.0, 0.0, 1.0 );
+		vec3 c = toonLit( albedo, vec3( 0.70, 0.72, 0.80 ), N, V, ao, 0.16, 0.0, 0.0, 1.0 );
 		// highlight band: strand-wise anisotropic, broken up by the fine strands
-		vec3 amb = mix( uAmbGround, uAmbSky, 0.75 );
+		vec3 amb = mix( AMB_GROUND, AMB_SKY, 0.75 ) * nightGain();
 		vec3 Ts = normalize( T + N * ( ( m.b - 0.5 ) * 0.42 - 0.06 ) );
 		float th = dot( Ts, normalize( normalize( uKeyDir + vec3( 0.0, 0.8, 0.0 ) ) + V ) );
 		float band = pow( sqrt( max( 0.0, 1.0 - th * th ) ), mix( 90.0, 60.0, uWet ) ) * saturate( dot( N, V ) * 1.4 );
-		c += ( amb * 0.9 + uKeyColor * 0.30 ) * vec3( 0.62, 0.74, 0.92 ) * smoothstep( 0.28, 0.80, band * ( 0.55 + 0.75 * m.b ) ) * ( 0.26 + 0.22 * uWet ) * ( 1.0 - 0.72 * smoothstep( 0.25, 0.75, along ) ) * ao;
+		c += ( amb * 0.9 + KEY_COLOR * 0.30 ) * vec3( 0.62, 0.74, 0.92 ) * smoothstep( 0.28, 0.80, band * ( 0.55 + 0.75 * m.b ) ) * ( 0.26 + 0.22 * uWet ) * ( 1.0 - 0.72 * smoothstep( 0.25, 0.75, along ) ) * ao;
 		float silk = pow( saturate( dot( N, normalize( V + vec3( 0.0, 0.55, 0.0 ) ) ) ), 5.0 );
-		c += ( amb * 0.8 + uKeyColor * 0.22 ) * vec3( 0.50, 0.60, 0.82 ) * silk * smoothstep( 0.35, 0.95, m.b * 0.55 + m.g * 0.35 + vKind.y * 0.25 ) * 0.13 * ( 0.4 + 0.6 * ao );
+		c += ( amb * 0.8 + KEY_COLOR * 0.22 ) * vec3( 0.62, 0.69, 0.80 ) * silk * smoothstep( 0.30, 0.95, m.b * 0.55 + m.g * 0.35 + vKind.y * 0.25 ) * 0.34 * ( 0.4 + 0.6 * ao );
 		// light from behind: thin silhouettes glow, strands catch it
-		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.25, 0.6, dot( N, uRimDir ) ) * ( 1.0 - 0.92 * smoothstep( 0.10, 0.36, fwidth( fres ) ) );
+		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.5, 0.45, dot( N, uRimDir ) ) * ( 1.0 - 0.80 * smoothstep( 0.16, 0.50, fwidth( fres ) ) );
 		float inner = step( 0.5, vKind.x ) * step( vKind.x, 1.5 );
-		c += uRimColor * ( 1.0 - 0.75 * inner ) * ( smoothstep( 0.56, 0.96, fres + ( m.b - 0.5 ) * 0.22 ) * side * 0.34 + pow( fres, 3.0 ) * 0.05 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
+		c += RIM_COLOR * ( 1.0 - 0.75 * inner ) * ( smoothstep( 0.42, 0.95, fres + ( m.b - 0.5 ) * 0.25 ) * side * 0.60 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
 		gl_FragColor = vec4( c, 1.0 );
 		${ END }
 	}
@@ -214,7 +223,7 @@ const FACE_FRAG = /* glsl */`
 		vec3 N = normalize( vN ), V = normalize( cameraPosition - vWorld );
 		#ifdef OVERLAY
 			// iris, glint, eye line, lash, brow: drawn over the opaque face
-			vec3 L = uAmbSky * 0.85 + uKeyColor * ( 0.55 + 0.35 * saturate( dot( uFaceDir, uKeyDir ) ) );
+			vec3 L = ( AMB_SKY * 0.85 + KEY_COLOR * ( 0.55 + 0.35 * saturate( dot( uFaceDir, uKeyDir ) ) ) ) * nightGain();
 			vec3 c = tex.rgb * ( vMat < 0.5 ? L * 1.05 + 0.012 : vMat < 1.5 ? L * 1.5 + 0.10 : L * 0.9 );
 			gl_FragColor = vec4( c, tex.a );
 		#else
@@ -223,9 +232,9 @@ const FACE_FRAG = /* glsl */`
 			float skin = 1.0 - step( 0.5, vMat );
 			vec3 Nl = normalize( mix( N, ball, 0.80 * skin ) );
 			vec3 albedo = tex.rgb;
-			vec3 c = toonLit( albedo * ( vMat < 0.5 ? vec3( 1.03, 0.985, 0.97 ) : vec3( 1.0 ) ), vMat < 1.5 ? vec3( 0.90, 0.70, 0.68 ) : vec3( 0.82, 0.82, 0.90 ), Nl, V, vAo, 0.13, 0.0, 0.0, 1.0 );
+			vec3 c = toonLit( albedo * ( vMat < 0.5 ? vec3( 1.05, 1.08, 1.13 ) : vec3( 1.0 ) ), vMat < 1.5 ? vec3( 0.97, 0.87, 0.88 ) : vec3( 0.84, 0.84, 0.90 ), Nl, V, vAo, 0.13, 0.0, 0.0, 1.0 );
 			float fres = 1.0 - saturate( dot( N, V ) );
-			c += uRimColor * mix( vec3( 1.0 ), albedo, 0.6 ) * smoothstep( 0.52, 0.80, fres ) * smoothstep( - 0.05, 0.6, dot( N, uRimDir ) ) * ( 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ) ) * 0.55 * skin * vAo;
+			c += RIM_COLOR * mix( vec3( 1.0 ), albedo, 0.6 ) * smoothstep( 0.52, 0.80, fres ) * smoothstep( - 0.5, 0.45, dot( N, uRimDir ) ) * ( 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ) ) * 0.55 * skin * vAo;
 			if ( vMat > 0.5 && vMat < 1.5 ) c *= 0.8;
 			gl_FragColor = vec4( c, 1.0 );
 		#endif
@@ -271,12 +280,12 @@ const LINE_VERT = /* glsl */`
 	}
 `;
 const LINE_FRAG = /* glsl */`
-	uniform vec3 uAmbSky, uKeyColor;
+	uniform vec3 AMB_SKY, KEY_COLOR;
 	varying vec3 vLine;
 	#include <common>
 	#include <fog_pars_fragment>
 	void main() {
-		gl_FragColor = vec4( vLine * ( 0.25 + ( uAmbSky + uKeyColor ) * 0.9 ), 1.0 );
+		gl_FragColor = vec4( vLine * ( 0.25 + ( AMB_SKY + KEY_COLOR ) * 0.9 ), 1.0 );
 		${ END }
 	}
 `;
@@ -284,7 +293,7 @@ const LINE_FRAG = /* glsl */`
 /** All materials of the figure share these uniforms by reference. */
 export function makeShared( light ) {
 
-	return { light: light.uniforms, uTime: { value: 0 }, uTimeV: { value: 0 }, uSway: { value: new THREE.Vector3() }, uFlutter: { value: new THREE.Vector2() }, uWidth: { value: 0.00125 } };
+	return { light: light.uniforms, uGain: { value: 1 }, uTime: { value: 0 }, uTimeV: { value: 0 }, uSway: { value: new THREE.Vector3() }, uFlutter: { value: new THREE.Vector2() }, uWidth: { value: 0.00125 } };
 
 }
 
@@ -349,9 +358,9 @@ const VINYL_FRAG = /* glsl */`
 		vec2 d = c1 > c2 ? b1.xy : b2.xy;
 		vec3 Nd = normalize( mix( N, normalize( ( vTx * d.x + vTz * d.y ) * sign( N.y + 1e-4 ) + N * sqrt( max( 0.02, 1.0 - dot( d, d ) ) ) ), on ) );
 		float nv = abs( dot( N, V ) ), fres = pow( 1.0 - nv, 2.0 );
-		vec3 amb = mix( uAmbGround, uAmbSky, 0.65 );
+		vec3 amb = mix( AMB_GROUND, AMB_SKY, 0.65 );
 		float back = pow( saturate( dot( - V, uRimDir ) ), 3.0 );
-		vec3 L = amb * 1.35 + uKeyColor * ( 0.30 + 0.45 * saturate( dot( N, uKeyDir ) * 0.5 + 0.5 ) ) + uRimColor * ( 0.10 + 0.40 * back );
+		vec3 L = amb * 1.35 + KEY_COLOR * ( 0.30 + 0.45 * saturate( dot( N, uKeyDir ) * 0.5 + 0.5 ) ) + RIM_COLOR * ( 0.10 + 0.40 * back );
 		// film: milky towards the edge, welded seams, a turned rim
 		float seam = smoothstep( 0.030, 0.012, k ), rim = smoothstep( 0.972, 0.986, s ), cap = smoothstep( 0.075, 0.055, s );
 		float a = 0.075 + 0.40 * fres + 0.05 * smoothstep( 0.6, 1.0, s );
@@ -364,8 +373,8 @@ const VINYL_FRAG = /* glsl */`
 		c = mix( c, L * ( 0.35 + 1.5 * pow( 1.0 - lens, 1.5 ) ), on * 0.8 );
 		vec3 H = normalize( V + uKeyDir ), Hr = normalize( V + uRimDir ), Hu = normalize( V + vec3( - 0.25, 0.95, 0.2 ) );
 		float g = 60.0 + 160.0 * on;
-		vec3 spec = uKeyColor * pow( abs( dot( Nd, H ) ), g ) * 1.3 + uRimColor * pow( abs( dot( Nd, Hr ) ), g ) * 1.1 + amb * pow( abs( dot( Nd, Hu ) ), g ) * 1.4;
-		spec += L * trail * water * 0.12 + uRimColor * back * 0.05;
+		vec3 spec = KEY_COLOR * pow( abs( dot( Nd, H ) ), g ) * 1.3 + RIM_COLOR * pow( abs( dot( Nd, Hr ) ), g ) * 1.1 + amb * pow( abs( dot( Nd, Hu ) ), g ) * 1.4;
+		spec += L * trail * water * 0.12 + RIM_COLOR * back * 0.05;
 		gl_FragColor = vec4( c, a );
 		#include <tonemapping_fragment>
 		#include <colorspace_fragment>

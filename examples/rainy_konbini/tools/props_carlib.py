@@ -252,7 +252,8 @@ class Drawing:
 
 		line = pts if hasattr( pts, 'geom_type' ) else LineString( pts )
 		self.areas.append( ( line.buffer( w / 2, cap_style='flat', join_style='mitre' ), mat, 0 ) )
-		self.levels.append( ( line, depth ) )
+		if mat != 'gap':  # a black gap shows no depth
+			self.levels.append( ( line, depth ) )
 		return self
 
 	def guide( self, g ):
