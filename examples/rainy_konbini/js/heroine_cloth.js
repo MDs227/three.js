@@ -340,7 +340,7 @@ export class Skirt {
 		for ( let c = 0; c < C; c ++ ) for ( let j = 0; j <= J; j ++ ) { const p = c * ( J + 1 ) + j; if ( j ) this.L[ p ] = d( p, p - 1 ); this.R[ p ] = d( p, ( ( c + 1 ) % C ) * ( J + 1 ) + j ); }
 		// every chain in its own upright plane through the hip axis: outward direction, radius and sideways offset of the rows
 		this.dir = new Float64Array( C * 2 ); this.rad = new Float64Array( N ); this.tan = new Float64Array( N ); this.axes = new Float64Array( C * 9 );
-		this.front = new Float64Array( C ); this.left = new Float64Array( C ); this.lift = new Float64Array( C ); // how much a chain follows the thighs, share of the left one, angle now
+		this.front = new Float64Array( C ); this.left = new Float64Array( C ); this.lift = new Float64Array( C ); this.fall = new Float64Array( C ); // how much a chain follows the thighs, share of the left one; angle and sideways fall now
 		for ( let c = 0; c < C; c ++ ) {
 
 			let ex = 0, ez = 0; for ( let j = 0; j <= J; j ++ ) { ex += this.rest[ ( c * ( J + 1 ) + j ) * 3 ]; ez += this.rest[ ( c * ( J + 1 ) + j ) * 3 + 2 ]; }
@@ -374,7 +374,8 @@ export class Skirt {
 		const L = bend( legs[ 0 ] ), R = bend( legs[ 1 ] );
 		for ( let c = 0, k = 0; c < this.C; c ++, k += 9 ) {
 
-			const ex = this.dir[ c * 2 ], ez = this.dir[ c * 2 + 1 ], w = this.left[ c ], a = this.lift[ c ] = this.front[ c ] * ( R + ( L - R ) * w - ( globalThis.MID ?? 2 ) * w * ( 1 - w ) * Math.abs( L - R ) ), u = Math.cos( a ), v = Math.sin( a );
+			const ex = this.dir[ c * 2 ], ez = this.dir[ c * 2 + 1 ], w = this.left[ c ], a = this.lift[ c ] = this.front[ c ] * ( R + ( L - R ) * w - 2 * w * ( 1 - w ) * Math.abs( L - R ) ), u = Math.cos( a ), v = Math.sin( a );
+			this.fall[ c ] = - 0.045 * Math.exp( - 4 * ex * ex ) * this.front[ c ] * clamp( ( L - R ) / 0.35, - 1, 1 ); // the middle slides down between the legs, to the lower thigh
 			for ( let q = 0; q < 3; q ++ ) { const X = FA[ q ], Y = FA[ 3 + q ], Z = FA[ 6 + q ], F = Z * u + Y * v; A[ k + q ] = Z * v - Y * u; A[ k + 3 + q ] = X * ex + F * ez; A[ k + 6 + q ] = X * ez - F * ex; }
 
 		}
@@ -395,15 +396,15 @@ export class Skirt {
 		for ( let c = 0; c < C; c ++ ) {
 
 			const a = c * S, k = c * 9, dx = A[ k ], dy = A[ k + 1 ], dz = A[ k + 2 ], ex = A[ k + 3 ], ey = A[ k + 4 ], ez = A[ k + 5 ], tx = A[ k + 6 ], ty = A[ k + 7 ], tz = A[ k + 8 ], n = ( c + C - 1 ) % C * S;
-			const lift = this.lift[ c ], lap = smooth( 0.35, 0.9, lift ), K = Math.hypot( dy, ey ) || 1e-6, tilt = Math.atan2( ey, - dy ), up = 0.14 * smooth( 0, 0.3, lift ), sag = - 0.2 - ( globalThis.SAG ?? 0.9 ) * smooth( globalThis.SAGW ?? 0.84, 1, this.dir[ c * 2 + 1 ] ); // the middle may sink in between the legs
+			const lift = this.lift[ c ], lap = smooth( 0.35, 0.9, lift ), K = Math.hypot( dy, ey ) || 1e-6, tilt = Math.atan2( ey, - dy ), up = 0.14 * smooth( 0, 0.3, lift );
 			let r = rad[ a ], t = 0, px = x[ a * 3 ], py = x[ a * 3 + 1 ], pz = x[ a * 3 + 2 ];
 			for ( let j = 1; j <= J; j ++ ) {
 
-				const i = a + j, p = i * 3, l = L[ i ], sx = x[ p ] - px, sy = x[ p + 1 ] - py, sz = x[ p + 2 ] - pz, side = 0.46 * Math.min( R[ i ], R[ n + j ] ), t0 = tan[ i ] - tan[ a ];
+				const i = a + j, p = i * 3, l = L[ i ], sx = x[ p ] - px, sy = x[ p + 1 ] - py, sz = x[ p + 2 ] - pz, fall = this.fall[ c ] * Math.min( 1, j * 0.5 ), side = 0.46 * Math.min( R[ i ], R[ n + j ] ) - 0.5 * Math.abs( fall ), t0 = tan[ i ] - tan[ a ] + fall;
 				const st = clamp( clamp( t + sx * tx + sy * ty + sz * tz, t0 - side, t0 + side ) - t, - 0.5 * l, 0.5 * l ), h = Math.sqrt( l * l - st * st );
 				// angle in the plane of the chain: 0 is down, positive is outwards
 				const hi = Math.max( up, Math.min( Math.acos( Math.min( 1, DROP * l / h ) ) - lift, Math.acos( clamp( ( DROP * l + st * ty ) / ( h * K ), - 1, 1 ) ) - tilt ) );
-				const lo = Math.min( hi, mix( Math.asin( clamp( ( 0.80 * rad[ a ] - r ) / h, - 0.5, 0.5 ) ), sag, lap ) );
+				const lo = Math.min( hi, mix( Math.asin( clamp( ( 0.80 * rad[ a ] - r ) / h, - 0.5, 0.5 ) ), - 0.2, lap ) );
 				let g = clamp( Math.atan2( sx * ex + sy * ey + sz * ez, sx * dx + sy * dy + sz * dz ), lo, hi );
 				const inside = q => {
 

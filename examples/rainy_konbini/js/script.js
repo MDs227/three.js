@@ -169,9 +169,3 @@ export const PROMPT = {
 	toilet: { label: { ja: 'お手洗い', zh: '洗手間', en: 'Toilet' }, sub: { ja: 'ノックする', zh: '敲門', en: 'Knock' } }
 };
 
-export const HOMEWARD = {
-	first: { ja: '買い物がまだ', zh: '東西還沒買', en: 'The errand is not done yet' },
-	saved: { ja: '写真を保存しました', zh: '照片已儲存', en: 'Photo saved' },
-	hold: { ja: '画像を長押し、または右クリックで保存', zh: '長按圖片，或按右鍵儲存', en: 'Long-press or right-click the picture to save it' },
-	close: { ja: 'とじる', zh: '關閉', en: 'Close' }
-};

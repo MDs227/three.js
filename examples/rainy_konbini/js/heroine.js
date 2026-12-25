@@ -426,7 +426,7 @@ export class Heroine {
 		this._gripReset = true; this._bagP = this._bagV = null; this._bagX?.set( 0 ); this._bagZ?.set( 0 );
 		this.uo = this.oc = this._has ? I.uo : 0;
 		const c = Math.cos( yaw ), n = Math.sin( yaw );
-		for ( const f of this.feet ) { const lx = f.k * 0.07, lz = f.k * 0.02; f.planted = true; f.free = false; f.ez = undefined; f.u = - 1; f.off.set( 0, 0, 0 ); f.x = p.x + lx * c + lz * n; f.z = p.z - lx * n + lz * c; f.yaw = yaw + f.k * 0.14; f.pitch = 0; f.ank.set( lx, this.leg.ankle_h, lz ); if ( st.moving ) f.fresh = true; }
+		for ( const f of this.feet ) { const { lx, lz, ly, lp } = this._stance( f.k, st.moving ? 0 : this.O.crouch ); f.planted = true; f.free = false; f.ez = undefined; f.u = - 1; f.off.set( 0, 0, 0 ); f.x = p.x + lx * c + lz * n; f.z = p.z - lx * n + lz * c; f.yaw = yaw + ly; f.pitch = lp; f.ank.set( lx, this._ankleY( lp ), lz + this._ankleZ( lp ) ); if ( st.moving ) f.fresh = true; }
 
 	}
 
@@ -595,11 +595,19 @@ export class Heroine {
 
 	}
 
+	/** where she likes to stand: weight on one leg, the other a little aside; crouching with the left foot in front, on the right toes */
+	_stance( k, c ) {
+
+		const s = this._st ||= {};
+		s.lx = lerp( k * 0.068, k > 0 ? 0.052 : - 0.066, c ); s.lz = lerp( k > 0 ? 0.018 : - 0.022, k > 0 ? 0.135 : - 0.140, c );
+		s.ly = lerp( k > 0 ? 0.13 : - 0.24, k > 0 ? - 0.02 : - 0.10, c ); s.lp = k < 0 ? - 0.86 * c : 0; return s;
+
+	}
+
 	_idleFoot( f, h ) {
 
 		const r = this._root, ah = this.leg.ankle_h, c = this.O.crouch, other = this.feet[ f.k > 0 ? 1 : 0 ];
-		// where she likes to stand: weight on one leg, the other a little aside
-		const lx = lerp( f.k * 0.068, f.k > 0 ? ( globalThis.LX ?? 0.056 ) : ( globalThis.RX ?? - 0.060 ), c ), lz = lerp( f.k > 0 ? 0.018 : - 0.022, f.k > 0 ? 0.135 : ( globalThis.RZ ?? - 0.150 ), c ), ly = lerp( f.k > 0 ? 0.13 : - 0.24, f.k > 0 ? - 0.02 : - 0.10, c ), lp = f.k < 0 ? - 0.86 * c : 0;
+		const { lx, lz, ly, lp } = this._stance( f.k, c );
 		if ( f.u < 0 ) {
 
 			this._toLocal( f.x, f.z, _a ); f.ya = wrap( f.yaw - r.yaw );
@@ -662,7 +670,7 @@ export class Heroine {
 		const B = this.B, s = f.side, m = this.limb[ s ], hip = B[ 'upperLeg' + s ], kn = B[ 'lowerLeg' + s ], ft = B[ 'foot' + s ], toe = B[ 'toe' + s ];
 		this._joint( hip ); f.toe = Math.max( f.toe, this._toeBend( f.ank.y, f.pitch ) );
 		// the knee points along the foot, a little inwards of it
-		const c = this.O.crouch, ya = f.k * clamp( f.k * ( f.ya * 0.65 + lerp( f.k * 0.03, f.k > 0 ? ( globalThis.KL ?? - 0.08 ) : ( globalThis.KR ?? 0.05 ), c ) ), - 0.40, 0.75 ); // knees together when she crouches
+		const c = this.O.crouch, ya = f.k * clamp( f.k * ( f.ya * 0.65 + lerp( f.k * 0.03, f.k > 0 ? - 0.12 : 0.16, c ) ), - 0.40, 0.75 ); // knees together when she crouches
 		const t = _a.copy( f.ank ).sub( hip.p ), D = clamp( t.length(), 0.12, ( m.tLen + m.cLen ) * 0.9990 ); t.normalize();
 		const e = _b.set( Math.sin( ya ), 0.12 * f.toe, Math.cos( ya ) ); e.addScaledVector( t, - e.dot( t ) ).normalize();
 		const ca = clamp( ( m.tLen * m.tLen + D * D - m.cLen * m.cLen ) / ( 2 * m.tLen * D ), - 1, 1 ), sa = Math.sqrt( 1 - ca * ca );

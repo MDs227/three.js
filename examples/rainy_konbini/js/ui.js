@@ -1833,7 +1833,8 @@ export class UI {
 
 		return this._once( 'receipt', () => this._screen( 'result', 'rc.title', ( el, done, ctx ) => {
 
-			const now = new Date();
+			const now = new Date(); // it began at 23:41 tonight
+			now.setHours( 23, 41, Math.max( 0, Math.round( time ) ), 0 );
 			const date = h( 'span.num' ), clock = h( 'span.num', null, `${ String( now.getHours() ).padStart( 2, '0' ) }:${ String( now.getMinutes() ).padStart( 2, '0' ) }` );
 			this._live( date, () => {
 

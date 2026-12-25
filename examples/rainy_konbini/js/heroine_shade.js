@@ -89,7 +89,7 @@ const BODY_VERT = /* glsl */`
 		else if ( m == 5 ) { vPar.w = 0.05; vShade = vec3( 0.66, 0.70, 0.82 ); vFx.yzw = vec3( 0.9, 0.12, 0.6 ); }
 		else if ( m == 6 ) { vDet.w = 1.0; vPar = vec4( 11.0, 0.004, 0.7, 0.10 ); vShade = vec3( 0.6 ); vFx.zw = vec2( 0.2, 1.0 ); }
 		else if ( m == 7 ) { vPar.w = 0.05; vShade = vec3( 0.62, 0.56, 0.68 ); vFx.z = 0.10; }
-		else if ( m == 8 ) { vShade = vec3( 0.7 ); vFx.yw = vec2( 0.3, 0.6 ); }
+		else if ( m == 8 ) { vTint = vec3( 0.0177, 0.0259, 0.0539 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx = vec4( 0.6, 0.0, 0.0, 0.6 ); } // reads as the inside of the skirt
 		else if ( m == 9 ) { vShade = vec3( 0.6 ); vFx.z = 0.12; }
 		${ SKIN_VERT }
 		transformed += sway( transformed, objectNormal, aFx.y );

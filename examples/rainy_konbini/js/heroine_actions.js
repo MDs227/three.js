@@ -107,7 +107,7 @@ export const ACTIONS = {
 
 		w *= 1 - smooth( 0.9, 2.6, H.st.v ); // not at a run
 		O.crouch = Math.max( O.crouch, w ); O.drop += 0.455 * w; O.hipZ -= 0.025 * w; O.hipX += 0.004 * w; O.hipPitch -= 0.10 * w; O.pitch += 0.40 * w; O.headPitch += 0.10 * w; O.noSwing = Math.max( O.noSwing, w );
-		for ( const s of [ 'L', 'R' ] ) if ( free( H, s ) ) { const k = side( s ), n = H.B[ 'lowerLeg' + s ].p; arm( O, s, w * smooth( 0.35, 1, w ), V( n.x - k * 0.005, n.y + 0.072, n.z - 0.075 ), V( - k * 0.35, - 0.42, 0.9 ), V( 0, - 1, - 0.2 ), V( k * 0.95, - 0.35, - 0.3 ) ); hand( O, s, 'relax', w ); }
+		for ( const s of [ 'L', 'R' ] ) if ( free( H, s ) ) { const k = side( s ), n = H.B[ 'lowerLeg' + s ].p; arm( O, s, w * smooth( 0.35, 1, w ), V( n.x - k * 0.005, n.y + 0.098, n.z - 0.085 ), V( - k * 0.35, - 0.46, 0.9 ), V( 0, - 1, - 0.2 ), V( k * 0.95, - 0.35, - 0.3 ) ); hand( O, s, 'relax', w ); }
 
 	} },
 
