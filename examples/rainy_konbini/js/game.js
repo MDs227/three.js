@@ -580,6 +580,7 @@ export class Game {
 		this.home = true; this.ending = id; this.busy ++;
 		ui.prompt( null ); ui.marker( null ); this.barkLeft = 0; ui.subtitle( null );
 		sound.music( 'ending', { fade: 2 } );
+		const picture = this.art.ending( id );
 		await ui.fade( 1, 1300 ); this._alive( n );
 		ui.letterbox( false );
 		this.mode = 'end';
@@ -589,7 +590,8 @@ export class Game {
 		const best = progress.best || ( progress.best = {} );
 		if ( ! best.time || this.time < best.time ) best.time = Math.round( this.time );
 		progress.lastEnding = id;
-		await ui.ending( { id, image: this.art.ending( id ), title: ENDINGS[ id ].title, text: ENDINGS[ id ].text } ); this._alive( n );
+		const image = await picture; this._alive( n );
+		await ui.ending( { id, image, title: ENDINGS[ id ].title, text: ENDINGS[ id ].text } ); this._alive( n );
 		this._afterglow();
 		ui.fade( 0, 900 );
 		this.receipt = { ending: id, time: this.time, wet: player.wetSum, distance: player.distance, splashes: this.splashes, items: [ ...this.items ], total: this.total };

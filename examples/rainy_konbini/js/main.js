@@ -340,8 +340,14 @@ function covers( { image, flipY } ) {
 
 function endings() {
 
-	const got = {};
-	return id => got[ id ] ||= loadBytes( `end_${ id }.webp` ).then( b => URL.createObjectURL( new Blob( [ b ], { type: 'image/webp' } ) ) ).catch( () => null );
+	const got = {}, get = async id => {
+
+		const url = URL.createObjectURL( new Blob( [ await loadBytes( `end_${ id }.webp` ) ], { type: 'image/webp' } ) );
+		await load( url ).then( i => i.decode?.() );
+		return url;
+
+	};
+	return id => got[ id ] ||= get( id ).catch( () => null ); // without its picture the ending is drawn in lines
 
 }
 

@@ -53,7 +53,8 @@ def tagged( text, lang ):
 def collect( extra ):
 
 	scripts = sorted( glob.glob( os.path.join( ROOT, 'js', '*.js' ) ) ) + extra
-	ja = zh = common = mincho = ''
+	ja = zh = common = ''
+	mincho = '雨夜のコンビニ'  # share.js prints the title under a photograph
 
 	for path in scripts:
 

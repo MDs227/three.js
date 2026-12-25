@@ -10,7 +10,7 @@ const HERE = path.resolve( import.meta.dirname, '..' ), REPO = path.resolve( HER
 const out = path.resolve( process.argv[ 2 ] || path.join( HERE, 'dist/index.html' ) );
 const esbuild = createRequire( import.meta.url )( process.env.ESBUILD || 'esbuild' );
 
-const SEARCH = 'Amayo no Konbini (雨夜のコンビニ, Rainy Night Konbini) is a short first-chapter-style 3D walking game in the browser, drawn live with three.js. On a rainy night a girl with a clear umbrella crosses the street to a small Japanese convenience store to buy pudding, tea and a rice ball for her brother, uses the ATM, pays, and meets a stray cat. Cel-shaded anime look, wet reflections, warm shop light against blue rain. Keyboard, mouse and touch; Japanese, Traditional Chinese and English; three endings and a photo mode.';
+const SEARCH = 'Amayo no Konbini (雨夜のコンビニ, Rainy Night Konbini) is a short 3D walking game in the browser, drawn live with three.js. On a rainy night a girl with a clear umbrella crosses the street to a small Japanese convenience store to buy pudding, tea and a rice ball for her brother, uses the ATM, pays, and meets a stray cat. Cel-shaded anime look, wet reflections, warm shop light against blue rain. Keyboard, mouse and touch; Japanese, Traditional Chinese and English; three endings and a photo mode.';
 
 const CREDITS = `雨夜のコンビニ — Rainy Night Konbini
 three.js (MIT, https://threejs.org) · heroine and clerk based on a CC0 VRoid sample model · fonts: SIL Open Font License 1.1
