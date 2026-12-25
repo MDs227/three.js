@@ -126,13 +126,14 @@ export class Game {
 
 		const p = this.player, calm = settings.reduceMotion;
 		this.reel = n % 3; this.reelTime = 0; this.slow = calm ? 0.05 : 0.11;
-		// the lettering stands on the left: she runs right of it, towards the light. On tall screens she is further away and above the text
-		const T = this.rig.portrait;
+		// the lettering stands on the left: she runs right of it, towards the light. A tall screen has its own places
+		const T = this.rig.portrait, at = ( a, b ) => V( ...a.map( ( v, i ) => lerp( v, b[ i ], T ) ) );
 		const R = [
-			{ from: [ 2.3, 20.9 ], yaw: Math.PI + 0.12, cam: { pos: () => V( 4.55 - ( 20.9 - p.z ) * 0.1, 0.72 + 0.5 * T, Math.min( 25.5, p.z + 3.75 + 1.7 * T ) ), look: () => V( - 2.2, 1.95 - 3.4 * T, p.z - 12.6 ), fov: 40 } },
-			{ from: [ - 3.5, 9.4 ], yaw: Math.PI + 0.55, cam: { pos: () => V( - 0.75, 0.66 + 0.5 * T, p.z + 3.5 + 1.6 * T ), look: () => V( - 6.0, 1.62 - 1.9 * T, p.z - 6 ), fov: 40 } },
-			{ from: [ - 6.6, 7.2 ], yaw: Math.PI / 2 - 0.04, cam: { pos: () => V( p.x + 0.45 - 0.6 * T, 1.02, 11.7 ), look: () => V( p.x + 0.75 - 1.0 * T, 1.3 - 1.2 * T, 4 ), fov: 34 } }
+			{ from: [ lerp( 2.3, 1.7, T ), lerp( 20.9, 19.7, T ) ], yaw: Math.PI + 0.12, shift: 0.40, cam: { pos: () => at( [ 4.55 - ( 20.9 - p.z ) * 0.1, 0.72, Math.min( 25.5, p.z + 3.75 ) ], [ p.x + 0.9, 0.95, p.z + 5.1 ] ), look: () => at( [ - 2.2, 1.95, p.z - 12.6 ], [ p.x - 1.2, 1.0, p.z - 12 ] ), fov: 40 - 4 * T } },
+			{ from: [ lerp( - 3.5, 0.6, T ), lerp( 9.4, 11.6, T ) ], yaw: Math.PI + lerp( 0.55, 0.2, T ), shift: 0.36, cam: { pos: () => at( [ - 0.75, 0.66, p.z + 3.5 ], [ p.x + 1.1, 0.9, p.z + 4.9 ] ), look: () => at( [ - 6.0, 1.62, p.z - 6 ], [ p.x - 0.6, 1.0, p.z - 12 ] ), fov: 40 } },
+			{ from: [ lerp( - 6.6, - 7.0, T ), 7.2 ], yaw: Math.PI / 2 - 0.04, shift: 0.24, cam: { pos: () => at( [ p.x + 0.45, 1.02, 11.7 ], [ p.x, 1.02, p.z + 4.7 ] ), look: () => at( [ p.x + 0.75, 1.3, 4 ], [ p.x, 0.5, p.z - 3.2 ] ), fov: 34 + 2 * T } }
 		][ this.reel ];
+		this.reelShift = R.shift;
 		p.place( R.from[ 0 ], R.from[ 1 ], R.yaw );
 		p.umbrella = 1; p.want = true;
 		this.reelLength = calm ? 26 : 14;
@@ -654,7 +655,7 @@ export class Game {
 		for ( let i = 0; i < this.waits.length; ) if ( this.waits[ i ].at <= this.clock ) this.waits.splice( i, 1 )[ 0 ].done(); else i ++;
 		if ( this.mode === 'play' && ! ui.blocking && ! this.free ) this.time += dt;
 
-		rig.shift = this.mode === 'title' ? lerp( this.height < 560 && this.width > this.height ? 0.42 : 0.05, 0.42, rig.portrait ) : 0; // room for the lettering
+		rig.shift = this.mode === 'title' ? lerp( this.height < 560 && this.width > this.height ? 0.42 : 0.05, this.reelShift || 0.4, rig.portrait ) : 0; // room for the lettering
 
 		// ---- her
 		const wish = { x: 0, z: 0 }, look = input.consumeLook();

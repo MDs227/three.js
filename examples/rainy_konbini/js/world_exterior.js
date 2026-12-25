@@ -194,7 +194,23 @@ export function buildExterior( ctx ) {
 	VX.forEach( ( x, i ) => {
 
 		const body = i ? 0x6e1a20 : 0xdadbd9;
-		f.rbox( X.gloss, body, VW, VH, 0.7, x, 0.05 + VH / 2, 0.42, 0.02 );
+		f.rbox( X.gloss, body, VW, VH, 0.58, x, 0.05 + VH / 2, 0.36, 0.02 );
+		f.bx( X.rubber, 0x0b0c0f, x - VW / 2 + 0.006, x + VW / 2 - 0.006, 0.07, VH + 0.03, 0.64, 0.66 ); // the gap between cabinet and door
+		f.rbox( X.gloss, i ? 0x7c1f25 : 0xe6e7e4, VW + 0.01, VH + 0.006, 0.115, x, 0.05 + VH / 2, 0.713, 0.014 );
+		for ( const e of [ - 1, 1 ] ) {
+
+			// sides: the brand's moon, a louvred vent, a hinge, the plate with the address
+			const w = x + e * VW / 2, side = ( mat, col, t, y0, y1, z0, z1 ) => f.bx( mat, col, Math.min( w - e * 0.003, w + e * t ), Math.max( w - e * 0.003, w + e * t ), y0, y1, z0, z1 );
+			f.cyl( X.gloss, i ? 0xd8cfb8 : 0x2c4a78, 0.150, 0.150, 0.004, 44, w, 1.34, 0.34, 0, 0, Math.PI / 2 );
+			f.cyl( X.gloss, body, 0.128, 0.128, 0.0065, 44, w, 1.375, 0.34 - e * 0.052, 0, 0, Math.PI / 2 );
+			side( X.gloss, i ? 0xd8cfb8 : 0x2c4a78, 0.002, 0.93, 0.945, 0.10, 0.61 ); side( X.gloss, i ? 0xb58a4a : 0x5f9a92, 0.002, 0.90, 0.912, 0.10, 0.61 );
+			side( X.rubber, 0x0a0b0d, 0.001, 0.17, 0.43, 0.15, 0.45 );
+			for ( let n = 0; n < 7; n ++ ) side( X.gloss, i ? 0x5a151a : 0xc2c4c2, 0.007, 0.182 + n * 0.036, 0.202 + n * 0.036, 0.145, 0.455 );
+			side( X.metal, 0x8d9296, 0.004, 1.74, 1.82, 0.60, 0.635 ); side( X.metal, 0x8d9296, 0.004, 0.24, 0.32, 0.60, 0.635 );
+			side( X.matte, 0xe4e2d8, 0.0015, 0.66, 0.74, 0.44, 0.58 ); for ( let n = 0; n < 3; n ++ ) side( X.matte, 0x3a4350, 0.002, 0.675 + n * 0.02, 0.682 + n * 0.02, 0.455, 0.565 - n * 0.02 );
+
+		}
+
 		f.pic( L.vending, [ i / 2 + 0.002, 0.002, i / 2 + 0.498, 0.998 ], VW - 0.012, VH - 0.014, x, 0.05 + VH / 2, 0.773, 0, { col: ctx.hdr( 1.3, 1.3, 1.32 ) } );
 		f.bx( X.rubber, 0x14161a, x - VW / 2 + 0.03, x + VW / 2 - 0.03, 0, 0.06, 0.12, 0.7 );
 		ctx.interactables.push( { id: i ? 'vending_red' : 'vending_white', position: V( x, 1.1, 1.05 ), radius: 1.05 } );
@@ -204,9 +220,23 @@ export function buildExterior( ctx ) {
 	for ( let i = 0; i < 2; i ++ ) {
 
 		const x = - 5.42 + i * 0.42;
-		f.rbox( X.gloss, i ? 0x39618e : 0xb7bab9, 0.38, 0.86, 0.38, x, 0.45, 0.32, 0.03 );
-		for ( const o of [ - 0.085, 0.085 ] ) f.cyl( X.rubber, 0x08090b, 0.06, 0.06, 0.012, 18, x + o, 0.74, 0.512, Math.PI / 2 );
-		f.sign( X.print, 'lb_recycle', x, 0.5, 0.514, 0, { w: 0.27, h: 0.27 * signInfo( 'lb_recycle' ).h / signInfo( 'lb_recycle' ).w } );
+		const col = i ? 0x39618e : 0xb7bab9, lid = i ? 0x2b4b70 : 0x9da1a1;
+		f.bx( X.rubber, 0x15171a, x - 0.17, x + 0.17, 0, 0.05, 0.15, 0.49 );
+		f.rbox( X.gloss, col, 0.37, 0.60, 0.37, x, 0.345, 0.32, 0.028 );
+		f.bx( X.rubber, 0x0b0c0f, x - 0.176, x + 0.176, 0.63, 0.67, 0.144, 0.496 );
+		f.rbox( X.gloss, lid, 0.392, 0.225, 0.392, x, 0.768, 0.32, 0.035 );
+		f.rbox( X.gloss, col, 0.33, 0.02, 0.33, x, 0.884, 0.32, 0.01 );
+		// ribs and a grip on the sides, a hasp on the lid
+		for ( const e of [ - 1, 1 ] ) {
+
+			for ( const z of [ 0.22, 0.32, 0.42 ] ) f.rbox( X.gloss, col, 0.014, 0.46, 0.034, x + e * 0.186, 0.33, z, 0.006 );
+			f.rbox( X.rubber, 0x101216, 0.008, 0.045, 0.14, x + e * 0.194, 0.775, 0.32, 0.004 );
+
+		}
+
+		f.rbox( X.metal, 0x8d9296, 0.05, 0.07, 0.012, x, 0.65, 0.514, 0.004 );
+		for ( const o of [ - 0.085, 0.085 ] ) { f.cyl( X.metal, 0x7d8286, 0.066, 0.066, 0.008, 22, x + o, 0.775, 0.516, Math.PI / 2 ); f.cyl( X.rubber, 0x08090b, 0.058, 0.058, 0.012, 22, x + o, 0.775, 0.516, Math.PI / 2 ); }
+		f.sign( X.print, 'lb_recycle', x, 0.44, 0.507, 0, { w: 0.27, h: 0.27 * signInfo( 'lb_recycle' ).h / signInfo( 'lb_recycle' ).w } );
 
 	}
 
