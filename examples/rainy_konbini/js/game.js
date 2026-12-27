@@ -902,7 +902,8 @@ export class Game {
 		if ( mesh ) { mesh.getWorldPosition( _a ); _a.y += id === 'tea' ? 0.12 : 0.04; return _a; }
 		if ( id === 'cat' && this.cat ) return this._catHead( _a );
 		if ( id === 'vending_white' || id === 'vending_red' ) return _a.set( it.position.x, 1.25, 0.78 ); // front of the machine
-		if ( id === 'register' ) return _a.set( 5.068, 1.42, - 5.2 ); // the customer display on the counter
+		if ( id === 'register' ) return _a.set( 4.70, 0.80, - 5.08 ); // the edge of the counter below the coin tray: any higher and the card hangs before the clerk's face
+		if ( id === 'coffee' ) return _a.set( 4.70, 0.80, - 4.46 );
 		if ( id === 'magazine' ) return _a.set( clamp( this.player.x - 0.5, - 3.1, - 0.9 ), 0.95, it.position.z ); // the rack is long: point beside her, not through her
 		if ( id === 'atm' ) return _a.set( 7.29, 1.33, it.position.z + 0.06 ); // its screen
 		return it.position;

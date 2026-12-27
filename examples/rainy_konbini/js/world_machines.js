@@ -354,7 +354,7 @@ function bun( k, mat, x, y, z, seg ) {
 
 }
 
-/** glass cabinet for steamed buns, 0.4 × 0.4 × 0.62. The front glass is put in by the shop */
+/** glass cabinet for steamed buns, 0.4 × 0.4 × 0.62. The panes are left out: in this light nobody would see them */
 export function steamer( k, X, L, hdr, fine ) {
 
 	const W = 0.4, D = 0.4, H = 0.62, F = D / 2, G = 0xb0b5b8;
@@ -462,7 +462,7 @@ export function hotCase( k, X, L, hdr, R, fine ) {
 
 }
 
-/** clear box for small change, a few coins in it. The panes are put in by the shop */
+/** clear box for small change, a few coins in it */
 export function coinBox( k, X, R ) {
 
 	foot( k, X, - 0.06, 0.06, - 0.06, 0.06 );
@@ -579,5 +579,275 @@ function face( key, s = 1 ) {
 	const r = signInfo( key ), g = new THREE.PlaneGeometry( r.w * s, r.h * s ), uv = g.attributes.uv;
 	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, r.u0 + uv.getX( i ) * ( r.u1 - r.u0 ), r.v0 + uv.getY( i ) * ( r.v1 - r.v0 ) );
 	return g;
+
+}
+
+/**
+ * Copier with coin unit, 0.95 wide, front at z = 0, 0.68 deep: four paper trays, a gap where the copies come out, scanner with lid and
+ * document feeder, screen on an arm; to the right the unit that takes coins and cards.
+ */
+export function copier( k, X, L, hdr, R ) {
+
+	const A = - 0.475, B = 0.19, MID = ( A + B ) / 2, W = B - A, D = 0.68, WHITE = 0xe6e8e4, GREY = 0xc6cac9;
+	k.bx( X.matte, 0x33383d, A + 0.02, B - 0.02, 0.02, 0.08, - D + 0.02, - 0.03 );
+	for ( const x of [ A + 0.06, B - 0.06 ] ) k.cyl( X.rubber, DARK, 0.025, 0.025, 0.03, 12, x, 0.025, - 0.06, 0, 0, Math.PI / 2 );
+	// ---- trays
+	k.rbox( X.paint, 0xd3d6d3, W, 0.645, D - 0.02, MID, 0.3975, - D / 2 - 0.01, 0.01 );
+	[ 'cp_a4', 'cp_b5', 'cp_b4', 'cp_a3' ].forEach( ( size, i ) => {
+
+		const y = 0.64 - i * 0.157, h = 0.15;
+		k.rbox( X.paint, WHITE, W - 0.012, h, 0.02, MID, y, - 0.009, 0.006 );
+		// recessed grip: dark hollow under an overhanging edge
+		k.box( X.matte, 0x23272b, 0.2, 0.03, 0.002, MID, y + 0.03, 0.0003 );
+		k.box( X.paint, 0xb0b5b6, 0.2, 0.006, 0.008, MID, y + 0.017, 0.002 );
+		k.box( X.matte, 0x5b6165, 0.206, 0.003, 0.002, MID, y + 0.0465, 0.0006 );
+		k.sign( X.print, size, B - 0.055, y + 0.03, 0.0015, 0, { s: 1.35 } );
+		// how much paper is left: none in the first one
+		k.box( X.matte, 0x2b3036, 0.012, 0.05, 0.002, A + 0.045, y, 0.0003 );
+		if ( i ) k.box( X.paint, 0xf4f3ee, 0.008, 0.012 + i * 0.01, 0.002, A + 0.045, y - 0.019 + i * 0.005, 0.0008 );
+
+	} );
+	// ---- output: open to the front, a few copies nobody took
+	k.bx( X.paint, WHITE, A, A + 0.05, 0.72, 0.89, - D, - 0.02 );
+	k.bx( X.paint, WHITE, B - 0.05, B, 0.72, 0.89, - D, - 0.02 );
+	k.bx( X.matte, 0x2b3036, A + 0.05, B - 0.05, 0.72, 0.89, - D, - 0.44 );
+	k.bx( X.matte, 0x3a3f45, A + 0.05, B - 0.05, 0.878, 0.89, - 0.44, - 0.02 );
+	for ( const x of [ A + 0.0505, B - 0.0505 ] ) k.box( X.matte, 0x7b8285, 0.001, 0.17, 0.41, x, 0.805, - 0.235 );
+	k.box( X.matte, 0x14171a, 0.36, 0.014, 0.002, MID, 0.855, - 0.4385 );
+	profile( k, X.paint, 0x8d9497, [ [ - 0.44, 0.72 ], [ - 0.02, 0.72 ], [ - 0.02, 0.742 ], [ - 0.12, 0.752 ], [ - 0.44, 0.79 ] ], W - 0.1, { x: MID, r: 0.003 } );
+	const out = stand( k, M( MID, 0.7755, - 0.275, - Math.PI / 2 + 0.118 ) );
+	for ( let i = 0; i < 4; i ++ ) { const x = - 0.02 + ( R() - 0.5 ) * 0.03, y = ( R() - 0.5 ) * 0.03, a = ( R() - 0.5 ) * 0.09; if ( i < 3 ) out.box( X.matte, i % 2 ? 0xe3e1da : 0xf4f3ee, 0.21, 0.297, 0.0014, x, y, i * 0.0016, 0, 0, a ); else out.sign( X.print, 'cp_page', x, y, 0.0056, 0, { w: 0.21, h: 0.297, rz: a } ); }
+
+	// ---- scanner, lid, document feeder
+	k.rbox( X.paint, WHITE, W, 0.1, D, MID, 0.94, - D / 2, 0.012 );
+	k.box( X.paint, 0x4a5057, W - 0.03, 0.05, 0.004, MID, 0.94, 0.0005 );
+	k.box( L.small, hdr( 1.5, 0.62, 0.08 ), 0.05, 0.007, 0.003, B - 0.06, 0.94, 0.0025 );
+	k.sign( X.print, 'cp_orig', A + 0.13, 0.94, 0.0032, 0, { s: 1.15 } );
+	k.sign( X.print, 'cp_usb', 0.032, 0.94, 0.0032, 0, { s: 0.95 } );
+	k.bx( X.matte, 0x22262a, A + 0.02, B - 0.02, 0.989, 0.995, - D + 0.04, - 0.05 );
+	k.rbox( X.paint, 0xa4aaac, W - 0.03, 0.032, D - 0.1, MID, 1.011, - D / 2 - 0.01, 0.01 );
+	for ( const x of [ A + 0.1, B - 0.1 ] ) { k.rbox( X.matte, 0x4a5057, 0.05, 0.05, 0.05, x, 1.005, - D + 0.045, 0.008 ); k.cyl( X.metal, 0x9aa0a4, 0.012, 0.012, 0.07, 12, x, 1.03, - D + 0.04, 0, 0, Math.PI / 2 ); }
+	k.rbox( X.paint, 0x5b6266, 0.23, 0.085, 0.43, A + 0.14, 1.062, - 0.36, 0.018 );
+	k.box( X.matte, 0x33383d, 0.232, 0.002, 0.4, A + 0.14, 1.05, - 0.36 );
+	const feed = stand( k, M( A + 0.375, 1.075, - 0.36, 0, 0, 0.2 ) );
+	feed.rbox( X.paint, 0xb4babb, 0.27, 0.01, 0.34, 0, 0, 0, 0.004 );
+	for ( const s of [ - 1, 1 ] ) feed.rbox( X.matte, 0x4a5057, 0.11, 0.02, 0.008, - 0.02, 0.014, s * 0.112, 0.003 );
+	feed.box( X.matte, 0x8f9598, 0.004, 0.001, 0.19, 0.06, 0.0056, 0 );
+	k.box( X.matte, SLOT, 0.004, 0.012, 0.26, A + 0.256, 1.066, - 0.36 );
+	// screen
+	k.rbox( X.paint, 0x4a5057, 0.06, 0.1, 0.03, 0.03, 1.02, - 0.055, 0.008, 0, - 0.3 );
+	const scr = stand( k, M( 0.03, 1.13, - 0.02, - 0.5 ) );
+	scr.rbox( X.matte, DARK, 0.34, 0.24, 0.026, 0, 0, 0, 0.01 );
+	scr.sign( L.screen, 'sc_copy', 0, 0.002, 0.0142, 0, { col: hdr( 1.05, 1.05, 1.05 ) } );
+
+	// ---- coins and cards
+	const cx = 0.335, cw = 0.24, cz = - 0.05, F = ( x, y, z ) => [ cx + x, y, cz + z ];
+	k.bx( X.matte, 0x33383d, cx - cw / 2 + 0.015, cx + cw / 2 - 0.015, 0, 0.07, cz - 0.4, cz - 0.02 );
+	k.rbox( X.paint, WHITE, cw, 1.05, 0.42, cx, 0.59, cz - 0.21, 0.014 );
+	k.rbox( X.paint, 0x4a5057, cw - 0.03, 0.42, 0.012, cx, 0.875, cz + 0.002, 0.008 );
+	k.sign( L.screen, 'cp_zero', ...F( 0, 1.045, 0.0092 ), 0, { s: 2.2, col: hdr( 1.15, 1.05, 0.9 ) } );
+	k.cyl( X.metal, STEEL, 0.026, 0.028, 0.01, 22, ...F( 0.055, 0.955, 0.012 ), Math.PI / 2 );
+	k.box( X.matte, SLOT, 0.0045, 0.032, 0.002, ...F( 0.055, 0.955, 0.0168 ) );
+	k.sign( X.print, 'cp_coin', ...F( - 0.035, 0.955, 0.0085 ), 0, { s: 1.05 } );
+	k.box( L.small, hdr( 0.12, 0.95, 0.45 ), 0.007, 0.007, 0.002, ...F( 0.055, 0.991, 0.0085 ) );
+	k.sign( L.screen, 'tl_tap', ...F( - 0.028, 0.84, 0.0086 ), 0, { s: 1.6, col: hdr( 0.85, 0.85, 0.88 ) } );
+	k.rod( X.chrome, 0xc9cdd0, V( ...F( 0.075, 0.86, 0.008 ) ), V( ...F( 0.075, 0.86, 0.03 ) ), 0.009, 12, false );
+	k.sign( X.print, 'cp_return', ...F( 0.07, 0.8, 0.0085 ), 0, { s: 0.9 } );
+	k.rbox( X.metal, 0xa9aeb1, 0.11, 0.075, 0.016, ...F( 0, 0.71, 0.006 ), 0.008 );
+	k.box( X.matte, SLOT, 0.086, 0.05, 0.002, ...F( 0, 0.712, 0.0142 ) );
+	k.rbox( X.metal, STEEL, 0.09, 0.01, 0.028, ...F( 0, 0.684, 0.018 ), 0.004 );
+	k.sign( X.print, 'cp_price', ...F( 0, 0.43, 0.0012 ), 0, { s: 1.55 } );
+	seam( k, X, cx - cw / 2 + 0.012, cx + cw / 2 - 0.012, 0.262, 0.265, cz );
+	k.cyl( X.metal, 0xb4b9bd, 0.011, 0.011, 0.006, 12, ...F( 0.085, 0.2, 0.002 ), Math.PI / 2 );
+
+}
+
+/** cigarettes on the wall behind the counter, one lane per brand with its number below. Origin: middle of the lower edge, on the wall */
+export function tobaccoRack( k, X, W, rows, R ) {
+
+	const dy = 0.128, cols = Math.round( W / 0.0625 ), pw = W / cols, H = rows * dy, F = 0.27, FRAME = 0xd9d8d2;
+	const TOP = [ 0x24406e, 0xefe9dc, 0x8fb0b5, 0xe4e6e2, 0x6d1f2a, 0xefe9dc, 0x2b2f38, 0xdde5da, 0xc29a4a, 0x2f5a44, 0xf4f3ee, 0x3a7a88, 0xbe4034, 0x3c3358, 0x17191c, 0xc8d3e4 ];
+	k.bx( X.matte, 0x747a7d, - W / 2, W / 2, - 0.03, H, 0, 0.1 );
+	for ( const s of [ - 1, 1 ] ) k.rbox( X.paint, FRAME, 0.024, H + 0.085, F + 0.025, s * ( W / 2 + 0.012 ), H / 2 - 0.004, ( F + 0.025 ) / 2, 0.005 );
+	k.rbox( X.paint, FRAME, W + 0.048, 0.028, F + 0.025, 0, H + 0.024, ( F + 0.025 ) / 2, 0.005 );
+	for ( let c = 10; c < cols; c += 10 ) k.bx( X.paint, 0xc3c2bc, - W / 2 + c * pw - 0.003, - W / 2 + c * pw + 0.003, 0, H, 0.1, F + 0.002 );
+	const MIX = [ 0, 0, 1, 2, 3, 4, 4, 5, 6, 6, 7, 8, 8, 9, 9, 10, 11, 11, 12, 12, 13, 13, 14, 15 ]; // more of the strong colours
+	let brand = 12, no = 1;
+	for ( let r = rows - 1; r >= 0; r -- ) {
+
+		const y = r * dy;
+		k.bx( X.paint, 0xb9b8b2, - W / 2, W / 2, y - 0.012, y - 0.004, 0.1, F );
+		k.bx( X.paint, 0xf0efe9, - W / 2, W / 2, y - 0.034, y - 0.002, F, F + 0.005 );
+		for ( let c = 0; c < cols; c += 2, no ++ ) {
+
+			const x = - W / 2 + ( c + 1 ) * pw;
+			if ( R() < 0.72 ) brand = MIX[ Math.floor( R() * MIX.length ) ];
+			for ( const o of [ - 0.5, 0.5 ] ) {
+
+				if ( R() < 0.04 ) continue; // sold out
+				k.sign( X.print, 'pk_' + brand, x + o * pw, y + 0.0405, F - 0.012 );
+				if ( r < 4 ) k.flat( X.paint, TOP[ brand ], x + o * pw - 0.0275, x + o * pw + 0.0275, 0.13, F - 0.012, y + 0.0845 );
+
+			}
+
+			k.sheet( X.paint, C.navy, 0.058, 0.026, x, y - 0.018, F + 0.0056 );
+			[ ...String( no ).padStart( 3, '0' ) ].forEach( ( d, i ) => k.sign( X.print, 'no_' + d, x + ( i - 1 ) * 0.0165, y - 0.018, F + 0.0062, 0, { w: 0.0166, h: 0.0205 } ) );
+
+		}
+
+	}
+
+}
+
+/** coffee machine for the customers, 0.36 × 0.46, front at z = 0: beans on top, touch screen, niche with the cup below two spouts */
+export function coffeeMachine( k, X, L, hdr, R ) {
+
+	const W = 0.36, D = 0.46, H = 0.62, BLACK = 0x24282d;
+	foot( k, X, - W / 2, W / 2, - D, 0.045 );
+	k.bx( X.matte, 0x14171a, - W / 2 + 0.01, W / 2 - 0.01, 0, 0.022, - D + 0.01, - 0.005 );
+	for ( const s of [ - 1, 1 ] ) k.rbox( X.gloss, 0x343a40, 0.022, H - 0.02, D, s * ( W / 2 - 0.011 ), H / 2 + 0.01, - D / 2, 0.006 );
+	k.rbox( X.gloss, BLACK, W - 0.042, H - 0.266, D - 0.012, 0, 0.133 + H / 2, - D / 2 - 0.002, 0.01 );
+	k.box( X.gloss, 0x0c0e10, 0.256, 0.332, 0.004, 0, 0.44, - 0.001 );
+	k.sign( L.screen, 'sc_coffee', 0, 0.44, 0.0016, 0, { s: 0.92, col: hdr( 1.05, 1.0, 0.95 ) } );
+	// niche
+	k.box( X.metal, 0x6b7175, W - 0.04, 0.22, 0.004, 0, 0.155, - 0.17 );
+	k.flat( X.matte, 0x2b3036, - W / 2 + 0.02, W / 2 - 0.02, - 0.17, - 0.008, 0.2655, true );
+	k.box( L.case, hdr( 1.9, 1.65, 1.3 ), 0.22, 0.005, 0.012, 0, 0.2625, - 0.022 );
+	k.rbox( X.matte, 0x33383d, 0.1, 0.036, 0.06, 0, 0.246, - 0.085, 0.008 );
+	for ( const x of [ - 0.018, 0.018 ] ) k.cyl( X.metal, 0xc9cdd0, 0.008, 0.006, 0.03, 10, x, 0.214, - 0.085 );
+	k.rbox( X.metal, 0x9aa0a4, W - 0.02, 0.03, 0.218, 0, 0.037, - 0.064, 0.006 );
+	k.box( X.matte, 0x23272b, W - 0.056, 0.002, 0.172, 0, 0.0522, - 0.074 );
+	for ( let i = 0; i < 9; i ++ ) k.box( X.metal, 0xb4b9bd, W - 0.056, 0.003, 0.007, 0, 0.0535, - 0.15 + i * 0.019 );
+	k.cyl( X.gloss, 0xf3f1ea, 0.041, 0.03, 0.095, 18, 0, 0.1025, - 0.085 );
+	k.cyl( X.paint, C.navy, 0.0391, 0.0354, 0.032, 18, 0, 0.106, - 0.085, 0, 0, 0, true );
+	// beans
+	k.rbox( X.gloss, BLACK, 0.3, 0.02, 0.24, 0, H + 0.008, - 0.25, 0.006 );
+	k.rbox( X.gloss, BLACK, 0.31, 0.016, 0.25, 0, H + 0.126, - 0.25, 0.006 );
+	k.bx( X.gloss, BLACK, - 0.004, 0.004, H + 0.018, H + 0.118, - 0.368, - 0.132 );
+	for ( const s of [ - 1, 1 ] ) {
+
+		const top = H + ( s < 0 ? 0.088 : 0.066 );
+		k.bx( X.matte, 0x3b271a, s * 0.0725 - 0.0665, s * 0.0725 + 0.0665, H + 0.018, top, - 0.368, - 0.135 );
+		for ( let i = 0; i < 60; i ++ ) { const front = i < 34; k.box( X.matte, [ 0x493121, 0x2e1d12, 0x412b1c ][ i % 3 ], 0.011, 0.007, 0.005, s * 0.0725 + ( R() - 0.5 ) * 0.12, front ? H + 0.024 + R() * ( top - H - 0.026 ) : top, front ? - 0.1355 : - 0.142 - R() * 0.22, 0, front ? 0 : R() * 3, R() * 3 ); }
+		for ( const z of [ - 0.371, - 0.131 ] ) k.bx( X.gloss, 0x9aa1a5, s * 0.1435 - 0.0025, s * 0.1435 + 0.0025, H + 0.016, H + 0.12, z - 0.0025, z + 0.0025 );
+
+	}
+
+}
+
+/** shopping baskets nested into each other on a trolley, the open one on top. Origin: floor, long side along x */
+export function basketStack( k, X, n, fine ) {
+
+	const W = 0.47, D = 0.335, step = 0.05, y0 = 0.335, TAPER = 0.12;
+	k.rbox( X.metal, 0x5c6268, 0.44, 0.022, 0.3, 0, 0.082, 0, 0.006 );
+	for ( const a of [ - 1, 1 ] ) for ( const b of [ - 1, 1 ] ) { k.cyl( X.rubber, DARK, 0.028, 0.028, 0.02, 12, a * 0.185, 0.029, b * 0.12, 0, 0, Math.PI / 2 ); k.box( X.metal, 0x8b9194, 0.03, 0.03, 0.03, a * 0.185, 0.062, b * 0.12 ); }
+
+	// walls of one basket from the rim down, ribs with slots between them
+	const wall = ( y, h, dark, rib ) => {
+
+		for ( const [ len, off, yaw ] of [ [ W, D / 2, 0 ], [ W, D / 2, Math.PI ], [ D, W / 2, Math.PI / 2 ], [ D, W / 2, - Math.PI / 2 ] ] ) {
+
+			const side = stand( k, M( 0, y, 0, 0, yaw ).multiply( M( 0, 0, off - 0.01, TAPER ) ) );
+			side.sheet( X.matte, dark, len - 0.03 - h * TAPER, h, 0, - h / 2, 0 );
+			const m = Math.round( len / 0.036 );
+			for ( let i = 0; i <= m; i ++ ) side.sheet( X.paint, rib, 0.014, h, ( i / m - 0.5 ) * ( len - 0.045 ), - h / 2, 0.002 );
+			if ( h > 0.1 ) for ( const v of [ 0.35, 0.68, 0.97 ] ) side.box( X.paint, rib, len - 0.03 - v * h * TAPER, 0.012, 0.006, 0, - v * h, 0.001 );
+
+		}
+
+	};
+
+	for ( let i = 0; i < n; i ++ ) {
+
+		const y = y0 + i * step, col = [ 0x4a9a96, 0x458f8b, 0x4f9f9a ][ i % 3 ];
+		const h = i ? step - 0.01 : 0.225, rib = i ? 0x3c817e : 0x458f8b;
+		wall( y - 0.012, h, 0x1f4a48, rib );
+		for ( const a of [ - 1, 1 ] ) for ( const b of [ - 1, 1 ] ) k.rod( X.paint, rib, V( a * ( W / 2 - 0.018 ), y - 0.01, b * ( D / 2 - 0.018 ) ), V( a * ( W / 2 - 0.018 - h * TAPER ), y - 0.012 - h, b * ( D / 2 - 0.018 - h * TAPER ) ), 0.0135, 8 );
+		for ( const s of [ - 1, 1 ] ) {
+
+			k.rbox( X.paint, col, W, 0.024, 0.016, 0, y, s * ( D / 2 - 0.004 ), 0.005 );
+			k.rbox( X.paint, col, 0.016, 0.024, D, s * ( W / 2 - 0.004 ), y, 0, 0.005 );
+
+		}
+
+	}
+
+	// the open one: inside walls, floor, handles folded down to the long sides
+	const top = y0 + ( n - 1 ) * step, h = 0.2;
+	for ( const [ len, off, yaw ] of [ [ W, D / 2, 0 ], [ W, D / 2, Math.PI ], [ D, W / 2, Math.PI / 2 ], [ D, W / 2, - Math.PI / 2 ] ] ) {
+
+		const side = stand( k, M( 0, top + 0.01, 0, 0, yaw ).multiply( M( 0, 0, - off + 0.013, - TAPER ) ) ), m = Math.round( len / 0.036 );
+		side.sheet( X.paint, 0x3c817e, len - 0.024, h, 0, - h / 2, 0 );
+		if ( fine ) for ( let i = 0; i < m; i ++ ) for ( const v of [ 0.3, 0.68 ] ) side.sheet( X.matte, 0x1f4a48, 0.016, h * 0.3, ( ( i + 0.5 ) / m - 0.5 ) * ( len - 0.07 ), - v * h, 0.001 );
+
+	}
+
+	k.flat( X.paint, 0x397a77, - W / 2 + 0.03, W / 2 - 0.03, - D / 2 + 0.03, D / 2 - 0.03, top - 0.175 );
+	for ( const s of [ - 1, 1 ] ) {
+
+		const z = s * ( D / 2 - 0.002 ), y = top + 0.018;
+		k.tube( X.rubber, DARK, [ V( - W / 2 + 0.05, y - 0.004, s * 0.03 ), V( - W / 2 + 0.055, y + 0.004, z * 0.72 ), V( - W / 2 + 0.085, y + 0.004, z ), V( 0, y + 0.004, z * 1.02 ), V( W / 2 - 0.085, y + 0.004, z ), V( W / 2 - 0.055, y + 0.004, z * 0.72 ), V( W / 2 - 0.05, y - 0.004, s * 0.03 ) ], 0.0048, fine ? 28 : 14, 5 );
+		k.rod( X.rubber, 0x23272b, V( - 0.06, y + 0.004, z * 1.02 ), V( 0.06, y + 0.004, z * 1.02 ), 0.0095, 10, false );
+
+	}
+
+}
+
+// ================================================================ in front of the shop
+
+/** bins in a cabinet with three doors. Origin: floor, middle of the front */
+export function wasteStation( k, X ) {
+
+	k.bx( X.rubber, 0x15171a, - 0.64, 0.64, 0, 0.06, - 0.47, - 0.05 );
+	k.rbox( X.paint, 0x9a9f9f, 1.36, 0.94, 0.48, 0, 0.52, - 0.26, 0.012 );
+	profile( k, X.metal, 0x8d9296, [ [ - 0.51, 0.98 ], [ 0.03, 0.98 ], [ 0.03, 1.0 ], [ - 0.51, 1.07 ] ], 1.39, { r: 0.004 } );
+	[ [ 'lb_bin1', C.red ], [ 'lb_bin2', C.navy ], [ 'lb_bin3', C.teal ] ].forEach( ( [ key, col ], i ) => {
+
+		const x = ( i - 1 ) * 0.445, info = signInfo( key );
+		k.rbox( X.paint, 0xcdd1cf, 0.432, 0.89, 0.03, x, 0.522, - 0.012, 0.01 );
+		k.rbox( X.paint, col, 0.33, 0.2, 0.012, x, 0.81, 0.005, 0.02 );
+		if ( i ) for ( const o of [ - 0.076, 0.076 ] ) { k.cyl( X.metal, 0xb4b9bd, 0.064, 0.064, 0.012, 26, x + o, 0.81, 0.009, Math.PI / 2 ); k.cyl( X.rubber, 0x08090b, 0.054, 0.054, 0.002, 24, x + o, 0.81, 0.0155, Math.PI / 2 ); }
+		else {
+
+			k.rbox( X.rubber, 0x08090b, 0.272, 0.14, 0.004, x, 0.81, 0.0105, 0.002 );
+			k.box( X.metal, 0x757c80, 0.26, 0.106, 0.005, x, 0.795, 0.017, 0, 0.12 );
+
+		}
+
+		k.sign( X.print, key, x, 0.61, 0.0042, 0, { w: 0.3, h: 0.3 * info.h / info.w } );
+		k.box( X.matte, 0x4a5055, 0.12, 0.022, 0.003, x, 0.13, 0.0038 );
+		k.cyl( X.metal, 0x7d8286, 0.011, 0.011, 0.008, 12, x + 0.18, 0.46, 0.006, Math.PI / 2 );
+		for ( const y of [ 0.2, 0.9 ] ) k.box( X.metal, 0x8d9296, 0.012, 0.06, 0.012, x - 0.2115, y, 0.004 );
+
+	} );
+
+}
+
+/** chest for ice cream and bags of ice, two sliding lids of glass. Origin: floor, middle of the front */
+export function iceChest( k, X ) {
+
+	const W = 1.1, D = 0.62, H = 0.76;
+	k.bx( X.rubber, 0x15171a, - W / 2 + 0.05, W / 2 - 0.05, 0.02, 0.1, - D + 0.05, - 0.05 );
+	for ( const x of [ - 0.45, 0.45 ] ) k.cyl( X.rubber, 0x0c0d0f, 0.03, 0.03, 0.03, 12, x, 0.03, - 0.045, 0, 0, Math.PI / 2 );
+	k.bx( X.gloss, 0xdfe5e8, - W / 2, W / 2, 0.09, 0.62, - D, 0 );
+	for ( const [ a, b, c, d ] of [ [ - W / 2, W / 2, - 0.05, 0 ], [ - W / 2, W / 2, - D, - D + 0.05 ], [ - W / 2, - W / 2 + 0.05, - D, 0 ], [ W / 2 - 0.05, W / 2, - D, 0 ] ] ) k.bx( X.gloss, 0xdfe5e8, a, b, 0.6, H - 0.03, c, d );
+	// grille of the cooler, stripes, name
+	k.box( X.matte, 0x15171a, 0.44, 0.1, 0.002, 0.27, 0.17, 0.0005 );
+	for ( let i = 0; i < 6; i ++ ) k.box( X.paint, 0xb7bdbf, 0.44, 0.008, 0.008, 0.27, 0.128 + i * 0.017, 0.003, 0, 0.5 );
+	k.box( X.paint, C.navy, W - 0.004, 0.022, 0.002, 0, 0.268, 0.0006 );
+	k.box( X.paint, C.gold, W - 0.004, 0.01, 0.002, 0, 0.246, 0.0006 );
+	k.sign( X.print, 'lb_ice', 0, 0.47, 0.0015, 0, { s: 1.35 } );
+	// rim, what lies inside, lids
+	for ( const z of [ 0.005, - D - 0.005 ] ) k.rbox( X.metal, 0xa9aeb2, W + 0.03, 0.045, 0.045, 0, H - 0.01, z - Math.sign( z + 0.3 ) * 0.02, 0.01 );
+	for ( const x of [ - W / 2, W / 2 ] ) k.rbox( X.metal, 0xa9aeb2, 0.045, 0.045, D, x - Math.sign( x ) * 0.01, H - 0.01, - D / 2, 0.01 );
+	const PACK = [ 0x7fb4d6, 0xf0ede2, 0xc9483c, 0xf0ede2, 0x4f8f6a, 0xe3b64a, 0x7a4a30, 0xd98fa3 ];
+	for ( let i = 0; i < 8; i ++ ) for ( let j = 0; j < 4; j ++ ) k.box( X.paint, PACK[ ( i + ( j >> 1 ) * 3 ) % 8 ], 0.115, 0.03, 0.115, - 0.445 + i * 0.127, 0.655 + ( ( i * 5 + j * 3 ) % 4 ) * 0.008, - 0.105 - j * 0.132, ( ( i * 7 + j * 5 ) % 5 - 2 ) * 0.05, 0.05 );
+	for ( const [ x0, x1, y ] of [ [ - W / 2 + 0.03, 0.03, H - 0.006 ], [ - 0.03, W / 2 - 0.03, H + 0.008 ] ] ) {
+
+		for ( const z of [ - 0.045, - D + 0.045 ] ) k.bx( X.metal, 0x8d9296, x0, x1, y, y + 0.012, z - 0.009, z + 0.009 );
+		for ( const x of [ x0 + 0.009, x1 - 0.009 ] ) k.bx( X.metal, 0x8d9296, x - 0.009, x + 0.009, y, y + 0.012, - D + 0.045, - 0.045 );
+		k.rbox( X.rubber, 0x15171a, 0.018, 0.02, 0.14, x0 < - 0.1 ? x0 + 0.02 : x1 - 0.02, y + 0.016, - D / 2, 0.004 );
+
+	}
 
 }

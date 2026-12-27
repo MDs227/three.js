@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { M, rng } from './world_util.js';
 import { V, C, signInfo } from './world_kit.js';
+import { stand, wasteStation, iceChest } from './world_machines.js';
 import { addBike } from './world_bikes.js';
 
 export const FRONT = { x0: - 4.55, x1: 7.9, door: [ 2.35, 4.65 ], top: 2.86, mullions: [ - 4.52, - 2.9, - 1.15, 0.6, 2.32, 4.68, 6.26, 7.87 ] };
@@ -117,9 +118,9 @@ export function buildExterior( ctx ) {
 	k.bx( X.paint, FRAME, - EX - 0.03, EX + 0.03, F1, 3.98, - 0.02, EZ + 0.03 );
 	k.bx( X.matte, 0x33383e, - EX + 0.02, EX - 0.02, F0, F1, 0, EZ - 0.03 );
 	const logo = signInfo( 'fascia_logo' ), mid = ( F0 + F1 ) / 2, LX = 0.35;
-	k.sign( L.fascia, 'fascia_logo', LX, mid, EZ, 0, { h: 0.86, col: ctx.hdr( 1.22, 1.16, 1.04 ) } );
-	for ( const [ a, b ] of [ [ - EX, LX - logo.w / 2 ], [ LX + logo.w / 2, EX ] ] ) k.sign( L.fascia, 'fascia_stripe', ( a + b ) / 2, mid, EZ, 0, { w: b - a, h: 0.86, col: ctx.hdr( 1.22, 1.16, 1.04 ) } );
-	for ( const s of [ - 1, 1 ] ) k.sign( L.fascia, 'fascia_stripe', s * EX, mid, EZ / 2, s * Math.PI / 2, { w: EZ, h: 0.86, col: ctx.hdr( 1.1, 1.05, 0.95 ) } );
+	k.sign( L.fascia, 'fascia_logo', LX, mid, EZ, 0, { h: 0.86, col: ctx.hdr( 1.75, 1.70, 1.60 ) } );
+	for ( const [ a, b ] of [ [ - EX, LX - logo.w / 2 ], [ LX + logo.w / 2, EX ] ] ) k.sign( L.fascia, 'fascia_stripe', ( a + b ) / 2, mid, EZ, 0, { w: b - a, h: 0.86, col: ctx.hdr( 1.75, 1.70, 1.60 ) } );
+	for ( const s of [ - 1, 1 ] ) k.sign( L.fascia, 'fascia_stripe', s * EX, mid, EZ / 2, s * Math.PI / 2, { w: EZ, h: 0.86, col: ctx.hdr( 1.55, 1.50, 1.42 ) } );
 	// joints of the acrylic panels
 	for ( let x = - EX + 2.075; x < EX - 1; x += 2.075 ) if ( Math.abs( x - LX ) > logo.w / 2 - 0.2 ) k.bx( X.matte, 0x8d8f8e, x - 0.003, x + 0.003, F0, F1, EZ, EZ + 0.003 );
 	for ( const s of [ - 1, 1 ] ) k.bx( X.paint, FRAME, s * EX - 0.02, s * EX + 0.02, 3.0, 3.98, EZ - 0.02, EZ + 0.02 );
@@ -248,24 +249,11 @@ export function buildExterior( ctx ) {
 	ctx.catSpot = V( - 4.27, 0.045, 0.42 );
 
 	// waste station
-	f.rbox( X.paint, 0xc4c7c6, 1.36, 1.0, 0.5, 5.52, 0.53, 0.36, 0.02 );
-	f.bx( X.rubber, 0x15171a, 4.88, 6.16, 0, 0.05, 0.14, 0.56 );
-	[ 'lb_bin1', 'lb_bin2', 'lb_bin3' ].forEach( ( key, i ) => {
-
-		const x = 5.09 + i * 0.43;
-		f.rbox( X.gloss, 0x0d0f11, 0.3, 0.16, 0.02, x, 0.86, 0.606, 0.02 );
-		f.sign( X.print, key, x, 0.6, 0.612, 0, { w: 0.24, h: 0.24 * signInfo( key ).h / signInfo( key ).w } );
-		if ( i < 2 ) f.bx( X.matte, 0x7f8486, x + 0.213, x + 0.218, 0.06, 1.0, 0.6, 0.613 );
-
-	} );
+	wasteStation( stand( f, M( 5.52, 0, 0.6 ) ), X );
 	collide( 4.82, 6.22, 0, 0.64, 1.1 );
 
 	// ice chest
-	f.rbox( X.gloss, 0xdfe5e8, 1.1, 0.74, 0.62, 7.1, 0.4, 0.42, 0.03 );
-	f.bx( X.metal, 0x9aa0a4, 6.54, 7.66, 0.75, 0.8, 0.1, 0.74 );
-	f.bx( X.gloss, 0x1b2a33, 6.6, 7.6, 0.795, 0.806, 0.15, 0.68 );
-	f.bx( X.metal, 0x9aa0a4, 7.08, 7.12, 0.8, 0.815, 0.13, 0.7 );
-	f.sign( X.print, 'lb_ice', 7.1, 0.44, 0.734, 0 );
+	iceChest( stand( f, M( 7.1, 0, 0.73 ) ), X );
 	collide( 6.52, 7.68, 0, 0.76, 0.9 );
 
 	// umbrella stand
@@ -353,7 +341,7 @@ export function buildExterior( ctx ) {
 		f.cyl( X.paint, 0xb9bdbf, 0.11, 0.13, 7, 14, x, 3.5, z );
 		f.cyl( X.concrete, 0x84878a, 0.34, 0.38, 0.22, 16, x, 0.11, z );
 		f.box( X.paint, FRAME, w + 0.12, h + 0.12, 0.34, x, 5.2, z, a );
-		for ( const s of [ 1, - 1 ] ) { const [ px, pz ] = at( 0, s * 0.173 ); f.sign( L.fascia, 'pylon', px, 5.2, pz, a + ( s < 0 ? Math.PI : 0 ), { w, h, col: ctx.hdr( 1.05, 1.0, 0.92 ) } ); }
+		for ( const s of [ 1, - 1 ] ) { const [ px, pz ] = at( 0, s * 0.173 ); f.sign( L.fascia, 'pylon', px, 5.2, pz, a + ( s < 0 ? Math.PI : 0 ), { w, h, col: ctx.hdr( 1.60, 1.55, 1.45 ) } ); }
 		collide( x - 0.4, x + 0.4, z - 0.4, z + 0.4, 7 );
 		f.cyl( X.paint, 0xb9bdbf, 0.025, 0.025, 2.1, 8, - 19.1, 1.05, 8.2 );
 		f.cyl( X.concrete, 0x84878a, 0.16, 0.2, 0.16, 12, - 19.1, 0.08, 8.2 );

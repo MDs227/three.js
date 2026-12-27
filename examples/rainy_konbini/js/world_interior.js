@@ -1,9 +1,9 @@
 // Inside the shop: shelves with real stock, chilled wall, drinks wall, counter with its machines, ATM, copier.
 import * as THREE from 'three';
-import { M, rng } from './world_util.js';
+import { Batcher, M, rng } from './world_util.js';
 import { V, C, signInfo } from './world_kit.js';
 import { ProductBatch, productShape, productMesh } from './products.js';
-import { stand, priceTag, magazineRack, till, cupStack, oden, steamer, hotCase, coinBox, atm } from './world_machines.js';
+import { stand, priceTag, magazineRack, till, cupStack, oden, steamer, hotCase, coinBox, atm, copier, tobaccoRack, coffeeMachine, basketStack } from './world_machines.js';
 
 export const CEIL = 2.99;
 
@@ -195,10 +195,11 @@ export function buildInterior( ctx ) {
 
 			} );
 			if ( s < 0 ) continue; // no board at the back: it would stand in front of the drinks
-			k.sign( X.print, card, cx, 1.735, zf - s * 0.12, 0, { w: 0.45, h: 0.31 } );
-			k.box( X.paint, 0xe9e8e2, 0.47, 0.33, 0.004, cx, 1.735, zf - s * 0.1235, 0 );
-			k.sign( X.print, card === 'pop_new' ? 'pop_two' : 'pop_new', cx, 1.735, zf - s * 0.127, Math.PI, { w: 0.45, h: 0.31 } );
-			for ( const o of [ - 0.18, 0.18 ] ) k.rod( X.metal, STEEL, V( cx + o, 1.5, zf - s * 0.127 ), V( cx + o, 1.8, zf - s * 0.127 ), 0.004, 4 );
+			// stands on the end panel, printed on both sides
+			k.sign( X.print, card, cx, 1.75, z + 0.0065, 0, { w: 0.45, h: 0.31 } );
+			k.box( X.paint, 0xe9e8e2, 0.47, 0.33, 0.004, cx, 1.75, z + 0.004 );
+			k.sign( X.print, card === 'pop_new' ? 'pop_two' : 'pop_new', cx, 1.75, z + 0.0015, Math.PI, { w: 0.45, h: 0.31 } );
+			for ( const o of [ - 0.18, 0.18 ] ) k.rod( X.metal, STEEL, V( cx + o, 1.55, z + 0.004 ), V( cx + o, 1.59, z + 0.004 ), 0.005, 6 );
 
 		}
 
@@ -239,7 +240,7 @@ export function buildInterior( ctx ) {
 		const x0 = - 4.45, x1 = 0.5, zb = - 0.3; // back of the rack is towards the street
 		magazineRack( stand( k, M( ( x0 + x1 ) / 2, 0, zb, 0, Math.PI ) ), X, x1 - x0, R );
 		// what the street sees of it
-		[ 'po_nikuman', 'po_pudding', 'po_onigiri', 'po_umbrella', 'po_oden' ].forEach( ( key, i ) => k.sign( X.print, key, - 3.95 + i * 0.98, 0.66, zb + 0.004, 0, { s: 1.12 } ) );
+		[ 'po_nikuman', 'po_pudding', 'po_onigiri', 'po_umbrella', 'po_oden' ].forEach( ( key, i ) => k.sign( L.sign, key, - 3.95 + i * 0.98, 0.66, zb + 0.004, 0, { s: 1.12, col: hdr( 0.3, 0.265, 0.2 ) } ) );
 		collide( x0, x1, zb - 0.5, zb + 0.05, 1.2 );
 		ctx.interactables.push( { id: 'magazine', position: V( - 2.0, 1.0, - 1.05 ), radius: 0.95 } );
 
@@ -475,22 +476,15 @@ export function buildInterior( ctx ) {
 		k.sign( X.print, 'lb_age', x0 - 0.008, 0.672, - 5.73, - Math.PI / 2, { s: 0.8 } );
 
 		// coffee machine for the customers, at the end of the counter
-		k.rbox( X.gloss, 0x202429, 0.46, 0.62, 0.36, 5.2, T + 0.31, - 4.52, 0.02 );
-		k.sign( L.screen, 'sc_coffee', 4.968, T + 0.42, - 4.52, - Math.PI / 2, { s: 0.92, col: hdr( 1.05, 1.0, 0.95 ) } );
-		k.rbox( X.metal, 0x8f959a, 0.12, 0.015, 0.3, 4.93, T + 0.02, - 4.52, 0.004 );
+		coffeeMachine( on( 4.97, - 4.52 ), X, L, hdr, R );
 		k.sign( X.print, 'po_coffee', 5.2, T + 0.335, - 4.3385, 0, { s: 0.66 } ); // on the side that is seen from the door
-		k.bx( X.rubber, 0x0c0e10, 4.955, 4.972, T + 0.03, T + 0.23, - 4.62, - 4.42 );
-		for ( const o of [ - 0.03, 0.03 ] ) k.cyl( X.metal, STEEL, 0.008, 0.006, 0.03, 8, 4.95, T + 0.225, - 4.52 + o );
-		k.cyl( X.gloss, 0xf3f1ea, 0.04, 0.03, 0.095, 16, 4.93, T + 0.076, - 4.52 );
 		cupStack( k, X.gloss, 4.96, T, - 4.79, 9 ); cupStack( k, X.gloss, 5.06, T, - 4.79, 14 );
 		ctx.interactables.push( { id: 'coffee', position: V( 4.35, 1.1, - 4.5 ), radius: 0.75 } );
 
 		// the last steamed bun, and the fried things
 		steamer( on( 5.12, - 6.12 ), X, L, hdr, fine );
-		ctx.glass( 0.37, 0.45, 4.92, T + 0.34, - 6.12, null, Math.PI / 2, 'fridge' );
 		ctx.steam.push( { position: V( 5.04, T + 0.33, - 6.12 ), size: 0.08, rate: 1.1 } );
 		hotCase( on( 5.12, - 6.92 ), X, L, hdr, R, fine );
-		ctx.glass( 0.76, 0.4, 4.95, T + 0.29, - 6.92, null, Math.PI / 2, 'fridge' );
 		pop( 'pop_hot', 1, 4.945, T + 0.2, - 6.68, 0.8 );
 		k.box( X.paint, C.navy, 0.03, 0.19, 0.84, 4.932, T + 0.71, - 6.55 );
 		k.sign( L.sign, 'sg_hotsnack', 4.915, T + 0.71, - 6.55, - Math.PI / 2, { s: 0.92, col: hdr( 1.15, 1.12, 1.05 ) } );
@@ -505,7 +499,6 @@ export function buildInterior( ctx ) {
 		k.rbox( X.paint, 0xdedcd4, 0.2, 0.02, 0.23, 4.95, T + 0.012, - 5.79, 0.005 );
 		for ( let i = 0; i < 2; i ++ ) for ( let r = 0; r < 2; r ++ ) batches.dry.add( [ 'caramel', 'choco_milk' ][ i ], M( 4.9 + r * 0.055, T + 0.022, - 5.843 + i * 0.106, 0, - Math.PI / 2, 0, 0.85, 0.85, 0.85 ), 1, r ? 2 : 1 );
 		coinBox( on( 4.92, - 8.165 ), X, R );
-		for ( const o of [ - 0.057, 0.057 ] ) { ctx.glass( 0.11, 0.14, 4.92 + o, T + 0.09, - 8.165, null, Math.PI / 2, 'fridge' ); ctx.glass( 0.11, 0.14, 4.92, T + 0.09, - 8.165 + o, null, 0, 'fridge' ); }
 
 	}
 
@@ -527,33 +520,10 @@ export function buildInterior( ctx ) {
 
 		}
 
-		// numbered cigarette rack, plain packs
-		{
-
-			const a = - 7.7, b = - 5.2, y0 = 1.28, cols = 40, rows = 7, dy = 0.128, pw = ( b - a ) / cols;
-			k.bx( X.paint, 0xe8e6df, 7.72, 7.87, y0 - 0.04, y0 + rows * dy + 0.02, a - 0.03, b + 0.03 );
-			const tones = [ 0xe9e6dd, 0x8fa3ab, 0x3f5a70, 0xc9b98f, 0x8f4c40, 0x5f7d6a, 0xd7d2c6, 0x2f3a48, 0xb7a06a, 0xdcd6c8 ];
-			for ( let r = 0; r < rows; r ++ ) {
-
-				const y = y0 + r * dy;
-				k.bx( X.gloss, 0xf4f3ee, 7.6, 7.72, y - 0.012, y - 0.006, a, b );
-				k.bx( X.paint, 0xf2f1ec, 7.594, 7.6, y - 0.026, y - 0.002, a, b );
-				for ( let c = 0; c < cols; c ++ ) {
-
-					const z = a + ( c + 0.5 ) * pw, i = Math.floor( c / 2 + r * 3 ), col = tones[ i * 7 % tones.length ], col2 = tones[ ( i * 3 + 4 ) % tones.length ];
-					k.sheet( X.gloss, col, pw - 0.004, 0.09, 7.618, y + 0.041, z, - Math.PI / 2 );
-					k.sheet( X.gloss, col2, pw - 0.004, 0.026 + ( i % 3 ) * 0.008, 7.6175, y + 0.052 - ( i % 4 ) * 0.006, z, - Math.PI / 2 );
-					k.sheet( X.gloss, 0xf6f4ee, pw - 0.02, 0.006, 7.617, y + 0.02, z, - Math.PI / 2 );
-					if ( c % 2 ) k.sheet( X.matte, C.navy, 0.034, 0.012, 7.5935, y - 0.014, z - pw / 2, - Math.PI / 2 );
-
-				}
-
-			}
-
-			k.sign( L.sign, 'sg_tobacco', 7.59, y0 + rows * dy + 0.09, ( a + b ) / 2, - Math.PI / 2, { s: 0.95, col: hdr( 1.15, 1.12, 1.06 ) } );
-			k.box( X.paint, C.navy, 0.1, 0.2, 0.88, 7.645, y0 + rows * dy + 0.09, ( a + b ) / 2 );
-
-		}
+		// numbered cigarette rack
+		tobaccoRack( stand( k, M( 7.87, 1.29, - 6.45, 0, - Math.PI / 2 ) ), X, 2.5, 7, R );
+		k.box( X.paint, C.navy, 0.1, 0.2, 0.88, 7.645, 2.324, - 6.45 );
+		k.sign( L.sign, 'sg_tobacco', 7.59, 2.324, - 6.45, - Math.PI / 2, { s: 0.95, col: hdr( 1.15, 1.12, 1.06 ) } );
 
 		// lit menu boards over the staff's heads
 		[ [ 'mb_oden', - 8.65 ], [ 'mb_nikuman', - 6.45 ], [ 'mb_coffee', - 4.3 ] ].forEach( ( [ key, z ], i ) => {
@@ -564,7 +534,7 @@ export function buildInterior( ctx ) {
 			for ( const o of [ - 0.36, 0.36 ] ) k.rod( X.metal, STEEL, V( x + 0.03, y + 0.28, z + o ), V( x + 0.03, CEIL, z + o ), 0.005, 4 );
 
 		} );
-		for ( let i = 0; i < 6; i ++ ) k.cyl( X.gloss, 0xf1efe8, 0.042, 0.034, 0.1, 14, 7.5 + ( i % 2 ) * 0.1, 0.95 + Math.floor( i / 2 ) * 0.03, - 4.6 - Math.floor( i / 2 ) * 0.11 );
+		cupStack( k, X.gloss, 7.52, 0.8955, - 4.56, 16, 0.042, 0.1 ); cupStack( k, X.gloss, 7.63, 0.8955, - 4.6, 11, 0.042, 0.1 );
 		k.rbox( X.matte, 0xb98a5a, 0.34, 0.2, 0.26, 7.62, 1.0, - 5.0, 0.004, 0.08 ); // a parcel waiting for pickup
 		k.box( X.paint, 0xf4f2ea, 0.1, 0.003, 0.08, 7.58, 1.102, - 5.0, 0.08 );
 		ctx.clerkPosition = V( 6.25, 0, - 5.3 );
@@ -582,13 +552,7 @@ export function buildInterior( ctx ) {
 		ctx.interactables.push( { id: 'atm', position: V( 6.55, 1.1, z ), radius: 1.05 } );
 
 		const c = - 3.3;
-		k.rbox( X.paint, 0xe8e9e6, 0.68, 0.78, 0.95, 7.5, 0.42, c, 0.02 );
-		k.rbox( X.paint, 0x4a5057, 0.66, 0.16, 0.95, 7.5, 0.9, c, 0.02 );
-		k.rbox( X.paint, 0xdfe1de, 0.6, 0.11, 0.72, 7.54, 1.06, c - 0.09, 0.02 );
-		for ( let i = 0; i < 3; i ++ ) { k.bx( X.matte, 0x9ca09f, 7.155, 7.162, 0.16 + i * 0.2, 0.166 + i * 0.2, c - 0.44, c + 0.44 ); k.rbox( X.matte, 0x6b7074, 0.012, 0.025, 0.18, 7.158, 0.29 + i * 0.2, c, 0.004 ); }
-		k.rbox( X.matte, 0x23282e, 0.03, 0.24, 0.34, 7.2, 1.16, c + 0.3, 0.01, 0, 0, - 0.5 );
-		k.B.add( new THREE.PlaneGeometry( 0.3, 0.2 ).applyMatrix4( M( 0, 0, 0.0165 ) ).applyMatrix4( M( 0, 0, 0, - 0.5, 0, 0 ) ).applyMatrix4( M( 7.2, 1.16, c + 0.3, 0, - Math.PI / 2, 0 ) ), L.screen, null, hdr( 1.05, 1.05, 1.05 ) );
-		remapLast( k, L.screen, signInfo( 'sc_copy' ) );
+		copier( stand( k, M( 7.16, 0, c, 0, - Math.PI / 2 ) ), X, L, hdr, R );
 		k.sign( X.print, 'hd_copy', 7.868, 1.95, c, - Math.PI / 2, { s: 1.35 } );
 		collide( 7.1, 7.9, c - 0.5, c + 0.5, 1.2 );
 		ctx.interactables.push( { id: 'copier', position: V( 6.6, 1.0, c ), radius: 0.9 } );
@@ -602,16 +566,7 @@ export function buildInterior( ctx ) {
 		k.flat( X.rubber, 0x3f8583, 2.6, 4.4, - 1.5, - 1.46, 0.007 ); k.flat( X.rubber, 0x3f8583, 2.6, 4.4, - 0.29, - 0.25, 0.007 );
 		// baskets
 		const bx = 1.72, bz = - 0.72;
-		k.rbox( X.metal, 0x5c6268, 0.5, 0.04, 0.38, bx, 0.06, bz, 0.01 );
-		for ( let i = 0; i < 9; i ++ ) {
-
-			const y = 0.1 + i * 0.062, t = 0.012;
-			for ( const s of [ - 1, 1 ] ) { k.box( X.paint, i === 8 ? C.teal : 0x47918e, 0.47, 0.03, t, bx, y + 0.028, bz + s * 0.165 ); k.box( X.paint, i === 8 ? C.teal : 0x47918e, t, 0.03, 0.34, bx + s * 0.23, y + 0.028, bz ); }
-
-		}
-
-		k.bx( X.paint, 0x2f6e6b, bx - 0.21, bx + 0.21, 0.5, 0.51, bz - 0.14, bz + 0.14 );
-		k.tube( X.rubber, 0x2b2f36, [ V( bx - 0.2, 0.66, bz - 0.02 ), V( bx - 0.16, 0.72, bz - 0.02 ), V( bx + 0.16, 0.72, bz - 0.02 ), V( bx + 0.2, 0.66, bz - 0.02 ) ], 0.008, 14, 5 );
+		basketStack( stand( k, M( bx, 0, bz ) ), X, 8, ctx.quality !== 'low' );
 		collide( bx - 0.27, bx + 0.27, bz - 0.21, bz + 0.21, 0.8 );
 		// caution board for wet floors
 		for ( const s of [ - 1, 1 ] ) k.box( X.paint, 0xe2b53a, 0.26, 0.56, 0.012, 5.02, 0.28, - 0.72 + s * 0.08, 0, - s * 0.27 );
@@ -665,15 +620,7 @@ function catTinInto( k, X, x, y, z, ry ) {
 /** The tin the cat gets. Loose mesh so it can be picked up; open: the lid is bent back and the food shows. */
 export function catTin( X, open = false ) {
 
-	const g = new THREE.Group();
-	const add = ( geo, mat, col ) => {
-
-		const c = new THREE.Color( col ), n = geo.attributes.position.count, a = new Float32Array( n * 3 );
-		for ( let i = 0; i < n; i ++ ) c.toArray( a, i * 3 );
-		geo.setAttribute( 'color', new THREE.BufferAttribute( a, 3 ) );
-		g.add( new THREE.Mesh( geo, mat ) );
-
-	};
+	const g = new THREE.Group(), B = new Batcher(), add = ( geo, mat, col ) => B.add( geo, mat, null, col );
 
 	add( new THREE.CylinderGeometry( TIN_R, TIN_R, TIN_H, 28 ).translate( 0, TIN_H / 2, 0 ), X.metal, 0xc9a94e );
 	add( new THREE.CylinderGeometry( TIN_R + 0.0005, TIN_R + 0.0005, TIN_H * 0.66, 28, 1, true ).translate( 0, TIN_H / 2, 0 ), X.paint, C.teal );
@@ -684,6 +631,7 @@ export function catTin( X, open = false ) {
 		add( new THREE.CylinderGeometry( TIN_R * 0.93, TIN_R * 0.93, 0.001, 24 ).translate( 0, TIN_H + 0.0002, 0 ), X.paint, 0x8a5a44 );
 		for ( let i = 0; i < 11; i ++ ) { const a = i * 2.4, d = TIN_R * 0.78 * Math.sqrt( i / 11 ), e = 0.0085 + 0.003 * Math.sin( i * 5.1 ); add( new THREE.IcosahedronGeometry( e, 1 ).scale( 1.25, 0.55, 0.9 ).rotateY( i * 1.7 ).translate( Math.cos( a ) * d, TIN_H + 0.001, Math.sin( a ) * d ), X.paint, [ 0xa06a50, 0x94604a, 0xad7a5c ][ i % 3 ] ); }
 		add( new THREE.CylinderGeometry( TIN_R * 0.93, TIN_R * 0.93, 0.0008, 24 ).translate( TIN_R * 0.93, 0, 0 ).rotateZ( 1.95 ).translate( - TIN_R * 0.95, TIN_H, 0 ), X.metal, 0xd8cfae );
+		B.build( g, 'tin' );
 		return g;
 
 	}
@@ -692,6 +640,7 @@ export function catTin( X, open = false ) {
 	const r = signInfo( 'pop_cat' ), q = new THREE.PlaneGeometry( 0.05, 0.034 ).rotateX( - Math.PI / 2 ).translate( 0, TIN_H + 0.0008, 0 ), uv = q.attributes.uv;
 	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, r.u0 + uv.getX( i ) * ( r.u1 - r.u0 ), r.v0 + uv.getY( i ) * ( r.v1 - r.v0 ) );
 	add( q, X.print, 0xffffff );
+	B.build( g, 'tin' );
 	return g;
 
 }
