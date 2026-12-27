@@ -91,7 +91,7 @@ async function boot() {
 	player = new Player( world );
 	rig = new Rig( world, stage.gi );
 	input = new Input( { el: canvas, ui } );
-	const art = { covers: covers(), ending: endings(), tin: () => catTin( world.materials.out ) };
+	const art = { covers: covers(), ending: endings(), tin: open => catTin( world.materials.out, open ) };
 	game = new Game( { stage, rig, player, ui, input, sound, girl, cat, clerk, taxi, art } );
 	game.onShare = id => share( id );
 

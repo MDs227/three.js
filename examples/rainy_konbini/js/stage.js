@@ -42,7 +42,7 @@ export class Stage {
 		s.scene.traverse( o => { if ( o.isMesh && ground.has( o.material ) ) { o.layers.set( 2 ); o.renderOrder = 1; } } ); // last of the solid things: its shader is the dearest, so only what stays visible is drawn
 		s.mirror.boost = [ [ M.L.lamp, 2.2 ], [ M.L.soffit, 1.8 ], [ M.L.fascia, 0.5 ], [ M.L.vending, 1.2 ], [ M.L.ceiling, 1.5 ] ];
 		s.rain = new Rain( s.scene, { quality, gi: s.gi, T } );
-		s.splash = new Splash( s.scene, s.rain, quality === 'low' ? 120 : 260 );
+		s.splash = new Splash( s.scene, s.rain, quality === 'low' ? 160 : 420 );
 		s.steam = new Steam( s.scene, w.steam, { T } );
 		s.post = new Post( r, { T, samples: s.q.samples, levels: s.q.levels } );
 		s.time = 0; s.rainLevel = 1; s.flash = 0; s.reduceFlash = false; s._deep = false; s._twins = [];

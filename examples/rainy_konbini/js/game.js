@@ -434,9 +434,7 @@ export class Game {
 		await player.walkTo( s.x + 0.12, s.z + 0.72, { speed: 1.0, yaw: Math.PI, near: 0.05, limit: 3 } ); this._alive( n );
 		this.mode = 'film';
 		ui.letterbox( true );
-		// both of them from the side, along the shop window
-		rig.shot( { pos: [ s.x + 2.45, 0.76, s.z + 0.04 ], look: [ s.x + 0.1, 0.585, s.z + 0.40 ], fov: 39, blend: 1.3, to: { pos: [ s.x + 2.2, 0.66, s.z + 0.0 ], fov: 38 }, time: 24, ease: 'out' } );
-		this.dof = { focus: 2.25, strength: 1.1 };
+		this._catShot( 'both', 1.3 );
 		await this.wait( 0.4 ); this._alive( n ); // stand still first
 		girl.play( 'crouch' );
 		this._bagDown( true );
@@ -444,9 +442,11 @@ export class Game {
 		sound.music( 'cat', { fade: 2 } );
 		this.catState = 'sit';
 		await this.wait( 1.3 ); this._alive( n );
+		if ( first ) { this._catShot( 'cat' ); await this.wait( 0.45 ); this._alive( n ); this.bark( CAT.call, 1.7, WHO.cat ); }
 		cat.meow(); sound.meow( first ? 'call' : 'short' );
-		await this.wait( 0.9 ); this._alive( n );
-		await this.say( WHO.mio, first ? CAT.meet : CAT.again ); this._alive( n );
+		await this.wait( first ? 1.9 : 0.9 ); this._alive( n );
+		if ( first ) this._catShot( 'both' );
+		let line = first ? CAT.meet : CAT.again;
 		const C = CAT.choices, opt = ( id, o ) => ( { id, label: o.label, hint: o.hint } );
 		for ( let open = true; open; ) {
 
@@ -458,7 +458,8 @@ export class Game {
 
 			} else list.push( opt( 'pet', C.pet ), opt( 'leave', C.leave ) );
 
-			const c = await this.say( WHO.mio, this.paid && bond ? CAT.stay : this.items.has( 'catfood' ) && this.paid && ! this.fed ? CAT.hungry : first && ! this.petted ? CAT.call : CAT.again, list );
+			if ( this.paid && bond || this.items.has( 'catfood' ) && this.paid && ! this.fed ) { if ( line ) await this.say( WHO.mio, line ); this._alive( n ); line = this.paid && bond ? CAT.stay : CAT.hungry; }
+			const c = await this.say( WHO.mio, line || CAT.again, list ); line = null;
 			this._alive( n );
 			if ( c === 'pet' ) { await this._pet( n ); if ( ! this.paid ) open = false; }
 			else if ( c === 'feed' ) await this._feed( n );
@@ -471,8 +472,8 @@ export class Game {
 		this.catState = 'loaf';
 		girl.stop( 'crouch' ); girl.lookAt( null );
 		this._bagDown( false );
-		this.dof = null;
-		await this.wait( 0.6 ); this._alive( n );
+		this._catShot( 'up', 0.9 );
+		await this.wait( 0.75 ); this._alive( n );
 		ui.letterbox( false );
 		player.want = true;
 		sound.music( this.paid ? 'street' : 'street' );
@@ -481,16 +482,32 @@ export class Game {
 
 	}
 
+	/** the cameras of this scene, relative to the cat's place: both from the side along the shop window, the cat alone, her hand on its head */
+	_catShot( name, blend = 0 ) {
+
+		const s = this.world.catSpot, at = ( x, y, z ) => [ s.x + x, y, s.z + z ];
+		if ( name === 'both' ) this.rig.shot( { pos: at( 2.05, 0.80, - 0.10 ), look: at( 0.10, 0.575, 0.36 ), fov: 43, blend, to: { pos: at( 1.96, 0.78, - 0.12 ), fov: 42.5 }, time: 24, ease: 'out' } );
+		else if ( name === 'cat' ) this.rig.shot( { pos: at( 0.66, 0.50, 0.62 ), look: at( - 0.01, 0.21, 0.02 ), fov: 30.5, blend, to: { pos: at( 0.62, 0.48, 0.58 ), fov: 29 }, time: 5, ease: 'out' } );
+		else if ( name === 'eat' ) this.rig.shot( { pos: at( 0.74, 0.42, 0.50 ), look: at( 0.03, 0.105, 0.09 ), fov: 28, blend, to: { pos: at( 0.71, 0.40, 0.48 ), fov: 27 }, time: 5, ease: 'out' } );
+		else if ( name === 'up' ) this.rig.shot( { pos: at( 3.0, 1.18, 0.16 ), look: at( 0.10, 0.92, 0.50 ), fov: 42, blend, time: 6 } ); // she gets up
+		else this.rig.shot( { pos: at( 0.96, 0.62, 0.10 ), look: at( 0.02, 0.300, 0.055 ), fov: 22.5, blend, to: { pos: at( 0.92, 0.60, 0.11 ), fov: 21.5 }, time: 6, ease: 'out' } );
+		this.dof = { focus: { both: 2.15, up: 3.0, cat: 0.92 }[ name ] || 0.98, strength: 1.15 };
+
+	}
+
 	async _pet( n ) {
 
 		const { girl, cat, sound } = this;
 		const crown = cat.getCrownPosition ? cat.getCrownPosition( V() ) : this._catHead( V() );
 		girl.setExpression( 'smile', 0.9 );
-		girl.play( 'reach', { target: crown, hold: 3.2 } );
+		girl.play( 'reach', { target: crown, hold: 4.2 } );
 		await this.wait( 0.55 ); this._alive( n );
 		this.catState = 'petted';
 		sound.purr( true );
-		await this.wait( 1.6 ); this._alive( n );
+		await this.wait( 0.35 ); this._alive( n );
+		this._catShot( 'hand' );
+		await this.wait( 2.2 ); this._alive( n );
+		this._catShot( 'both' );
 		this.petted = true;
 		await this.say( WHO.mio, CAT.petted ); this._alive( n );
 		this.stamp( 'pet' );
@@ -504,16 +521,20 @@ export class Game {
 
 		const { girl, sound, art, stage } = this, s = this.world.catSpot;
 		sound.canOpen();
-		girl.play( 'reach', { target: V( s.x + 0.12, 0.10, s.z + 0.36 ) } );
+		girl.play( 'reach', { target: V( s.x + 0.06, 0.10, s.z + 0.22 ) } );
 		await this.wait( 0.6 ); this._alive( n );
-		this.tin = art.tin(); this.tin.position.set( s.x + 0.10, 0.045, s.z + 0.30 ); stage.scene.add( this.tin );
+		this.tin = art.tin( true ); this.tin.position.set( s.x + 0.045, 0.018, s.z + 0.184 ); stage.scene.add( this.tin );
 		this.fed = true;
 		await this.wait( 0.7 ); this._alive( n );
 		this.catState = 'eat';
 		sound.eat( true );
 		girl.setExpression( 'smile', 1 );
+		await this.wait( 0.8 ); this._alive( n );
+		this._catShot( 'eat' );
+		await this.wait( 2.4 ); this._alive( n );
+		this._catShot( 'both' );
 		await this.say( WHO.mio, CAT.feed ); this._alive( n );
-		await this.wait( 1.4 ); this._alive( n );
+		await this.wait( 0.5 ); this._alive( n );
 		sound.eat( false );
 		this.catState = 'sit';
 		this.stamp( 'feed' );
@@ -688,7 +709,7 @@ export class Game {
 		if ( cat ) {
 
 			const near = this.mode !== 'title' && Math.hypot( player.x - world.catSpot.x, player.z - world.catSpot.z ) < 4.5;
-			cat.update( gdt, { time: this.clock, state: this.catState === 'eat' ? 'petted' : near && this.catState === 'loaf' && ! this.left && this.mode === 'play' ? 'sit' : this.catState, lookTarget: near ? girl.getHeadPosition( this.catLook ) : null } );
+			cat.update( gdt, { time: this.clock, state: near && this.catState === 'loaf' && ! this.left && this.mode === 'play' ? 'sit' : this.catState, lookTarget: near ? girl.getHeadPosition( this.catLook ) : null } );
 
 		}
 
@@ -738,9 +759,9 @@ export class Game {
 		if ( surface === 'wet' ) {
 
 			const pud = stage.wet.puddle( f.position.x, f.position.z );
-			if ( stage.rainLevel > 0.05 ) stage.splash.burst( f.position.x, player.y, f.position.z, ( 0.12 + 0.55 * run ) * ( 0.45 + 0.55 * pud ) * f.strength, Math.sin( player.yaw ) * player.speed * 0.3, Math.cos( player.yaw ) * player.speed * 0.3 );
+			if ( stage.rainLevel > 0.05 ) stage.splash.burst( f.position.x, player.y, f.position.z, ( 0.16 + 0.62 * run ) * ( 0.55 + 0.45 * pud ) * f.strength, Math.sin( player.yaw ) * player.speed * 0.3, Math.cos( player.yaw ) * player.speed * 0.3 );
 			stage.wet.addRipple( f.position.x, f.position.z, 0.08 + 0.2 * pud * f.strength );
-			if ( pud > 0.5 && this.mode === 'play' ) {
+			if ( pud > 0.35 && this.mode === 'play' ) {
 
 				surface = 'puddle';
 				if ( player.speed > 2.4 ) {
@@ -865,6 +886,7 @@ export class Game {
 		if ( id === 'cat' && this.cat ) return this._catHead( _a );
 		if ( id === 'vending_white' || id === 'vending_red' ) return _a.set( it.position.x, 1.25, 0.78 ); // front of the machine
 		if ( id === 'register' ) return _a.set( 5.068, 1.42, - 5.2 ); // the customer display on the counter
+		if ( id === 'magazine' ) return _a.set( clamp( this.player.x - 0.5, - 3.1, - 0.9 ), 0.95, it.position.z ); // the rack is long: point beside her, not through her
 		if ( id === 'atm' ) return _a.set( 7.29, 1.33, it.position.z + 0.06 ); // its screen
 		return it.position;
 

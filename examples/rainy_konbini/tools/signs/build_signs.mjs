@@ -249,7 +249,7 @@ async function main() {
 			const shot = await shoot( ctx, s.key );
 			if ( shot.out.length ) bad.push( `${ s.key }: text leaves the sheet: ${ shot.out.join( ' / ' ) }` );
 			if ( ! s.alpha ) for ( let i = 3; i < shot.data.length; i += 4 ) if ( shot.data[ i ] !== 255 ) { bad.push( `${ s.key }: not opaque, but not marked alpha` ); break; }
-			items.push( { ...shot, alpha: s.alpha, m: s.m } );
+			items.push( { ...shot, alpha: s.alpha, m: s.m, unit: s.unit, parts: s.parts } );
 
 		}
 
@@ -277,7 +277,14 @@ async function main() {
 	}
 
 	const uv = v => + ( v / SIZE ).toFixed( 6 );
-	const lines = items.map( it => `\t${ it.key }: { u0: ${ uv( it.x + 0.5 ) }, v0: ${ uv( SIZE - it.y - it.h + 0.5 ) }, u1: ${ uv( it.x + it.w - 0.5 ) }, v1: ${ uv( SIZE - it.y - 0.5 ) }, w: ${ it.m[ 0 ] }, h: ${ it.m[ 1 ] } }` );
+	const entry = ( key, x, y, w, h, m, more = '' ) => `\t${ key }: { u0: ${ uv( x + 0.5 ) }, v0: ${ uv( SIZE - y - h + 0.5 ) }, u1: ${ uv( x + w - 0.5 ) }, v1: ${ uv( SIZE - y - 0.5 ) }, w: ${ + m[ 0 ].toFixed( 4 ) }, h: ${ + m[ 1 ].toFixed( 4 ) }${ more } }`;
+	const lines = items.flatMap( it => {
+
+		if ( ! it.parts ) return [ entry( it.key, it.x, it.y, it.w, it.h, it.m ) ];
+		const sx = it.w / it.unit[ 0 ], sy = it.h / it.unit[ 1 ];
+		return Object.entries( it.parts ).map( ( [ key, { at: [ x, y, w, h ], yen } ] ) => entry( key, it.x + x * sx, it.y + y * sy, w * sx, h * sy, [ w * it.m[ 0 ] / it.unit[ 0 ], h * it.m[ 1 ] / it.unit[ 1 ] ], yen ? `, yen: ${ yen }` : '' ) );
+
+	} );
 	await mkdir( path.join( ROOT, 'assets' ), { recursive: true } );
 	await mkdir( path.join( ROOT, 'js/data' ), { recursive: true } );
 	await writeFile( path.join( ROOT, 'assets/signs.webp' ), webp );

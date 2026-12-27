@@ -274,6 +274,9 @@ const clamp = THREE.MathUtils.clamp;
 const ease = x => x * x * ( 3 - 2 * x );
 const damp = ( a, b, k, dt ) => a + ( b - a ) * ( 1 - Math.exp( - k * dt ) );
 
+/** eating: how far she lies down, bends of spine, chest, front legs, neck and head, and how far she comes forward */
+const EAT = { low: 1, spine: 0.14, chest: 0.30, arm: - 0.42, neck: 0.56, head: 0.04, go: 0.058 };
+
 function wobble( t, seed ) {
 
 	return Math.sin( t * 1.0 + seed ) * 0.5 + Math.sin( t * 1.73 + seed * 2.1 ) * 0.3 + Math.sin( t * 2.91 + seed * 3.7 ) * 0.2;
@@ -360,7 +363,7 @@ export class Cat {
 		}
 
 		// 0 = sitting, 1 = loaf; the others are weights of layered behaviour
-		this.k = { loaf: 1, pet: 0, open: 0.4, smile: 0, yaw: 0, pitch: 0, ear: 0 };
+		this.k = { loaf: 1, pet: 0, eat: 0, open: 0.4, smile: 0, yaw: 0, pitch: 0, ear: 0 };
 		this.state = 'loaf';
 		this.t = 0;
 		this.blink = { next: 2, t: 1e3, slow: false };
@@ -567,14 +570,15 @@ export class Cat {
 	#targets( dt, state ) {
 
 		const k = this.k;
-		const loaf = state === 'loaf', pet = state === 'petted';
+		const loaf = state === 'loaf', pet = state === 'petted', eat = state === 'eat';
 		// posture changes take about a second, the lids follow faster
 		const rate = dt / 1.15;
-		k.loaf = clamp( k.loaf + clamp( ( loaf ? 1 : 0 ) - k.loaf, - rate, rate ), 0, 1 );
+		k.loaf = clamp( k.loaf + clamp( ( loaf ? 1 : eat ? EAT.low : 0 ) - k.loaf, - rate, rate ), 0, 1 );
+		k.eat = damp( k.eat, eat ? 1 : 0, eat ? 3.0 : 4.5, dt );
 		k.pet = damp( k.pet, pet ? 1 : 0, 3.2, dt );
-		k.open = damp( k.open, loaf ? 0.42 : pet ? 0 : 1, pet ? 5 : 7, dt );
+		k.open = damp( k.open, loaf ? 0.42 : pet ? 0 : eat ? 0.5 : 1, pet ? 5 : 7, dt );
 		k.smile = damp( k.smile, pet ? 1 : 0, 6, dt );
-		k.ear = damp( k.ear, pet ? 1 : loaf ? 0.35 : 0, 5, dt );
+		k.ear = damp( k.ear, pet ? 1 : loaf ? 0.35 : eat ? 0.3 : 0, 5, dt );
 
 	}
 
@@ -643,7 +647,7 @@ export class Cat {
 
 		const lim = 1.15 - 0.35 * L;
 		const hy = clamp( yaw, - lim, lim ), hp = clamp( pitch, - 0.45, 0.62 );
-		const calm = 1 - k.pet;
+		const calm = ( 1 - k.pet ) * ( 1 - k.eat );
 		k.yaw = damp( k.yaw, hy * calm, 5.5, dt );
 		k.pitch = damp( k.pitch, hp * calm, 5.5, dt );
 		const look = this.face.uLook.value;
@@ -662,7 +666,19 @@ export class Cat {
 		turn( 'head', - k.pitch * 0.65 - ( 0.20 + 0.05 * rub2 ) * k.pet - 0.16 * mouth + 0.012 * wobble( t * 0.7, 2 ), k.yaw * 0.62 + 0.13 * rub * k.pet, - k.yaw * 0.10 + ( 0.10 * rub + 0.05 ) * k.pet + 0.018 * wobble( t * 0.5, 5 ) );
 		B.neck.position.y += 0.005 * k.pet * ( 1 + 0.3 * rub2 );
 		B.head.position.y += 0.008 * k.pet;
-		turn( 'jaw', 0.30 * mouth, 0, 0 );
+		// at the tin: the front goes down, small bites, now and then a pause
+		const bite = k.eat * ( 0.5 + 0.5 * Math.sin( t * 15 ) ) * ( wobble( t * 0.5, 3 ) > - 0.4 ? 1 : 0.15 );
+		if ( k.eat > 0.001 ) {
+
+			const e = k.eat, D = EAT;
+			B.hips.position.z += D.go * e;
+			turn( 'spine', D.spine * e, 0, 0 ); turn( 'chest', D.chest * e, 0, 0 );
+			for ( const S of [ 'L', 'R' ] ) turn( `arm_${ S }`, D.arm * e, 0, 0 );
+			turn( 'neck', D.neck * e, 0, 0 ); turn( 'head', ( D.head + 0.05 * bite ) * e, 0.05 * Math.sin( t * 0.9 ) * e, 0 );
+
+		}
+
+		turn( 'jaw', 0.30 * mouth + 0.16 * bite, 0, 0 );
 
 		// ---- ears: flick when a drop lands on them
 		this.flick.next -= dt;

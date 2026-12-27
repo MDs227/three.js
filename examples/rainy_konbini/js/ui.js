@@ -744,6 +744,7 @@ export class UI {
 		const m = this._memo;
 		clearTimeout( m.timer );
 		m.open = open;
+		m.auto = open && ms === 6000; // came out by itself: it gives way to a tag
 		if ( open ) this._clearMemo();
 		this.$memo.classList.toggle( 'open', open );
 		m.tab.setAttribute( 'aria-expanded', open );
@@ -821,6 +822,8 @@ export class UI {
 		const top = Math.round( clamp( y - st.hh - drop, m, Math.max( m, H - m - st.hh ) ) );
 		const at = Math.round( clamp( x - left, 8, st.w - 8 ) );
 		const dx = x - left - at, dy = y - top - st.hh;
+		const memo = this._memo;
+		if ( memo.open && memo.auto && left + st.w > W - memo.paper.offsetWidth - 20 && top < this.$memo.offsetTop + memo.paper.offsetHeight + 6 ) this._openMemo( false );
 		const len = Math.round( Math.hypot( dx, dy ) ), ang = Math.round( Math.atan2( - dx, dy ) * 573 ) / 10;
 		const sig = [ left, top, at, len, ang ].join();
 		if ( sig === st.sig ) return;

@@ -777,7 +777,7 @@ export class Heroine {
 			_eu.set( 0, - k * fwd, k * ( - 0.05 + lift + 0.018 * br * brA + 0.035 * run * Math.cos( 2 * P - 1.2 ) ), 'YXZ' );
 			sh.w.multiplyQuaternions( uc.w, _q.setFromEuler( _eu ) ); this._joint( sh ); this._joint( ua );
 			// free swing
-			const flex = ( lerp( 3, mix( 0, - 2, - 12, - 10 ), mw ) + mix( 9, 17, 29, 43 ) * sw ) * RAD - lean * 0.9, abd = ( lerp( 9, mix( 9, 9, 15, 18 ), mw ) - mix( 0, 1, 3, 5 ) * sw ) * RAD + hang * 0.06 + turn * k * 0.4, tw = lerp( 12, mix( 12, 12, 26, 30 ), mw ) * RAD;
+			const flex = ( lerp( 3, mix( 0, - 2, - 12, - 10 ), mw ) + mix( 9, 17, 29, 43 ) * sw ) * RAD - lean * 0.9, abd = ( lerp( 9, mix( 9, 9, 15, 18 ), mw ) - mix( 0, 1, 3, 5 ) * sw ) * RAD + hang * 0.06 + turn * k * 0.4, tw = lerp( 12, mix( 12, 12, 26, 30 ) * ( 1 + 1.5 * Math.min( 0, sw ) ), mw ) * RAD; // in front the fist crosses towards the middle, behind it stays beside the hip
 			const elb = lerp( lerp( 13, mix( 14, 19, 86, 94 ), mw ) + mix( 4, 9, 12, 17 ) * el, 12, hang * 0.8 ) * RAD;
 			ua.w.copy( F ).multiply( axis( _q, 1, 0, 0, - flex ) ).multiply( axis( _q, 0, 0, 1, - k * ( Math.PI / 2 - abd ) ) ).multiply( axis( _q, 1, 0, 0, tw ) );
 			fa.w.copy( ua.w ).multiply( axis( _q, 0, 1, 0, - k * elb ) );
@@ -906,7 +906,7 @@ export class Heroine {
 		// the same grip lays it back beside her
 		const kt = O.crouch > 0.02 ? 1 : 0; this._lie = this._gripReset ? kt : clamp( ( this._lie || 0 ) + clamp( kt - ( this._lie || 0 ), - h / 0.70, h / 0.55 ), 0, 1 );
 		const lie = smooth( 0, 1, this._lie ), swing = mw * Math.cos( c.P - 0.3 );
-		_b.set( - 0.282 - 0.016 * mw - 0.056 * lie, B.hips.p.y - 0.046 - 0.069 * lie, lerp( 0.105 + 0.045 * swing, 0.075, lie ) );
+		_b.set( - 0.282 - 0.016 * mw - 0.056 * lie, B.hips.p.y - 0.046 - 0.014 * lie, lerp( 0.105 + 0.045 * swing, 0.075, lie ) );
 		_c.set( - 0.235 - 0.05 * lie, B.hips.p.y + 0.165, 0.36 ); // on the way it points ahead
 		for ( let i = 0; i < 3; i ++ ) { const k = 'xyz'[ i ], v = ( 1 - e ) * ( 1 - e ) * _b[ k ] + 2 * e * ( 1 - e ) * _c[ k ] + e * e * _a[ k ]; if ( this._gripReset ) sp.g[ i ].set( v ); this.grip[ k ] = sp.g[ i ].step( v, h ); }
 		if ( this._gripReset ) { sp.ux.set( tx ); sp.uz.set( tz ); } this._gripReset = false;
@@ -1013,7 +1013,7 @@ export class Heroine {
 		_s.set( 0, hs, 0, hc );
 		const put = ( o, b ) => { _q.multiplyQuaternions( _s, b.w ); o.q[ 0 ] = _q.x; o.q[ 1 ] = _q.y; o.q[ 2 ] = _q.z; o.q[ 3 ] = _q.w; _a.copy( b.p ).applyQuaternion( _s ); o.p[ 0 ] = _a.x; o.p[ 1 ] = _a.y; o.p[ 2 ] = _a.z; };
 		const pt = ( o, p ) => { _a.copy( p ).applyQuaternion( _s ); o[ 0 ] = _a.x; o[ 1 ] = _a.y; o[ 2 ] = _a.z; };
-		const C = this.body; put( C.frames[ 0 ], B.upperChest ); put( C.frames[ 1 ], B.spine ); put( C.head, B.head ); put( a.hip, B.hips );
+		const C = this.body; if ( this.skirt ) this.skirt.sit = this.O.crouch; put( C.frames[ 0 ], B.upperChest ); put( C.frames[ 1 ], B.spine ); put( C.head, B.head ); put( a.hip, B.hips );
 		SIDES.forEach( ( s, i ) => { pt( C.caps[ i ].a, B[ 'upperArm' + s ].p ); pt( C.caps[ i ].b, B[ 'lowerArm' + s ].p ); pt( C.legs[ i ].a, B[ 'upperLeg' + s ].p ); pt( C.legs[ i ].b, B[ 'lowerLeg' + s ].p ); } );
 		pt( C.caps[ 2 ].a, B.neck.p ); pt( C.caps[ 2 ].b, B.head.p );
 		if ( this._simReset ) { this._simReset = false; this._simP = V().set( x, y, z ); this._vel.set( 0, 0, 0 ); this._cold = true; this.hair.reset( C, a.yq ); this.skirt?.reset( a.hip, C.legs ); this._ucP = null; }

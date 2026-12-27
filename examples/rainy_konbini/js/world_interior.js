@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { M, rng } from './world_util.js';
 import { V, C, signInfo } from './world_kit.js';
 import { ProductBatch, productShape, productMesh } from './products.js';
+import { stand, magazineRack } from './world_machines.js';
 
 export const CEIL = 2.99;
 
@@ -85,28 +86,51 @@ export function buildInterior( ctx ) {
 
 	// ================================================================ stock helpers
 	const batches = { dry: new ProductBatch(), cold: new ProductBatch() };
+	/** tag with name and price of a product, on the rail of the shelf that `m` belongs to */
+	const priceTag = ( name, m, y, z ) => {
+
+		const t = stand( k, m );
+		t.sign( X.print, 'pt_' + name, 0, y + 0.01, z ).sign( X.print, 'py_' + signInfo( 'pt_' + name ).yen, 0, y - 0.008, z );
+
+	};
+
 	const pool = list => { let i = Math.floor( R() * list.length ); return () => list[ i ++ % list.length ]; };
 	/**
 	 * Fill one shelf. place( s, depth, y ) → matrix for a piece whose centre is `s` along the shelf and `depth` behind its edge.
 	 * Shops face up two or three of the same thing side by side; here and there one has been sold.
+	 * tag = height and distance of the price tag from the shelf's front edge; back: seen from the side or behind as well;
+	 * own = [ s, name ]: three of that kind stand around s, and the first in the middle is left out for the one she can take
 	 */
-	const stock = ( P, next, s0, s1, place, { rows = 2, gap = 0.007, sold = 0.05, shade = 1, stack = 1, facings = [ 2, 3 ], open = false } = {} ) => {
+	const stock = ( P, next, s0, s1, place, opt = {} ) => {
 
-		let s = s0;
+		const { rows = 2, gap = 0.007, sold = 0.05, shade = 1, stack = 1, facings = [ 2, 3 ], open = false, back = open, tag, own, lone } = opt;
+		if ( own ) {
+
+			const [ c, name ] = own, h = 1.5 * ( productShape( name, 1 ).w + gap ), rest = { ...opt, own: null };
+			stock( P, next, s0, c - h, place, rest );
+			stock( P, () => name, c - h, c + h, place, { ...rest, facings: [ 3, 3 ], lone: true } );
+			stock( P, next, c + h, s1, place, rest );
+			return;
+
+		}
+
+		let s = s0, last = '';
 		while ( s < s1 - 0.03 ) {
 
 			const name = next(), cup = name.startsWith( 'cup_' ), g = productShape( name, 1 );
-			const w = g.w + gap, n = facings[ 0 ] + Math.floor( R() * ( facings[ 1 ] - facings[ 0 ] + 1 ) );
+			const w = g.w + gap, room = Math.floor( ( s1 + 0.004 - s ) / w ), n = Math.min( room, facings[ 0 ] + Math.floor( R() * ( facings[ 1 ] - facings[ 0 ] + 1 ) ) );
+			if ( ! n ) return;
+			if ( tag && name !== last && n * w > 0.1 ) priceTag( name, place( s + n * w / 2, 0, 0, 0 ), ...tag );
+			last = name;
 			for ( let f = 0; f < n; f ++ ) {
 
-				if ( s + w > s1 + 0.004 ) return;
-				const taken = R() < sold ? 1 + ( R() < 0.3 ? 1 : 0 ) : 0;
+				const taken = lone ? f === 1 ? 1 : 0 : R() < sold ? 1 + ( R() < 0.3 ? 1 : 0 ) : 0;
 				for ( let r = taken; r < rows; r ++ ) for ( let u = 0; u < ( r === 0 ? stack : stack ); u ++ ) {
 
-					const back = r > 0, m = place( s + w / 2 + ( R() - 0.5 ) * 0.005, 0.012 + g.d / 2 + r * ( g.d + 0.006 ), u * g.h, ( R() - 0.5 ) * 0.07 );
-					const dim = shade * ( back ? open ? 0.85 : 0.62 : 1 ); // `open`: nothing above, so it is lit and seen from behind as well
-					const lod = back || ctx.quality === 'low' ? 2 : 1;
-					if ( cup ) P.cup( name.slice( 4 ), m, dim, lod, open ); else P.add( name, m, dim, lod, open );
+					const behind = r > 0, m = place( s + w / 2 + ( R() - 0.5 ) * 0.005, 0.012 + g.d / 2 + r * ( g.d + 0.006 ), u * g.h, ( R() - 0.5 ) * 0.07 );
+					const dim = shade * ( behind ? open ? 0.85 : 0.62 : 1 ); // `open`: nothing above, so it is lit and seen from behind as well
+					const lod = behind || ctx.quality === 'low' ? 2 : 1;
+					if ( cup ) P.cup( name.slice( 4 ), m, dim, lod, back ); else P.add( name, m, dim, lod, back );
 
 				}
 
@@ -125,17 +149,9 @@ export function buildInterior( ctx ) {
 	const BOX_DAILY = [ 'kairo', 'bandage', 'toothpaste', 'battery', 'tissue', 'medicine' ];
 	const CUPS = [ 'shoyu', 'miso', 'shio', 'tonkotsu', 'curry', 'kitsune', 'tempura', 'yakisoba' ].map( s => 'cup_' + s );
 
-	// printed price strips along a shelf edge. dir: 0 → faces +X, 1 → −X, 2 → +Z, 3 → −Z
+	// rail for the price tags along a shelf edge. dir: 0 → faces +X, 1 → −X, 2 → +Z, 3 → −Z
 	const YAW = [ Math.PI / 2, - Math.PI / 2, 0, Math.PI ];
-	const priceRail = ( key, dir, edge, a, b, y ) => {
-
-		const n = Math.max( 1, Math.round( b - a ) ), w = ( b - a ) / n, h = 0.04;
-		for ( let i = 0; i < n; i ++ ) {
-
-			const c = a + ( i + 0.5 ) * w, e = edge + ( dir === 0 || dir === 2 ? 1 : - 1 ) * 0.0035;
-			if ( dir < 2 ) k.sign( X.print, key, e, y, c, YAW[ dir ], { w, h } ); else k.sign( X.print, key, c, y, e, YAW[ dir ], { w, h } );
-
-		}
+	const priceRail = ( dir, edge, a, b, y ) => {
 
 		const t = 0.0055;
 		if ( dir < 2 ) k.bx( X.paint, RAIL, edge - t / 2, edge + t / 2, y - 0.024, y + 0.024, a, b ); else k.bx( X.paint, RAIL, a, b, y - 0.024, y + 0.024, edge - t / 2, edge + t / 2 );
@@ -147,6 +163,7 @@ export function buildInterior( ctx ) {
 		k.sign( X.print, key, x, y, z, YAW[ dir ], { s, rz: ( R() - 0.5 ) * 0.05 } );
 		const d = dir === 0 ? [ - 0.004, 0 ] : dir === 1 ? [ 0.004, 0 ] : dir === 2 ? [ 0, - 0.004 ] : [ 0, 0.004 ];
 		k.box( X.paint, 0xe9e8e2, 0.16 * s, 0.11 * s, 0.003, x + d[ 0 ], y, z + d[ 1 ], YAW[ dir ] );
+		k.box( X.metal, STEEL, 0.008, 0.075, 0.002, x + d[ 0 ] * 1.6, y - 0.055 * s - 0.03, z + d[ 1 ] * 1.6, YAW[ dir ] );
 
 	};
 
@@ -163,33 +180,32 @@ export function buildInterior( ctx ) {
 
 			if ( i ) k.bx( X.paint, SHELF, cx - 0.41, cx + 0.41, y - 0.018, y, Z0, Z1 );
 			const e = i ? 0.413 : 0.453;
-			if ( left ) priceRail( left[ 0 ], 1, cx - e, Z0, Z1, y - 0.016 );
-			if ( right ) priceRail( right[ 0 ], 0, cx + e, Z0, Z1, y - 0.016 );
-			for ( const [ side, def ] of [ [ - 1, left ], [ 1, right ] ] ) {
+			for ( const [ side, [ kinds, stack = [], end = Z1 ] ] of [ [ - 1, left ], [ 1, right ] ] ) {
 
-				const next = pool( def[ 1 ][ i ] ), ed = i ? 0.405 : 0.445;
-				stock( batches.dry, next, Z0 + 0.03, Z1 - 0.03, ( s, d, u, j ) => M( cx + side * ( ed - d ), y + u, side > 0 ? Z0 + Z1 - s : s, 0, side * Math.PI / 2 + j, 0 ), { shade: LSHADE[ i ], stack: def[ 2 ] ? def[ 2 ][ i ] : 1, open: i === 3 } );
+				priceRail( side < 0 ? 1 : 0, cx + side * e, Z0, Z1, y - 0.016 );
+				const next = pool( kinds[ i ] ), ed = i ? 0.405 : 0.445;
+				stock( batches.dry, next, Z0 + 0.03, ( i === 3 ? end : Z1 ) - 0.03, ( s, d, u, j ) => M( cx + side * ( ed - d ), y + u, side > 0 ? Z0 + Z1 - s : s, 0, side * Math.PI / 2 + j, 0 ), { shade: LSHADE[ i ], stack: stack[ i ], open: i === 3, tag: [ - 0.016, 0.0115 ] } );
 
 			}
 
 		} );
 		for ( const z of [ Z0, Z1 ] ) k.bx( X.paint, 0xe9e8e3, cx - 0.45, cx + 0.45, 0, 1.56, z - 0.012, z + 0.012 );
 		// end displays
-		for ( const [ s, z, def ] of [ [ 1, Z1, front ], [ - 1, Z0, back ] ] ) {
+		for ( const [ s, z, [ kinds, stack, card ] ] of [ [ 1, Z1, front ], [ - 1, Z0, back ] ] ) {
 
 			const zf = z + s * 0.37, dir = s > 0 ? 2 : 3;
 			k.bx( X.matte, KICK, cx - 0.42, cx + 0.42, 0, 0.1, Math.min( z, z + s * 0.33 ), Math.max( z, z + s * 0.33 ) );
 			LV.forEach( ( y, i ) => {
 
 				k.bx( X.paint, SHELF, cx - 0.45, cx + 0.45, y - 0.018, y, Math.min( z, zf ), Math.max( z, zf ) );
-				priceRail( def[ 0 ], dir, zf + s * 0.003, cx - 0.45, cx + 0.45, y - 0.016 );
-				stock( batches.dry, pool( def[ 1 ][ i % def[ 1 ].length ] ), cx - 0.44, cx + 0.44, ( t, d, u, j ) => M( s > 0 ? t : 2 * cx - t, y + u, zf - s * d, 0, ( s > 0 ? 0 : Math.PI ) + j, 0 ), { shade: LSHADE[ i ], facings: [ 3, 5 ], stack: def[ 2 ] || 1, open: i === 3 } );
+				priceRail( dir, zf + s * 0.003, cx - 0.45, cx + 0.45, y - 0.016 );
+				stock( batches.dry, pool( kinds[ i % kinds.length ] ), cx - 0.44, cx + 0.44, ( t, d, u, j ) => M( s > 0 ? t : 2 * cx - t, y + u, zf - s * d, 0, ( s > 0 ? 0 : Math.PI ) + j, 0 ), { shade: LSHADE[ i ], facings: [ 3, 5 ], stack, open: i === 3, back: true, tag: [ - 0.016, 0.0065 ] } );
 
 			} );
 			if ( s < 0 ) continue; // no board at the back: it would stand in front of the drinks
-			k.sign( X.print, def[ 3 ], cx, 1.735, zf - s * 0.12, 0, { w: 0.45, h: 0.31 } );
+			k.sign( X.print, card, cx, 1.735, zf - s * 0.12, 0, { w: 0.45, h: 0.31 } );
 			k.box( X.paint, 0xe9e8e2, 0.47, 0.33, 0.004, cx, 1.735, zf - s * 0.1235, 0 );
-			k.sign( X.print, def[ 3 ] === 'pop_new' ? 'pop_two' : 'pop_new', cx, 1.735, zf - s * 0.127, Math.PI, { w: 0.45, h: 0.31 } );
+			k.sign( X.print, card === 'pop_new' ? 'pop_two' : 'pop_new', cx, 1.735, zf - s * 0.127, Math.PI, { w: 0.45, h: 0.31 } );
 			for ( const o of [ - 0.18, 0.18 ] ) k.rod( X.metal, STEEL, V( cx + o, 1.5, zf - s * 0.127 ), V( cx + o, 1.8, zf - s * 0.127 ), 0.004, 4 );
 
 		}
@@ -199,24 +215,28 @@ export function buildInterior( ctx ) {
 
 	};
 
-	gondola( - 5.3, [ 'pl_daily', [ BOX_DAILY, BOX_DAILY, BOX_DAILY, BOX_FOOD ], [ 1, 1, 1, 1 ] ], [ 'pl_noodle', [ CUPS, CUPS, CUPS, CUPS ], [ 2, 2, 2, 1 ] ],
-		[ 'pl_daily', [ [ 'kairo' ], [ 'tissue', 'kairo' ], [ 'kairo' ], [ 'battery', 'bandage' ] ], 1, 'pop_reco' ], [ 'pl_noodle', [ BOX_FOOD, CUPS ], 1, 'pop_two' ] );
-	gondola( - 2.4, [ 'pl_noodle', [ CUPS, CUPS, CUPS, CUPS ], [ 2, 2, 2, 1 ] ], [ 'pl_snack', [ BAGS_SALT, BAGS_SALT, BAGS_SALT, BAGS_SALT ] ],
-		[ 'pl_noodle', [ CUPS ], 2, 'pop_new' ], [ 'pl_snack', [ BAGS_SWEET ], 1, 'pop_two' ] );
-	gondola( 0.5, [ 'pl_snack', [ BAGS_SWEET, BOX_SWEET, BOX_SWEET, BOX_SWEET ] ], [ 'pl_snack', [ BAGS_SALT, BAGS_SALT, BAGS_SWEET, BAGS_SWEET ] ],
-		[ 'pl_snack', [ [ 'chips_nori', 'chips_salt' ], [ 'popcorn', 'caramel_corn' ], [ 'satsumaimo', 'cookie' ], [ 'almond_choco', 'marshmallow' ] ], 1, 'pop_new' ], [ 'pl_snack', [ BAGS_SALT ], 1, 'pop_reco' ] );
+	// each side: goods per level, how many on top of each other, where the top level ends; each end: goods, stack, card above it
+	gondola( - 5.3, [ [ BOX_DAILY, BOX_DAILY, BOX_DAILY, BOX_FOOD ], [], - 3.64 ], [ [ CUPS, CUPS, CUPS, CUPS ], [ 2, 2, 2, 1 ] ],
+		[ [ [ 'kairo' ], [ 'tissue', 'kairo' ], [ 'kairo' ], [ 'battery', 'bandage' ] ], 1, 'pop_reco' ], [ [ BOX_FOOD, CUPS ], 1 ] );
+	gondola( - 2.4, [ [ CUPS, CUPS, CUPS, CUPS ], [ 2, 2, 2, 1 ] ], [ [ BAGS_SALT, BAGS_SALT, BAGS_SALT, BAGS_SALT ] ],
+		[ [ CUPS ], 2, 'pop_new' ], [ [ BAGS_SWEET ], 1 ] );
+	gondola( 0.5, [ [ BAGS_SWEET, BOX_SWEET, BOX_SWEET, BOX_SWEET ] ], [ [ BAGS_SALT, BAGS_SALT, BAGS_SWEET, BAGS_SWEET ] ],
+		[ [ [ 'chips_nori', 'chips_salt' ], [ 'popcorn', 'caramel_corn' ], [ 'satsumaimo', 'cookie' ], [ 'almond_choco', 'marshmallow' ] ], 1, 'pop_new' ], [ [ BAGS_SALT ], 1 ] );
 	for ( const [ key, dir, x, y, z ] of [ [ 'pop_two', 0, - 1.945, 1.345, - 5.2 ], [ 'pop_new', 0, 0.955, 1.345, - 4.4 ], [ 'pop_reco', 0, 0.955, 0.97, - 6.6 ], [ 'pop_new', 1, 0.045, 1.345, - 6.2 ], [ 'pop_reco', 1, - 2.855, 1.345, - 5.6 ], [ 'pop_two', 0, - 4.845, 1.345, - 7.0 ] ] ) pop( key, dir, x, y, z, 0.8 );
 
 	// the cat food: end of the household shelf, left of the front gondola
 	{
 
-		const tin = catTin( X );
-		tin.position.set( - 5.69, LV[ 3 ], - 3.32 );
+		// two rows, two high; the one she can take is on top of the middle stack
+		const at = ( i, r, u ) => [ - 5.655 + r * 0.09, LV[ 3 ] + u * TIN_H, - 3.14 - i * 0.092 ], tin = catTin( X );
+		tin.position.set( ...at( 2, 0, 1 ) );
+		tin.rotation.y = - Math.PI / 2;
 		tin.name = 'item:catfood';
 		root.add( tin );
 		ctx.items.catfood = tin;
-		for ( let i = 0; i < 5; i ++ ) for ( let u = 0; u < 2; u ++ ) if ( i !== 1 || u < 1 ) catTinInto( k, X, - 5.665, LV[ 3 ] + u * 0.034, - 3.12 - i * 0.092 - 0.02 );
+		for ( let i = 0; i < 5; i ++ ) for ( let r = 0; r < 2; r ++ ) for ( let u = 0; u < 2; u ++ ) if ( u < 1 || i !== 2 && ( i !== 1 || r ) ) catTinInto( k, X, ...at( i, r, u ), - Math.PI / 2 );
 		pop( 'pop_cat', 1, - 5.72, 1.36, - 3.62, 0.9 );
+		priceTag( 'catfood', M( - 5.705, LV[ 3 ], at( 2 )[ 2 ], 0, - Math.PI / 2 ), - 0.016, 0.0115 );
 		ctx.interactables.push( { id: 'catfood', position: V( - 6.05, 1.0, - 3.4 ), radius: 0.95 } );
 
 	}
@@ -225,27 +245,7 @@ export function buildInterior( ctx ) {
 	{
 
 		const x0 = - 4.45, x1 = 0.5, zb = - 0.3; // back of the rack is towards the street
-		k.bx( X.paint, 0xe4e3dd, x0, x1, 0, 1.12, zb - 0.02, zb );
-		k.bx( X.matte, KICK, x0, x1, 0, 0.08, zb - 0.42, zb - 0.02 );
-		for ( const x of [ x0, ( x0 + x1 ) / 2, x1 ] ) k.bx( X.paint, 0xdcdbd5, x - 0.012, x + 0.012, 0, 1.1, zb - 0.46, zb );
-		const cols = 4, rows = 4;
-		for ( let t = 0; t < 4; t ++ ) {
-
-			const y = 0.1 + t * 0.235, z = zb - 0.42 + t * 0.105;
-			k.bx( X.paint, SHELF, x0, x1, y - 0.012, y, z - 0.02, z + 0.16 );
-			k.bx( X.metal, STEEL, x0, x1, y + 0.05, y + 0.058, z - 0.022, z - 0.014 );
-			for ( let x = x0 + 0.13; x < x1 - 0.1; x += 0.212 ) {
-
-				if ( R() < 0.05 ) continue;
-				const c = Math.floor( R() * cols ), r = Math.floor( R() * rows ), h = 0.272, w = 0.2;
-				const rect = [ ( c + 0.004 ) / cols, 1 - ( r + 0.996 ) / rows, ( c + 0.996 ) / cols, 1 - ( r + 0.004 ) / rows ];
-				k.pic( X.mags, rect, w, h, x + ( R() - 0.5 ) * 0.012, y + h / 2 * 0.95, z + 0.028, Math.PI, { rx: 0.27 } );
-				k.box( X.matte, 0xe8e5dc, w * 0.98, h * 0.98, 0.012, x, y + h / 2 * 0.95, z + 0.0355, 0, - 0.27 );
-
-			}
-
-		}
-
+		magazineRack( stand( k, M( ( x0 + x1 ) / 2, 0, zb, 0, Math.PI ) ), X, x1 - x0, R );
 		// what the street sees of it
 		[ 'po_nikuman', 'po_pudding', 'po_onigiri', 'po_umbrella', 'po_oden' ].forEach( ( key, i ) => k.sign( X.print, key, - 3.95 + i * 0.98, 0.66, zb + 0.004, 0, { s: 1.12 } ) );
 		collide( x0, x1, zb - 0.5, zb + 0.05, 1.2 );
@@ -263,8 +263,8 @@ export function buildInterior( ctx ) {
 		[ 0.13, 0.5, 0.86, 1.2 ].forEach( ( y, i ) => {
 
 			k.bx( X.paint, SHELF, x0, x1, y - 0.018, y, z - d, z );
-			priceRail( 'pl_daily', 3, z - d - 0.003, x0, x1, y - 0.016 );
-			stock( batches.dry, pool( i === 1 ? BOX_FOOD : BOX_DAILY ), x0 + 0.03, x1 - 0.03, ( t, dd, u, j ) => M( x0 + x1 - t, y + u, z - d + dd, 0, Math.PI + j, 0 ), { shade: 0.85 + i * 0.05, facings: [ 3, 4 ] } );
+			priceRail( 3, z - d - 0.003, x0, x1, y - 0.016 );
+			stock( batches.dry, pool( i === 1 ? BOX_FOOD : BOX_DAILY ), x0 + 0.03, x1 - 0.03, ( t, dd, u, j ) => M( x0 + x1 - t, y + u, z - d + dd, 0, Math.PI + j, 0 ), { shade: 0.85 + i * 0.05, facings: [ 3, 4 ], tag: [ - 0.016, 0.0065 ] } );
 
 		} );
 		// folded umbrellas on hooks
@@ -318,9 +318,11 @@ export function buildInterior( ctx ) {
 
 				const e = xb + d;
 				if ( i ) { k.bx( X.paint, 0xe9eae7, xb, e, y - 0.014, y, a, b ); k.box( L.case, hdr( 1.25, 1.27, 1.22 ), 0.012, 0.007, b - a - 0.08, e - 0.03, y - 0.018, ( a + b ) / 2 ); }
-				priceRail( 'pl_chill', 0, e + 0.002, a + 0.01, b - 0.01, y - 0.004 );
+				priceRail( 0, e + 0.002, a + 0.01, b - 0.01, y - 0.004 );
 				const flat = goods[ i ].some( g => g.startsWith( 'bento' ) || g === 'soba' );
-				stock( batches.cold, pool( goods[ i ] ), a + 0.04, b - 0.04, ( s, dd, u, j ) => M( e - 0.02 - dd, y + 0.004 + u, a + b - s, 0, Math.PI / 2 + j * ( flat ? 0.4 : 1 ), flat ? 0 : 0 ), { rows: flat ? ( i ? 2 : 3 ) : i ? 4 : 5, gap: 0.012, sold: 0.09, facings: [ 3, 4 ], stack: flat ? 2 : 1 } );
+				// the two that she can take stand among their own kind
+				const own = i === 1 && head === 'hd_onigiri' ? [ a + b + 5.6, 'onigiri_sake' ] : i === 0 && head === 'hd_sweets' ? [ a + b + 9.5, 'pudding' ] : null;
+				stock( batches.cold, pool( goods[ i ] ), a + 0.04, b - 0.04, ( s, dd, u, j ) => M( e - 0.02 - dd, y + 0.004 + u, a + b - s, 0, Math.PI / 2 + j * ( flat ? 0.4 : 1 ), flat ? 0 : 0 ), { rows: flat ? ( i ? 2 : 3 ) : i ? 4 : 5, gap: 0.012, sold: 0.09, facings: [ 3, 4 ], stack: flat ? 2 : 1, tag: [ - 0.008, 0.0255 ], own } );
 
 			} );
 
@@ -332,8 +334,8 @@ export function buildInterior( ctx ) {
 		collide( - 7.9, - 5.8, - 11.9, - 10.9, 3 );
 
 		const at = ( name, x, y, z ) => { const m = productMesh( name, X.product ); m.position.set( x, y, z ); m.rotation.y = Math.PI / 2; root.add( m ); return m; };
-		ctx.items.onigiri = at( 'onigiri_sake', xb + 0.66 - 0.012, 0.845, - 5.6 );
-		ctx.items.pudding = at( 'pudding', xb + 0.95 - 0.035, 0.425, - 9.5 );
+		ctx.items.onigiri = at( 'onigiri_sake', xb + 0.635, 0.844, - 5.6 );
+		ctx.items.pudding = at( 'pudding', xb + 0.898, 0.424, - 9.5 );
 		ctx.interactables.push( { id: 'onigiri', position: V( - 6.35, 1, - 5.6 ), radius: 1.05 }, { id: 'pudding', position: V( - 6.35, 0.8, - 9.5 ), radius: 1.05 } );
 
 	}
@@ -369,9 +371,9 @@ export function buildInterior( ctx ) {
 
 				const y = y0 + r * step;
 				k.bx( X.metal, 0xb9bec1, a - 0.03, b + 0.03, y - 0.012, y, zb + 0.02, zf - 0.09 );
-				priceRail( 'pl_drink', 2, zf - 0.088, a - 0.02, b + 0.02, y - 0.01 );
+				priceRail( 2, zf - 0.088, a - 0.02, b + 0.02, y - 0.01 );
 				if ( r > 0 ) next();
-				stock( batches.cold, next, a, b, ( s, d, u, j ) => M( s, y + u, zf - 0.1 - d, 0, j * 3, 0 ), { rows: 2, gap: 0.004, sold: 0.05, stack: i === 7 ? 2 : 1, facings: i === 7 ? [ 2, 2 ] : [ 2, 4 ] } );
+				stock( batches.cold, next, a, b, ( s, d, u, j ) => M( s, y + u, zf - 0.1 - d, 0, j * 3, 0 ), { rows: 2, gap: 0.004, sold: 0.05, stack: i === 7 ? 2 : 1, facings: i === 7 ? [ 2, 2 ] : [ 2, 4 ], tag: [ - 0.01, 0.0155 ], own: i === 4 && r === 3 ? [ - 2.42, 'greentea' ] : null } );
 
 			}
 
@@ -404,7 +406,7 @@ export function buildInterior( ctx ) {
 		ctx.fridge = { hinge, want: 0, open: 0 };
 		ctx.updaters.push( dt => { const f = ctx.fridge, d = f.want - f.open; if ( d ) { f.open = Math.abs( d ) < 0.002 ? f.want : f.open + d * Math.min( 1, dt * 5 ); hinge.rotation.y = - f.open * 1.35; } } );
 		const tea = productMesh( 'greentea', X.product );
-		tea.position.set( - 2.42, y0 + 3 * step, zf - 0.112 );
+		tea.position.set( - 2.42, y0 + 3 * step, zf - 0.13 );
 		root.add( tea );
 		ctx.items.tea = tea;
 		ctx.interactables.push( { id: 'tea', position: V( - 2.42, 1.1, - 10.35 ), radius: 1.05 } );
@@ -441,8 +443,8 @@ export function buildInterior( ctx ) {
 		[ 0.13, 0.5, 0.87, 1.24, 1.58 ].forEach( ( y, i ) => {
 
 			k.bx( X.paint, SHELF, x0, x1, y - 0.018, y, z, z + d );
-			priceRail( 'pl_daily', 2, z + d + 0.003, x0, x1, y - 0.016 );
-			stock( batches.dry, pool( i % 2 ? BOX_FOOD : BOX_SWEET ), x0 + 0.03, x1 - 0.03, ( s, dd, u, j ) => M( s, y + u, z + d - dd, 0, j, 0 ), { shade: LSHADE[ Math.min( 3, i ) ], facings: [ 2, 4 ] } );
+			priceRail( 2, z + d + 0.003, x0, x1, y - 0.016 );
+			stock( batches.dry, pool( i % 2 ? BOX_FOOD : BOX_SWEET ), x0 + 0.03, x1 - 0.03, ( s, dd, u, j ) => M( s, y + u, z + d - dd, 0, j, 0 ), { shade: LSHADE[ Math.min( 3, i ) ], facings: [ 2, 4 ], tag: [ - 0.016, 0.0065 ] } );
 
 		} );
 		collide( x0 - 0.02, x1 + 0.02, z, z + d + 0.03, 2 );
@@ -776,16 +778,26 @@ function bunGeo() {
 const bun = ( k, X, x, y, z, a ) => k.geo( X.matte, 0xf1e9d8, bunGeo(), M( x, y, z, 0, a, 0 ) );
 
 const TIN_R = 0.042, TIN_H = 0.033;
-function catTinInto( k, X, x, y, z ) {
+/** printed label round the front of a tin: the upper part of the card on the shelf */
+function tinLabel() {
 
-	k.cyl( X.metal, 0xc9a94e, TIN_R, TIN_R, TIN_H, 20, x, y + TIN_H / 2, z );
-	k.cyl( X.paint, C.teal, TIN_R + 0.0004, TIN_R + 0.0004, TIN_H * 0.66, 20, x, y + TIN_H / 2, z, 0, 0, 0, true );
-	k.cyl( X.metal, 0xd8d3c4, TIN_R * 0.9, TIN_R * 0.9, 0.002, 20, x, y + TIN_H, z );
+	const s = signInfo( 'pop_cat' ), g = new THREE.CylinderGeometry( TIN_R + 0.0009, TIN_R + 0.0009, TIN_H * 0.66, 10, 1, true, - 0.69, 1.38 ).translate( 0, TIN_H / 2, 0 ), uv = g.attributes.uv;
+	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, s.u0 + ( 0.05 + 0.93 * uv.getX( i ) ) * ( s.u1 - s.u0 ), s.v0 + ( 0.34 + 0.5 * uv.getY( i ) ) * ( s.v1 - s.v0 ) );
+	return g;
 
 }
 
-/** The tin the cat gets. Loose mesh so it can be picked up. */
-export function catTin( X ) {
+function catTinInto( k, X, x, y, z, ry ) {
+
+	k.cyl( X.metal, 0xc9a94e, TIN_R, TIN_R, TIN_H, 20, x, y + TIN_H / 2, z );
+	k.cyl( X.paint, C.teal, TIN_R + 0.0004, TIN_R + 0.0004, TIN_H * 0.66, 20, x, y + TIN_H / 2, z, 0, 0, 0, true );
+	k.cyl( X.metal, 0xd8d3c4, TIN_R * 0.9, TIN_R * 0.9, 0.002, 20, x, y + TIN_H - 0.0004, z );
+	k.geo( X.print, 0xffffff, tinLabel(), M( x, y, z, 0, ry, 0 ) );
+
+}
+
+/** The tin the cat gets. Loose mesh so it can be picked up; open: the lid is bent back and the food shows. */
+export function catTin( X, open = false ) {
 
 	const g = new THREE.Group();
 	const add = ( geo, mat, col ) => {
@@ -799,6 +811,17 @@ export function catTin( X ) {
 
 	add( new THREE.CylinderGeometry( TIN_R, TIN_R, TIN_H, 28 ).translate( 0, TIN_H / 2, 0 ), X.metal, 0xc9a94e );
 	add( new THREE.CylinderGeometry( TIN_R + 0.0005, TIN_R + 0.0005, TIN_H * 0.66, 28, 1, true ).translate( 0, TIN_H / 2, 0 ), X.paint, C.teal );
+	add( tinLabel(), X.print, 0xffffff );
+	if ( open ) {
+
+		add( new THREE.TorusGeometry( TIN_R - 0.0008, 0.0013, 5, 28 ).rotateX( Math.PI / 2 ).translate( 0, TIN_H, 0 ), X.metal, 0xd9bd66 );
+		add( new THREE.CylinderGeometry( TIN_R * 0.93, TIN_R * 0.93, 0.001, 24 ).translate( 0, TIN_H + 0.0002, 0 ), X.paint, 0x8a5a44 );
+		for ( let i = 0; i < 11; i ++ ) { const a = i * 2.4, d = TIN_R * 0.78 * Math.sqrt( i / 11 ), e = 0.0085 + 0.003 * Math.sin( i * 5.1 ); add( new THREE.IcosahedronGeometry( e, 1 ).scale( 1.25, 0.55, 0.9 ).rotateY( i * 1.7 ).translate( Math.cos( a ) * d, TIN_H + 0.001, Math.sin( a ) * d ), X.paint, [ 0xa06a50, 0x94604a, 0xad7a5c ][ i % 3 ] ); }
+		add( new THREE.CylinderGeometry( TIN_R * 0.93, TIN_R * 0.93, 0.0008, 24 ).translate( TIN_R * 0.93, 0, 0 ).rotateZ( 1.95 ).translate( - TIN_R * 0.95, TIN_H, 0 ), X.metal, 0xd8cfae );
+		return g;
+
+	}
+
 	add( new THREE.TorusGeometry( 0.01, 0.0016, 5, 14 ).rotateX( Math.PI / 2 ).translate( 0, TIN_H + 0.002, 0.012 ), X.metal, 0xe0dccf );
 	const r = signInfo( 'pop_cat' ), q = new THREE.PlaneGeometry( 0.05, 0.034 ).rotateX( - Math.PI / 2 ).translate( 0, TIN_H + 0.0008, 0 ), uv = q.attributes.uv;
 	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, r.u0 + uv.getX( i ) * ( r.u1 - r.u0 ), r.v0 + uv.getY( i ) * ( r.v1 - r.v0 ) );

@@ -5,6 +5,8 @@ import { PRODUCTS } from './data/products.js';
 
 const W_BAG = 0.172, W_BOX = 0.108, H_BOTTLE = 0.208, H_CAN = 0.118, W_CUP = 0.098;
 
+const BOX_WIDTH = { toothpaste: 0.058 };
+
 // physical width (m) of the pieces that are not derived from their group
 const CHILLED = {
 	onigiri_sake: 0.108, onigiri_ume: 0.108, onigiri_tuna: 0.108, onigiri_kombu: 0.108,
@@ -77,7 +79,7 @@ const lerpRow = ( rows, v ) => {
 
 };
 
-// pillow bag: silhouette pinched like the photo, flat welded seals at both ends
+// pillow bag: silhouette pinched like the photo, flat welded seals at both ends. The back has the colour of the bag's edge and a seam
 const BAG_EDGE = [ [ 0, 0 ], [ 0.08, 0.012 ], [ 0.17, 0.03 ], [ 0.27, 0.048 ], [ 0.75, 0.05 ], [ 0.85, 0.028 ], [ 0.93, 0.01 ], [ 1, 0 ] ];
 function bag( rect, W, H, D, lod = 0, back = ! lod ) {
 
@@ -93,8 +95,9 @@ function bag( rect, W, H, D, lod = 0, back = ! lod ) {
 			const b = Math.max( 0, 1 - Math.pow( Math.abs( vv * 2 - 1 ), 2.8 ) );
 			const sag = 1 + 0.22 * ( 0.5 - v ); // contents settle at the bottom
 			const wr = 0.0016 * Math.sin( u * 17 + v * 5 ) * ( 1 - b );
-			const t = D / 2 * Math.pow( a, 0.55 ) * Math.pow( b, 0.55 ) * sag + wr;
-			s.v( ( uu - 0.5 ) * W, v * H, side * t, uu, v, side > 0 ? 0.72 + 0.28 * Math.min( 1, v * 3 ) : 0.5 );
+			const seam = side < 0 && i * 2 === nx, t = D / 2 * Math.pow( a, 0.55 ) * Math.pow( b, 0.55 ) * sag + wr + ( seam ? 0.003 : 0 );
+			const ao = 0.72 + 0.28 * Math.min( 1, v * 3 );
+			s.v( ( uu - 0.5 ) * W, v * H, side * t, side > 0 ? uu : e + 0.045 - 0.02 * Math.abs( u * 2 - 1 ), v, side > 0 ? ao : ao * ( seam ? 0.95 : 0.8 ) );
 
 		}
 
@@ -111,37 +114,42 @@ function bag( rect, W, H, D, lod = 0, back = ! lod ) {
 
 }
 
-// carton: the photo shows a sliver of the lid (top 4.5 %), which goes on the lid
-function box( rect, W, H, D, lod = 0, back = ! lod ) {
+// carton: the lid repeats the name from the front ( name = where it is, from the top of the photo, whose top 4.5 % show the lid )
+function box( rect, W, H, D, lod = 0, back = ! lod, name = [ 0.175, 0.445 ] ) {
 
-	const s = new Shape(), t = 0.045, x = W / 2, z = D / 2, e = 0.012;
+	const s = new Shape(), t = 0.045, x = W / 2, z = D / 2, a = 0.015, b = 0.035;
 	const f = ( pts, ao ) => s.quad( ...pts.map( ( p, k ) => s.v( p[ 0 ], p[ 1 ], p[ 2 ], p[ 3 ], p[ 4 ], ao[ k ] ) ) );
 	f( [ [ - x, 0, z, 0, 0 ], [ x, 0, z, 1, 0 ], [ x, H, z, 1, 1 - t ], [ - x, H, z, 0, 1 - t ] ], [ 0.75, 0.75, 1, 1 ] );
 	if ( back ) f( [ [ x, 0, - z, 0, 0 ], [ - x, 0, - z, 1, 0 ], [ - x, H, - z, 1, 1 - t ], [ x, H, - z, 0, 1 - t ] ], [ 0.5, 0.5, 0.6, 0.6 ] );
-	if ( lod < 2 ) f( [ [ x, 0, z, 1 - e, 0 ], [ x, 0, - z, 0.9, 0 ], [ x, H, - z, 0.9, 1 - t ], [ x, H, z, 1 - e, 1 - t ] ], [ 0.65, 0.5, 0.65, 0.85 ] );
-	if ( lod < 2 ) f( [ [ - x, 0, - z, 0.1, 0 ], [ - x, 0, z, e, 0 ], [ - x, H, z, e, 1 - t ], [ - x, H, - z, 0.1, 1 - t ] ], [ 0.5, 0.65, 0.85, 0.65 ] );
-	f( [ [ - x, H, z, 0.06, 1 - t ], [ x, H, z, 0.94, 1 - t ], [ x, H, - z, 0.94, 0.995 ], [ - x, H, - z, 0.06, 0.995 ] ], [ 1, 1, 0.8, 0.8 ] );
+	if ( lod < 2 ) f( [ [ x, 0, z, 1 - a, 0 ], [ x, 0, - z, 1 - b, 0 ], [ x, H, - z, 1 - b, 1 - t ], [ x, H, z, 1 - a, 1 - t ] ], [ 0.65, 0.5, 0.65, 0.85 ] );
+	if ( lod < 2 ) f( [ [ - x, 0, - z, b, 0 ], [ - x, 0, z, a, 0 ], [ - x, H, z, a, 1 - t ], [ - x, H, - z, b, 1 - t ] ], [ 0.5, 0.65, 0.85, 0.65 ] );
+	f( [ [ - x, H, z, 0.03, 1 - name[ 1 ] ], [ x, H, z, 0.97, 1 - name[ 1 ] ], [ x, H, - z, 0.97, 1 - name[ 0 ] ], [ - x, H, - z, 0.03, 1 - name[ 0 ] ] ], [ 1, 1, 0.8, 0.8 ] );
 	return s.done( rect, W, H, D );
 
 }
 
-// turned bodies: the photo is projected from the front and mirrored on the back
+// turned bodies: the photo is projected from the front, and once more from behind
 function lathe( rect, prof, W, H, seg, lod = 0, back = ! lod ) {
 
-	const s = new Shape(), D = W, arc = back ? Math.PI * 2 : Math.PI * 1.1;
-	if ( lod ) seg = ( lod > 1 ? 4 : 7 ) + ( back ? 3 : 0 );
+	const s = new Shape(), D = W;
+	if ( lod ) seg = lod > 1 ? 4 : 7;
 	if ( lod > 1 ) prof = prof.filter( ( p, i ) => i % 2 || i === prof.length - 1 );
-	for ( const [ r, y ] of prof ) for ( let k = 0; k <= seg; k ++ ) {
+	for ( const side of back ? [ 1, - 1 ] : [ 1 ] ) {
 
-		const a = ( k / seg - 0.5 ) * arc, x = Math.sin( a ) * r, z = Math.cos( a ) * r;
-		s.v( x * W, y * H, z * D, 0.5 + x * 0.985, y, ( z > 0 ? 1 : 0.6 ) * ( 0.75 + 0.25 * Math.min( 1, y * 4 ) ) );
+		const base = s.ao.length, n = back ? Math.max( 3, seg - ( side > 0 ? 1 : 2 ) ) : seg, arc = Math.PI * ( back ? 1 : 1.1 );
+		for ( const [ r, y ] of prof ) for ( let k = 0; k <= n; k ++ ) {
 
-	}
+			const a = ( k / n - 0.5 ) * arc, x = Math.sin( a ) * r, z = Math.cos( a ) * r;
+			s.v( side * x * W, y * H, side * z * D, 0.5 + x * 0.985, y, ( side > 0 && z >= - 0.001 ? 1 : 0.75 ) * ( 0.75 + 0.25 * Math.min( 1, y * 4 ) ) );
 
-	for ( let j = 0; j < prof.length - 1; j ++ ) for ( let k = 0; k < seg; k ++ ) {
+		}
 
-		const a = j * ( seg + 1 ) + k, b = a + 1, c = b + seg + 1, d = a + seg + 1;
-		s.quad( a, b, c, d );
+		for ( let j = 0; j < prof.length - 1; j ++ ) for ( let k = 0; k < n; k ++ ) {
+
+			const a = base + j * ( n + 1 ) + k, b = a + 1, c = b + n + 1, d = a + n + 1;
+			s.quad( a, b, c, d );
+
+		}
 
 	}
 
@@ -173,16 +181,16 @@ function lid( rect, R, lod = 0 ) {
 function slab( rect, outline, W, H, D, lod = 0 ) {
 
 	const s = new Shape(), n = outline.length, cx = 0.5, cy = 0.42, k = 0.93;
-	const P = ( [ u, v ], z, inset, ao ) => {
+	const P = ( [ u, v ], z, inset, ao, flip ) => {
 
 		const uu = cx + ( u - cx ) * inset, vv = cy + ( v - cy ) * inset;
-		return s.v( ( uu - 0.5 ) * W, vv * H, z, uu, vv, ao );
+		return s.v( ( uu - 0.5 ) * W, vv * H, z, flip ? 1 - uu : uu, vv, ao );
 
 	};
 
 	const ringF = outline.map( p => P( p, D / 2, k, 1 ) ), ringM = outline.map( p => P( p, D / 2 - 0.004, 1, 0.92 ) );
-	const ringN = outline.map( p => P( p, - D / 2 + 0.004, 1, 0.6 ) ), ringB = outline.map( p => P( p, - D / 2, k, 0.5 ) );
-	const cf = s.v( 0, cy * H, D / 2, cx, cy ), cb = s.v( 0, cy * H, - D / 2, cx, cy, 0.5 );
+	const ringN = outline.map( p => P( p, - D / 2 + 0.004, 1, 0.6 ) ), ringB = outline.map( p => P( p, - D / 2, k, 0.7, true ) );
+	const cf = s.v( 0, cy * H, D / 2, cx, cy ), cb = s.v( 0, cy * H, - D / 2, cx, cy, 0.7 );
 	for ( let i = 0; i < n; i ++ ) {
 
 		const j = ( i + 1 ) % n;
@@ -259,7 +267,7 @@ export function productShape( name, lod = 0, back = ! lod ) {
 	const grp = r[ 4 ], asp = r[ 3 ] / r[ 2 ]; // height / width of the picture
 	let g;
 	if ( grp === 'bags' ) g = bag( r, W_BAG, W_BAG * asp, 0.062, lod, back );
-	else if ( grp === 'boxes' ) g = box( r, W_BOX, W_BOX * asp * 0.955, 0.042, lod, back );
+	else if ( grp === 'boxes' ) { const W = BOX_WIDTH[ name ] || W_BOX; g = box( r, W, W * asp * 0.955, 0.042, lod, back, name === 'medicine' ? [ 0.14, 0.52 ] : undefined ); }
 	else if ( grp === 'cups' ) g = lathe( r, P_CUP, W_CUP, W_CUP * asp, 14, lod, back );
 	else if ( grp === 'lids' ) g = lid( r, W_CUP * 0.472, lod );
 	else if ( grp === 'drinks' ) g = lathe( r, P_BOTTLE, H_BOTTLE / asp, H_BOTTLE, 12, lod, back );

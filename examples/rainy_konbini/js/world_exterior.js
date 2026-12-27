@@ -117,9 +117,9 @@ export function buildExterior( ctx ) {
 	k.bx( X.paint, FRAME, - EX - 0.03, EX + 0.03, F1, 3.98, - 0.02, EZ + 0.03 );
 	k.bx( X.matte, 0x33383e, - EX + 0.02, EX - 0.02, F0, F1, 0, EZ - 0.03 );
 	const logo = signInfo( 'fascia_logo' ), mid = ( F0 + F1 ) / 2, LX = 0.35;
-	k.sign( L.fascia, 'fascia_logo', LX, mid, EZ, 0, { h: 0.86, col: ctx.hdr( 2.15, 2.11, 2.02 ) } );
-	for ( const [ a, b ] of [ [ - EX, LX - logo.w / 2 ], [ LX + logo.w / 2, EX ] ] ) k.sign( L.fascia, 'fascia_stripe', ( a + b ) / 2, mid, EZ, 0, { w: b - a, h: 0.86, col: ctx.hdr( 2.15, 2.11, 2.02 ) } );
-	for ( const s of [ - 1, 1 ] ) k.sign( L.fascia, 'fascia_stripe', s * EX, mid, EZ / 2, s * Math.PI / 2, { w: EZ, h: 0.86, col: ctx.hdr( 1.9, 1.86, 1.78 ) } );
+	k.sign( L.fascia, 'fascia_logo', LX, mid, EZ, 0, { h: 0.86, col: ctx.hdr( 1.22, 1.16, 1.04 ) } );
+	for ( const [ a, b ] of [ [ - EX, LX - logo.w / 2 ], [ LX + logo.w / 2, EX ] ] ) k.sign( L.fascia, 'fascia_stripe', ( a + b ) / 2, mid, EZ, 0, { w: b - a, h: 0.86, col: ctx.hdr( 1.22, 1.16, 1.04 ) } );
+	for ( const s of [ - 1, 1 ] ) k.sign( L.fascia, 'fascia_stripe', s * EX, mid, EZ / 2, s * Math.PI / 2, { w: EZ, h: 0.86, col: ctx.hdr( 1.1, 1.05, 0.95 ) } );
 	// joints of the acrylic panels
 	for ( let x = - EX + 2.075; x < EX - 1; x += 2.075 ) if ( Math.abs( x - LX ) > logo.w / 2 - 0.2 ) k.bx( X.matte, 0x8d8f8e, x - 0.003, x + 0.003, F0, F1, EZ, EZ + 0.003 );
 	for ( const s of [ - 1, 1 ] ) k.bx( X.paint, FRAME, s * EX - 0.02, s * EX + 0.02, 3.0, 3.98, EZ - 0.02, EZ + 0.02 );
@@ -353,7 +353,7 @@ export function buildExterior( ctx ) {
 		f.cyl( X.paint, 0xb9bdbf, 0.11, 0.13, 7, 14, x, 3.5, z );
 		f.cyl( X.concrete, 0x84878a, 0.34, 0.38, 0.22, 16, x, 0.11, z );
 		f.box( X.paint, FRAME, w + 0.12, h + 0.12, 0.34, x, 5.2, z, a );
-		for ( const s of [ 1, - 1 ] ) { const [ px, pz ] = at( 0, s * 0.173 ); f.sign( L.fascia, 'pylon', px, 5.2, pz, a + ( s < 0 ? Math.PI : 0 ), { w, h, col: ctx.hdr( 1.9, 1.85, 1.74 ) } ); }
+		for ( const s of [ 1, - 1 ] ) { const [ px, pz ] = at( 0, s * 0.173 ); f.sign( L.fascia, 'pylon', px, 5.2, pz, a + ( s < 0 ? Math.PI : 0 ), { w, h, col: ctx.hdr( 1.05, 1.0, 0.92 ) } ); }
 		collide( x - 0.4, x + 0.4, z - 0.4, z + 0.4, 7 );
 		f.cyl( X.paint, 0xb9bdbf, 0.025, 0.025, 2.1, 8, - 19.1, 1.05, 8.2 );
 		f.cyl( X.concrete, 0x84878a, 0.16, 0.2, 0.16, 12, - 19.1, 0.08, 8.2 );
@@ -374,11 +374,11 @@ export function buildExterior( ctx ) {
 		kk.rod( X.paint, 0xd9dbda, V( 0, 0.1, 0 ), V( 0, 2.72, 0 ), 0.012, 6 );
 		kk.rod( X.paint, 0xd9dbda, V( 0, 2.62, 0 ), V( 0.6, 2.62, 0 ), 0.008, 5 );
 		kk.build( g );
-		const s = signInfo( key ), geo = new THREE.PlaneGeometry( 0.56, 1.75, 6, 14 ), uv = geo.attributes.uv, col = new Float32Array( uv.count * 3 ).fill( 1 );
+		const s = signInfo( key ), geo = new THREE.PlaneGeometry( 0.56, 1.75, 6, 14 ).translate( 0, 1.73, 0 ), uv = geo.attributes.uv, col = new Float32Array( uv.count * 3 ).fill( 1 );
 		for ( let j = 0; j < uv.count; j ++ ) uv.setXY( j, s.u0 + uv.getX( j ) * ( s.u1 - s.u0 ), s.v0 + uv.getY( j ) * ( s.v1 - s.v0 ) );
 		geo.setAttribute( 'color', new THREE.BufferAttribute( col, 3 ) );
 		const cloth = new THREE.Mesh( geo, X.cloth ), rest = geo.attributes.position.array.slice();
-		cloth.position.set( 0.3, 1.73, 0 );
+		cloth.position.x = 0.3;
 		cloth.name = 'banner'; cloth.userData.bake = { skip: true };
 		g.add( cloth );
 		g.position.set( x, 0, z );
@@ -390,7 +390,7 @@ export function buildExterior( ctx ) {
 			const p = geo.attributes.position, gust = 0.55 + 0.45 * Math.sin( t * 0.43 + ph );
 			for ( let j = 0; j < p.count; j ++ ) {
 
-				const u = ( rest[ j * 3 ] + 0.28 ) / 0.56, v = 0.5 - rest[ j * 3 + 1 ] / 1.75;
+				const u = ( rest[ j * 3 ] + 0.28 ) / 0.56, v = 0.5 - ( rest[ j * 3 + 1 ] - 1.73 ) / 1.75;
 				const a = u * ( 0.35 + 0.65 * v );
 				p.setZ( j, a * gust * ( 0.1 * Math.sin( t * 3.1 + u * 3.4 - v * 4 + ph ) + 0.07 * Math.sin( t * 5.3 - v * 7 + ph ) ) + a * gust * 0.05 );
 				p.setX( j, rest[ j * 3 ] - 0.06 * a * gust );

@@ -409,6 +409,8 @@ export class Skirt {
 			this.front[ c ] = smooth( - 0.05, 0.85, ez ); this.left[ c ] = smooth( - 0.08, 0.08, 0.17 * ex );
 
 		}
+		// sitting on her heels: the front rows grow longer and the last one falls over the knees
+		this.sit = 0; this.over = new Float64Array( C ); this.hang = new Float64Array( C ); this.axes2 = new Float64Array( C * 9 ); this.E = new Float64Array( N ).fill( 1 );
 		this.resets = 0;
 
 	}
@@ -436,7 +438,9 @@ export class Skirt {
 
 			const ex = this.dir[ c * 2 ], ez = this.dir[ c * 2 + 1 ], w = this.left[ c ], a = this.lift[ c ] = this.front[ c ] * ( R + ( L - R ) * w - 2 * w * ( 1 - w ) * Math.abs( L - R ) ), u = Math.cos( a ), v = Math.sin( a );
 			this.fall[ c ] = - 0.045 * Math.exp( - 4 * ex * ex ) * this.front[ c ] * clamp( ( L - R ) / 0.35, - 1, 1 ); // the middle slides down between the legs, to the lower thigh
-			for ( let q = 0; q < 3; q ++ ) { const X = FA[ q ], Y = FA[ 3 + q ], Z = FA[ 6 + q ], F = Z * u + Y * v; A[ k + q ] = Z * v - Y * u; A[ k + 3 + q ] = X * ex + F * ez; A[ k + 6 + q ] = X * ez - F * ex; }
+			const over = this.over[ c ] = this.sit * this.front[ c ] * smooth( 0.85, 1.25, a ), S = this.J + 1; for ( let j = 1; j < S; j ++ ) this.E[ c * S + j ] = 1 + over * ( j < this.J ? 0.62 : 0.06 );
+			const turn = ( A, u, v ) => { for ( let q = 0; q < 3; q ++ ) { const X = FA[ q ], Y = FA[ 3 + q ], Z = FA[ 6 + q ], F = Z * u + Y * v; A[ k + q ] = Z * v - Y * u; A[ k + 3 + q ] = X * ex + F * ez; A[ k + 6 + q ] = X * ez - F * ex; } };
+			turn( A, u, v ); if ( over > 0 ) { const b = this.hang[ c ] = a * ( 1 - 0.95 * over ); turn( this.axes2, Math.cos( b ), Math.sin( b ) ); } // the last row has its own idea of "down"
 
 		}
 
@@ -446,30 +450,33 @@ export class Skirt {
 	 * Hard limits, the last word of every step. Rebuilds the chains from the waist down and moves only what is out of bounds:
 	 * - every row lies at least DROP of its length below the one above it, along the hip axis and in the world: the hem stays
 	 *   more than 0.24 m under the waistband and the rows keep their order. Over a lifted thigh the same holds along the thigh,
-	 *   and the cloth lies on it, never underneath and never far above;
+	 *   and the cloth lies on it, never underneath and never far above; when she crouches the last row hangs over the knee;
 	 * - a chain stays in its own sector ( no bunching, no crossing ) and on its own side of the hip axis.
 	 * Returns the largest correction in metres.
 	 */
 	limit( legs, floor ) {
 
-		const { x, L, R, C, J, rad, tan, axes: A } = this, S = J + 1; let worst = 0;
+		const { x, L, E, R, C, J, rad, tan, axes: A } = this, S = J + 1; let worst = 0;
 		for ( let c = 0; c < C; c ++ ) {
 
-			const a = c * S, k = c * 9, dx = A[ k ], dy = A[ k + 1 ], dz = A[ k + 2 ], ex = A[ k + 3 ], ey = A[ k + 4 ], ez = A[ k + 5 ], tx = A[ k + 6 ], ty = A[ k + 7 ], tz = A[ k + 8 ], n = ( c + C - 1 ) % C * S;
-			const lift = this.lift[ c ], lap = smooth( 0.35, 0.9, lift ), K = Math.hypot( dy, ey ) || 1e-6, tilt = Math.atan2( ey, - dy ), up = 0.14 * smooth( 0, 0.3, lift );
-			let r = rad[ a ], t = 0, px = x[ a * 3 ], py = x[ a * 3 + 1 ], pz = x[ a * 3 + 2 ];
+			const a = c * S, k = c * 9, n = ( c + C - 1 ) % C * S, over = this.over[ c ];
+			let D = A, lift = this.lift[ c ], r = rad[ a ], t = 0, px = x[ a * 3 ], py = x[ a * 3 + 1 ], pz = x[ a * 3 + 2 ];
 			for ( let j = 1; j <= J; j ++ ) {
 
-				const i = a + j, p = i * 3, l = L[ i ], sx = x[ p ] - px, sy = x[ p + 1 ] - py, sz = x[ p + 2 ] - pz, fall = this.fall[ c ] * Math.min( 1, j * 0.5 ), side = 0.46 * Math.min( R[ i ], R[ n + j ] ) - 0.5 * Math.abs( fall ), t0 = tan[ i ] - tan[ a ] + fall;
+				const last = j === J && over > 0; if ( last ) { D = this.axes2; lift = this.hang[ c ]; }
+				const dx = D[ k ], dy = D[ k + 1 ], dz = D[ k + 2 ], ex = D[ k + 3 ], ey = D[ k + 4 ], ez = D[ k + 5 ], tx = D[ k + 6 ], ty = D[ k + 7 ], tz = D[ k + 8 ];
+				const lap = smooth( 0.35, 0.9, lift ), K = Math.hypot( dy, ey ) || 1e-6, tilt = Math.atan2( ey, - dy ), up = 0.14 * smooth( 0, 0.3, lift );
+				const i = a + j, p = i * 3, l = L[ i ] * E[ i ], drop = DROP * l * ( 1 - ( last ? 0.5 : 0.2 ) * over ), sx = x[ p ] - px, sy = x[ p + 1 ] - py, sz = x[ p + 2 ] - pz, fall = this.fall[ c ] * Math.min( 1, j * 0.5 ), side = 0.46 * Math.min( R[ i ], R[ n + j ] ) - 0.5 * Math.abs( fall ), t0 = tan[ i ] - tan[ a ] + fall;
 				const st = clamp( clamp( t + sx * tx + sy * ty + sz * tz, t0 - side, t0 + side ) - t, - 0.5 * l, 0.5 * l ), h = Math.sqrt( l * l - st * st );
 				// angle in the plane of the chain: 0 is down, positive is outwards
 				const hi = Math.max( up, Math.min( Math.acos( Math.min( 1, DROP * l / h ) ) - lift, Math.acos( clamp( ( DROP * l + st * ty ) / ( h * K ), - 1, 1 ) ) - tilt ) );
-				const lo = Math.min( hi, mix( Math.asin( clamp( ( 0.80 * rad[ a ] - r ) / h, - 0.5, 0.5 ) ), - 0.2, lap ) );
+				const lo = Math.min( hi, mix( mix( Math.asin( clamp( ( 0.80 * rad[ a ] - r ) / h, - 0.5, 0.5 ) ), - 0.2, lap ), last ? - 0.12 : - 0.2 - 0.3 * this.front[ c ] * this.front[ c ], over ) );
 				let g = clamp( Math.atan2( sx * ex + sy * ey + sz * ez, sx * dx + sy * dy + sz * dz ), lo, hi );
 				const inside = q => {
 
-					const s = Math.sin( q ) * h, d = Math.max( Math.cos( q ) * h, DROP * l ), X = px + ex * s + dx * d + tx * st, W = py + ey * s + dy * d + ty * st, Z = pz + ez * s + dz * d + tz * st;
-					return under( legs[ 0 ], X, W, Z ) || under( legs[ 1 ], X, W, Z );
+					const s = Math.sin( q ) * h, d = Math.max( Math.cos( q ) * h, drop ), X = ex * s + dx * d + tx * st, W = ey * s + dy * d + ty * st, Z = ez * s + dz * d + tz * st;
+					if ( under( legs[ 0 ], px + X, py + W, pz + Z ) || under( legs[ 1 ], px + X, py + W, pz + Z ) ) return true;
+					return last && ( under( legs[ 0 ], px + X * 0.5, py + W * 0.5, pz + Z * 0.5 ) || under( legs[ 1 ], px + X * 0.5, py + W * 0.5, pz + Z * 0.5 ) ); // it must not cut the corner of the knee
 
 				};
 				if ( inside( g ) ) { // a thigh in the way moves the cloth outwards, just as far as it has to
@@ -478,7 +485,7 @@ export class Skirt {
 					for ( let m = 0; m < 5; m ++ ) { const e = ( f + g ) / 2; if ( inside( e ) ) f = e; else g = e; }
 
 				}
-				const s = Math.sin( g ) * h, d = Math.max( Math.cos( g ) * h, DROP * l ); t += st; r += s; // the pleats open rather than let the hem ride up
+				const s = Math.sin( g ) * h, d = Math.max( Math.cos( g ) * h, drop ); t += st; r += s; // the pleats open rather than let the hem ride up
 				px += ex * s + dx * d + tx * st; py = Math.max( floor + 0.012, py + ey * s + dy * d + ty * st ); pz += ez * s + dz * d + tz * st;
 				const e = Math.abs( px - x[ p ] ) + Math.abs( py - x[ p + 1 ] ) + Math.abs( pz - x[ p + 2 ] ); if ( ! ( e <= worst ) ) worst = e; // also catches NaN
 				x[ p ] = px; x[ p + 1 ] = py; x[ p + 2 ] = pz;
@@ -492,7 +499,7 @@ export class Skirt {
 
 	step( h, m, hip, legs, yq, wind, acc, time, floor ) {
 
-		const { x, v, o, rest, L, R, C, J, pre } = this, S = J + 1, hs = h / m, wl = Math.hypot( wind[ 0 ], wind[ 2 ] ), air = 0.4 + 0.16 * wl;
+		const { x, v, o, rest, L, E, R, C, J, pre } = this, S = J + 1, hs = h / m, wl = Math.hypot( wind[ 0 ], wind[ 2 ] ), air = 0.4 + 0.16 * wl;
 		this.frames( hip, legs );
 		for ( let sub = 1; sub <= m; sub ++ ) {
 
@@ -504,10 +511,11 @@ export class Skirt {
 				rotv( hip.q, 0, rest[ a ] - hip.r[ 0 ], rest[ a + 1 ] - hip.r[ 1 ], rest[ a + 2 ] - hip.r[ 2 ], T3, 0 );
 				for ( let q = 0; q < 3; q ++ ) { const e = T3[ q ] + hip.p[ q ]; x[ a + q ] = pre[ c * 3 + q ] + ( e - pre[ c * 3 + q ] ) * f; if ( sub === m ) pre[ c * 3 + q ] = e; }
 				const gu = 1 + 0.35 * Math.sin( tm * 9 + c * 1.9 ) + 0.2 * Math.sin( tm * 15.7 + c * 2.7 );
-				const lap = smooth( 1.05, 1.5, this.lift[ c ] ), lu = Math.cos( this.lift[ c ] * lap ), lv = Math.sin( this.lift[ c ] * lap ); // on her lap when she crouches
+				const over = this.over[ c ], lap = Math.max( over, smooth( 1.05, 1.5, this.lift[ c ] ) ); // on her lap when she crouches
 				for ( let j = 1; j <= J; j ++ ) {
 
-					const p = a + j * 3, sx = rest[ p ] - rest[ p - 3 ], sy = rest[ p + 1 ] - rest[ p - 2 ], sz = rest[ p + 2 ] - rest[ p - 1 ];
+					const p = a + j * 3, k = E[ c * S + j ], sx = ( rest[ p ] - rest[ p - 3 ] ) * k, sy = ( rest[ p + 1 ] - rest[ p - 2 ] ) * k, sz = ( rest[ p + 2 ] - rest[ p - 1 ] ) * k;
+					const al = j === J && over > 0 ? this.hang[ c ] : this.lift[ c ] * lap - 0.12 * over, lu = Math.cos( al ), lv = Math.sin( al );
 					rotv( hip.q, 0, sx, sy * lu + sz * lv, sz * lu - sy * lv, T3, 0 ); rotv( yq, 0, sx, sy, sz, T3, 3 );
 					const s = 9.81 / L[ c * S + j ] * ( j === 1 ? 2.2 : 1.25 ), g = 0.7 * ( 1 - lap ), d = 6.5, den = 1 / ( 1 + hs * ( air + d ) );
 					v[ p ] = ( v[ p ] + hs * ( ( x[ p - 3 ] + T3[ 0 ] + ( T3[ 3 ] - T3[ 0 ] ) * g - x[ p ] ) * s + acc[ 0 ] * 0.8 + air * wind[ 0 ] * gu + d * v[ p - 3 ] ) ) * den;
@@ -546,7 +554,7 @@ export class Skirt {
 
 				for ( let c = 0; c < C; c ++ ) for ( let j = 1; j <= J; j ++ ) {
 
-					const i = c * S + j, p = i * 3, dx = x[ p ] - x[ p - 3 ], dy = x[ p + 1 ] - x[ p - 2 ], dz = x[ p + 2 ] - x[ p - 1 ], k = L[ i ] / ( Math.sqrt( dx * dx + dy * dy + dz * dz ) || 1e-9 );
+					const i = c * S + j, p = i * 3, dx = x[ p ] - x[ p - 3 ], dy = x[ p + 1 ] - x[ p - 2 ], dz = x[ p + 2 ] - x[ p - 1 ], k = L[ i ] * E[ i ] / ( Math.sqrt( dx * dx + dy * dy + dz * dz ) || 1e-9 );
 					x[ p ] = x[ p - 3 ] + dx * k; x[ p + 1 ] = x[ p - 2 ] + dy * k; x[ p + 2 ] = x[ p - 1 ] + dz * k;
 
 				}
@@ -588,10 +596,25 @@ export class Skirt {
 				frameQuat( FA, FB, q, 4 ); const r4 = QT; r4[ 0 ] = q[ 4 ]; r4[ 1 ] = q[ 5 ]; r4[ 2 ] = q[ 6 ]; r4[ 3 ] = q[ 7 ];
 				mul( yi, r4, q ); rotv( yi, 0, x[ p ], x[ p + 1 ], x[ p + 2 ], T3, 0 );
 				writeBone( M, this.first + c * J + j, q, 0, T3[ 0 ], T3[ 1 ], T3[ 2 ], rest[ p ], rest[ p + 1 ], rest[ p + 2 ] );
+				const k = this.E[ c * S + j + 1 ] - 1; if ( k > 1e-3 ) stretch( M, ( this.first + c * J + j ) * 16, k, rest, p, e, T3 );
 
 			}
 
 		}
+
+	}
+
+}
+
+/** makes a bone longer along its own direction, from its joint on */
+function stretch( M, m, k, rest, p, e, at ) {
+
+	let x = rest[ e ] - rest[ p ], y = rest[ e + 1 ] - rest[ p + 1 ], z = rest[ e + 2 ] - rest[ p + 2 ]; const l = Math.hypot( x, y, z ) || 1; x /= l; y /= l; z /= l;
+	for ( let r = 0; r < 3; r ++ ) {
+
+		const v = ( M[ m + r ] * x + M[ m + 4 + r ] * y + M[ m + 8 + r ] * z ) * k;
+		M[ m + r ] += v * x; M[ m + 4 + r ] += v * y; M[ m + 8 + r ] += v * z;
+		M[ m + 12 + r ] = at[ r ] - ( M[ m + r ] * rest[ p ] + M[ m + 4 + r ] * rest[ p + 1 ] + M[ m + 8 + r ] * rest[ p + 2 ] );
 
 	}
 

@@ -225,27 +225,55 @@ export class Splash {
 					vUv = vec2( position.x, position.y * 2.0 - 1.0 ); vC = vec3( 0.0 ); gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
 					if ( t < 0.0 || t > 0.9 || p.y < aFrom.y - 0.02 ) return;
 					float dist = distance( p, uCam ), s = aVel.w, ww = max( s, uPixel.x * dist * 0.6 );
-					vC = dropLight( p + vec3( 0.0, 0.2, 0.0 ) ) * 2.6 * min( 1.0, s * s / ( ww * ww ) * 1.6 ) * smoothstep( 0.9, 0.5, t );
+					vC = dropLight( p + vec3( 0.0, 0.2, 0.0 ) ) * 5.5 * min( 1.0, s * s / ( ww * ww ) * 3.0 ) * smoothstep( 0.9, 0.5, t );
 					vec3 d = normalize( v + vec3( 0.0, 1e-3, 0.0 ) ), side = normalize( cross( d, p - uCam ) );
 					gl_Position = projectionMatrix * viewMatrix * vec4( p + d * vUv.y * ( ww + length( v ) * 0.007 ) + side * position.x * ww, 1.0 );
 				}`,
 			// water is clear: a drop is little more than its rim and the light it turns upside down
 			fragmentShader: `varying vec3 vC; varying vec2 vUv; void main() { float r = dot( vUv, vUv ); if ( r >= 1.0 ) discard;
 				float rim = smoothstep( 0.3, 0.8, r ) * smoothstep( 1.0, 0.8, r ), hi = smoothstep( 0.5, 0.0, distance( vUv, vec2( - 0.25, - 0.3 ) ) ); gl_FragColor = vec4( vC * ( 0.07 + 0.30 * rim + 0.85 * hi ), 1.0 ); }` } ) );
-		this.mesh.name = 'rain:splash'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 11; this.mesh.layers.set( 2 ); this.mesh.userData.bake = { skip: true };
-		rain.group.add( this.mesh );
+		this.mesh.name = 'rain:splash';
+		// the sheet a sole presses out of the water: a crown that opens, tears into points and falls back
+		const S = 48, N = 14, at = [], idx = [], c = new THREE.InstancedBufferGeometry();
+		for ( let i = 0; i <= S; i ++ ) for ( let j = 0; j < 3; j ++ ) at.push( i / S, j / 2, 0 );
+		for ( let i = 0; i < S; i ++ ) for ( let j = 0; j < 2; j ++ ) { const a = i * 3 + j, b = a + 3; idx.push( a, b, a + 1, b, b + 1, a + 1 ); }
+		c.setAttribute( 'position', new THREE.Float32BufferAttribute( at, 3 ) ); c.setIndex( idx ); c.instanceCount = N;
+		this.crowns = N; this.nextCrown = 0;
+		this.cFrom = new THREE.InstancedBufferAttribute( new Float32Array( N * 4 ).fill( - 99 ), 4 ).setUsage( THREE.DynamicDrawUsage );
+		this.cPush = new THREE.InstancedBufferAttribute( new Float32Array( N * 4 ), 4 ).setUsage( THREE.DynamicDrawUsage );
+		c.setAttribute( 'aFrom', this.cFrom ); c.setAttribute( 'aPush', this.cPush );
+		this.crown = new THREE.Mesh( c, new THREE.ShaderMaterial( { uniforms: rain.uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+			vertexShader: common + `attribute vec4 aFrom, aPush; varying vec3 vC, vP; // aPush: x, z, strength, seed
+				void main() {
+					float s = aPush.z, t = uTime - aFrom.w, k = t / ( 0.13 + 0.15 * s ), a = position.x * 6.2831853;
+					vC = vec3( 0.0 ); vP = vec3( 0.0 ); gl_Position = vec4( 0.0, 0.0, 2.0, 1.0 );
+					if ( k < 0.0 || k > 1.0 ) return;
+					float tooth = 0.52 + 0.30 * sin( a * 17.0 + aPush.w * 40.0 + 1.6 * sin( a * 5.0 + aPush.w * 9.0 ) ) + 0.18 * sin( a * 6.0 - aPush.w * 23.0 );
+					float ahead = 1.0 + 0.55 * dot( vec2( cos( a ), sin( a ) ), aPush.xy ), r = ( 0.050 + 0.15 * s ) * ( 0.40 + 0.75 * sqrt( k ) ) * ahead;
+					float h = ( 0.020 + 0.105 * s ) * 4.0 * k * ( 1.0 - k ) * mix( 1.0, tooth, smoothstep( 0.0, 0.35, k ) ) * ahead, v = position.y;
+					vec3 p = aFrom.xyz + vec3( cos( a ), 0.0, sin( a ) ) * ( r + v * v * h * 1.1 ) + vec3( 0.0, v * h, 0.0 );
+					vC = dropLight( p + vec3( 0.0, 0.2, 0.0 ) ) * 4.0 * pow( 1.0 - k, 1.3 ); vP = vec3( a, v, k );
+					gl_Position = projectionMatrix * viewMatrix * vec4( p, 1.0 );
+				}`,
+			fragmentShader: `varying vec3 vC, vP; void main() {
+				float rib = 0.5 + 0.5 * sin( vP.x * 41.0 + 2.0 * sin( vP.x * 9.0 ) ), torn = smoothstep( 0.15, 0.75, 0.5 + 0.5 * sin( vP.x * 23.0 + 3.0 * sin( vP.x * 5.0 ) ) + 0.6 - vP.z );
+				gl_FragColor = vec4( vC * torn * ( 0.02 + 0.08 * rib * vP.y + ( 0.10 + 0.34 * rib ) * smoothstep( 0.55, 1.0, vP.y ) ), 1.0 ); }` } ) );
+		this.crown.name = 'rain:crown';
+		for ( const m of [ this.mesh, this.crown ] ) { m.frustumCulled = false; m.renderOrder = 11; m.layers.set( 2 ); m.userData.bake = { skip: true }; rain.group.add( m ); }
 
 	}
 
 	/** x, y, z; strength 0..1; dx, dz: which way the foot pushes the water */
 	burst( x, y, z, strength = 0.5, dx = 0, dz = 0 ) {
 
-		const n = Math.round( 7 + 34 * strength ), t = this.rain.uniforms.uTime.value;
+		const n = Math.round( 10 + 62 * strength ), t = this.rain.uniforms.uTime.value, j = this.nextCrown, l = Math.max( 1, Math.hypot( dx, dz ) );
+		this.cFrom.setXYZW( j, x, y + 0.004, z, t ); this.cPush.setXYZW( j, dx / l, dz / l, strength, Math.random() );
+		this.nextCrown = ( j + 1 ) % this.crowns; this.cFrom.needsUpdate = this.cPush.needsUpdate = true;
 		for ( let i = 0; i < n; i ++ ) {
 
-			const a = ( i + Math.random() ) / n * Math.PI * 2, out = ( 0.35 + 0.95 * Math.random() ) * ( 0.4 + 0.9 * strength ), up = ( 0.5 + 1.5 * Math.random() ) * ( 0.45 + 0.85 * strength ), k = this.next;
+			const a = ( i + Math.random() ) / n * Math.PI * 2, out = ( 0.35 + 0.95 * Math.random() ) * ( 0.4 + 0.9 * strength ), up = ( 0.4 + 1.9 * Math.random() * Math.random() ) * ( 0.5 + 1.15 * strength ), k = this.next;
 			this.from.setXYZW( k, x + Math.cos( a ) * 0.05, y + 0.004, z + Math.sin( a ) * 0.05, t );
-			this.vel.setXYZW( k, Math.cos( a ) * out + dx * 0.4, up, Math.sin( a ) * out + dz * 0.4, 0.0013 + 0.0036 * Math.random() * Math.random() * ( 0.6 + strength ) );
+			this.vel.setXYZW( k, Math.cos( a ) * out + dx * 0.4, up, Math.sin( a ) * out + dz * 0.4, 0.0016 + 0.0060 * Math.random() * Math.random() * ( 0.6 + strength ) );
 			this.next = ( k + 1 ) % this.n;
 
 		}

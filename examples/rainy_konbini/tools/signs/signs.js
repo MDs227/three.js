@@ -369,8 +369,6 @@ def( 'pylon', 1.96, 2.94, 400, 600, ( W, H ) =>
 // pictograms on a 48 grid, centred on 0,0; f = figure, b = the disc behind it (used for cut-outs)
 const ICON = {
 	drink: ( f, b ) => R( - 4, - 17, 8, 4.5, f, 1 ) + P( 'M-3.6-11h7.2v3.4c0 3 4.6 4.4 4.6 9.4v11.4a3 3 0 0 1-3 3h-10.4a3 3 0 0 1-3-3V1.800c0-5 4.600-6.400 4.600-9.400z', f ) + R( - 8.200, 2.6, 16.4, 6.4, b ),
-	bento: ( f, b ) => P( 'M0-14.500c1.900 0 3.500.9 4.600 2.700l10.200 18.300c1.900 3.500-.2 7-4 7h-21.600c-3.800 0-5.900-3.500-4-7l10.200-18.300c1.100-1.800 2.700-2.700 4.600-2.700z', f ) + R( - 5.4, 2.8, 10.8, 10.9, b ),
-	sweets: ( f, b ) => P( 'M-6.600-13h13.200c1.500 0 2.500.8 2.800 2.300l3 16.200h-24.800l3-16.200c.3-1.500 1.300-2.300 2.800-2.300z', f ) + S( 'M-13-3.600h7.800c1.200 0 1 3.600 2.700 3.600s1.500-3.600 2.700-3.600H13', b, 1.9 ) + S( 'M-15.500 10.500h31', f, 2.8, 'stroke-linecap="round"' ),
 	daily: ( f, b ) => P( 'M-8-1a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v12.500a3 3 0 0 1-3 3h-10a3 3 0 0 1-3-3z', f ) + R( - 2.7, - 11, 5.4, 4, f ) + S( 'M-7.500-13.400h9', f, 3.4, 'stroke-linecap="round"' ) + P( 'M0 .6c2.700 3.300 3.900 5 3.900 6.700a3.900 3.900 0 0 1-7.800 0c0-1.700 1.200-3.400 3.900-6.700z', b ),
 	mag: ( f, b ) => P( 'M-1.200-8.700c-3.500-2.500-8.300-3.300-14.300-2.800v20.400c6-.5 10.800.3 14.300 2.800z', f ) + P( 'M1.200-8.700c3.500-2.500 8.300-3.300 14.300-2.800v20.400c-6-.5-10.800.3-14.300 2.800z', f ) + S( 'M4.600-4.600c2.200-.9 4.800-1.300 7.600-1.300M4.600.2c2.200-.9 4.800-1.300 7.600-1.300', b, 1.6 ),
 	snack: ( f, b ) => P( 'M-6.600-4.800l-9-5.200v20l9-5.200zM6.600-4.800l9-5.200v20l-9-5.200z', f, 'stroke-linejoin="round" stroke="' + f + '" stroke-width="1.500"' ) + O( 0, 0, 8.800, b ) + O( 0, 0, 7.300, f ) + S( 'M-3.800 2.200a4.400 4.400 0 0 1 4-6', b, 1.700, 'stroke-linecap="round"' ),
@@ -384,8 +382,6 @@ const aisle = ( key, icon, ja, en ) => def( key, 1.2, 0.32, 300, 80, ( W, H ) =>
 	+ T( 84, 60, 10.5, en, { f: 'maru', w: 700, c: C.teal, tr: 0.16 } ) );
 
 aisle( 'ai_drink', 'drink', 'お飲みもの', 'DRINKS' );
-aisle( 'ai_bento', 'bento', 'お弁当・おにぎり', 'BENTO & ONIGIRI' );
-aisle( 'ai_sweets', 'sweets', 'スイーツ', 'SWEETS' );
 aisle( 'ai_daily', 'daily', '日用品', 'DAILY GOODS' );
 aisle( 'ai_mag', 'mag', '雑誌', 'MAGAZINES' );
 aisle( 'ai_snack', 'snack', 'お菓子', 'SNACKS' );
@@ -430,7 +426,6 @@ const counter = ( key, ja, en ) => def( key, 0.9, 0.2, 260, 58, ( W, H ) => {
 counter( 'sg_register', 'レジ', 'REGISTER' );
 counter( 'sg_hotsnack', 'ホットスナック', 'HOT SNACKS' );
 counter( 'sg_oden', 'おでん', 'ODEN' );
-counter( 'sg_bakery', 'ベーカリー', 'BAKERY' );
 def( 'sg_tobacco', 0.9, 0.2, 260, 58, ( W, H ) =>
 	R( 0, 0, W, H, C.navy ) + T( 20, 38, 27, 'たばこ', { f: 'maru', w: 900, k: 0.5, tr: 0.05, c: C.ivory } )
 	+ R( 116, 14, 1, 30, C.ivory, 0, 'opacity=".4"' )
@@ -616,36 +611,192 @@ def( 'st_door', 0.7, 0.16, 298, 68, ( W, H ) =>
 
 def( 'st_band', 1.0, 0.14, 48, 56, W => lines3( 0, 8, W, [ 11, 5, 11 ], 7 ), { alpha: true } );
 
-// ---------------------------------------------------------------- shelf edge strips
+// ---------------------------------------------------------------- sheets of small prints
 
-/** eight paper labels on a rail; items: [ name, price, tag ] */
-const strip = ( key, col, items ) => def( key, 1.0, 0.042, 1000, 42, ( W, H ) => {
+/**
+ * Many small prints on one sheet, one unit = 1 mm. rows: lists of columns, a column is one print or a stack of them,
+ * a print is [ key, width, height, draw( w, h ), ground, more ]. In the game's table every print has its own key.
+ */
+function sheet( key, rows ) {
 
-	const r = random( key.length * 31 + key.charCodeAt( 3 ) );
-	let out = R( 0, 0, W, H, '#c6c9c6' ) + R( 0, 0, W, 2, '#dfe1dd' ) + R( 0, H - 2, W, 2, '#a9adaa' );
-	items.forEach( ( [ ja, yen, tag ], i ) => {
+	const gap = 4, all = [];
+	let W = 0, H = 0;
+	for ( const row of rows ) {
 
-		const x = i * 125 + 3, w = 119;
-		let bars = '';
-		for ( let b = x + 8; b < x + 35; ) { const q = r() < 0.3 ? 1.5 : 0.75; bars += `M${ b } 26.500h${ q }v8.500h-${ q }z`; b += q + ( r() < 0.35 ? 1.75 : 1 ); }
-		out += R( x, 3, w, 35, tag === 'reco' ? '#f6e2a6' : C.paper, 1 ) + R( x, 3, 3, 35, tag === 'new' ? C.red : col )
-			+ T( x + 8, 15.500, 10, ja, { f: 'noto', w: 700, c: C.ink, k: 0.5 } )
-			+ P( bars, C.ink )
-			+ ( tag === 'new' ? R( x + w - 19, 5.500, 16, 11, C.red, 1 ) + T( x + w - 11, 14.500, 9.5, '新', { a: 'm', f: 'noto', w: 700, c: C.paper } ) : '' )
-			+ T( x + w - 5, 35.500, 7.5, '税込', { a: 'e', f: 'noto', w: 700, c: C.ink, k: 0.3 } )
-			+ T( x + w - 23, 35.500, 22, String( yen ), { a: 'e', w: 900, c: C.ink, tr: - 0.01 } )
-			+ T( x + w - 25 - wide( 22, String( yen ), { w: 900, tr: - 0.01 } ), 35.500, 13, '¥', { a: 'e', w: 900, c: C.ink } );
+		let x = 0, high = 0;
+		for ( const col of row.map( c => Array.isArray( c[ 0 ] ) ? c : [ c ] ) ) {
 
-	} );
-	return out;
+			let y = 0;
+			for ( const p of col ) { all.push( [ x, H + y, ...p ] ); y += p[ 2 ] + gap; }
+			x += Math.max( ...col.map( p => p[ 1 ] ) ) + gap;
+			high = Math.max( high, y );
 
-} );
+		}
 
-strip( 'pl_snack', C.gold, [ [ 'ポテトチップス', 148 ], [ 'えびせん', 138 ], [ 'わさび豆', 128 ], [ '柿の種', 158, 'reco' ], [ 'ももグミ', 128 ], [ 'ミニクッキー', 148 ], [ 'ミックスナッツ', 238 ], [ '渋皮栗チョコ', 178, 'new' ] ] );
-strip( 'pl_noodle', C.red, [ [ '醤油らーめん', 198 ], [ '味噌らーめん', 198, 'reco' ], [ '塩らーめん', 198 ], [ 'とんこつらーめん', 208 ], [ 'カレーうどん', 208 ], [ 'きつねうどん', 198 ], [ '天ぷらそば', 208 ], [ '焼きそば', 198 ] ] );
-strip( 'pl_drink', C.teal, [ [ '緑茶 500ml', 138, 'reco' ], [ '濃い緑茶', 138 ], [ '麦茶', 138 ], [ '烏龍茶', 138 ], [ 'つきの水', 110 ], [ 'よる珈琲', 160 ], [ 'ロイヤルミルクティー', 168 ], [ 'レモンソーダ', 148 ] ] );
-strip( 'pl_daily', C.navy, [ [ 'ねこ缶（まぐろ）', 158, 'reco' ], [ '薬用ハミガキ', 298 ], [ '救急ばんそうこう', 258 ], [ '貼るカイロ', 98 ], [ '単3乾電池 4本', 398 ], [ 'やわらかティッシュ', 178 ], [ '歯ブラシ', 198 ], [ 'ビニール傘', 550 ] ] );
-strip( 'pl_chill', C.teal, [ [ '鮭おにぎり', 150, 'reco' ], [ 'ツナマヨネーズ', 150 ], [ '梅おにぎり', 130 ], [ 'たまごサンド', 298 ], [ 'からあげ弁当', 498 ], [ 'ざるそば', 438 ], [ 'とろけるプリン', 198, 'new' ], [ 'シュークリーム', 168 ] ] );
+		W = Math.max( W, x - gap );
+		H += high;
+
+	}
+
+	H -= gap;
+	const parts = Object.fromEntries( all.map( ( [ x, y, k, w, h, , , more ] ) => [ k, { at: [ x, y, w, h ], ...more } ] ) );
+	def( key, W / 1000, H / 1000, W, H, () => R( 0, 0, W, H, C.paper ) + all.map( ( [ x, y, , w, h, draw, ground = C.paper ] ) => {
+
+		const from = log.length, body = draw( w, h );
+		for ( const q of log.slice( from ) ) q.lim = [ w, h ];
+		return R( x - gap / 2, y - gap / 2, w + gap, h + gap, ground ) + `<svg x="${ x }" y="${ y }" width="${ w }" height="${ h }">${ R( 0, 0, w, h, ground ) }${ body }</svg>`;
+
+	} ).join( '' ), { parts } );
+
+}
+
+/** size at which a line fills no more than max */
+const fit = ( size, str, max, o ) => Math.min( size, size * max / wide( size, str, o ) );
+const line = ( list, n ) => list.reduce( ( rows, v, i ) => { if ( i % n ) rows[ rows.length - 1 ].push( v ); else rows.push( [ v ] ); return rows; }, [] );
+
+// Shelf labels: name above, price below. The game sets the two halves one over the other, under the goods they belong to.
+const GOODS = {
+	chips_salt: [ 'ポテトチップス うすしお', 148 ], chips_nori: [ 'ポテトチップス のり塩', 148 ], ebisen: [ 'えびせん', 138 ], popcorn: [ 'ポップコーン', 128 ],
+	kakinotane: [ '柿の種', 158 ], satsumaimo: [ 'さつまいもスティック', 168 ], noriten: [ 'のり天', 178 ], wasabi: [ 'わさび豆', 128 ],
+	caramel_corn: [ 'キャラメルコーン', 138 ], almond_choco: [ 'アーモンドチョコレート', 198 ], peach_gummy: [ 'ももグミ', 128 ], marshmallow: [ 'ふわふわマシュマロ', 148 ],
+	atarime: [ 'あたりめ', 298 ], cookie: [ 'ミニクッキー', 148 ], nuts: [ 'ミックスナッツ', 238 ], lemon_candy: [ 'はちみつレモンのど飴', 198 ],
+	choco_milk: [ 'ミルクチョコレート', 158 ], choco_bitter: [ 'ビターチョコレート', 158 ], biscuit_almond: [ 'アーモンドビスケット', 178 ], cookie_butter: [ 'バタークッキー', 178 ],
+	biscuit_matcha: [ '抹茶ビスケット', 178 ], caramel: [ 'やわらかキャラメル', 128 ], cereal: [ 'シリアルバー', 168 ], miso: [ 'おみそ汁 3食', 198 ],
+	curry: [ 'こだわりのカレールウ', 258 ], blacktea: [ '紅茶 20袋', 298 ], kairo: [ 'カイロ 10個', 398 ], bandage: [ '救急ばんそうこう', 258 ],
+	toothpaste: [ '薬用ハミガキ', 298 ], battery: [ '単3乾電池 4本', 398 ], tissue: [ 'やわらかティッシュ', 178 ], medicine: [ '総合かぜ薬 24錠', 980 ],
+	cup_shoyu: [ '醤油らーめん', 198 ], cup_miso: [ '味噌らーめん', 198 ], cup_shio: [ '塩らーめん', 198 ], cup_tonkotsu: [ 'とんこつらーめん', 208 ],
+	cup_curry: [ 'カレーうどん', 208 ], cup_kitsune: [ 'きつねうどん', 198 ], cup_tempura: [ '天ぷらそば', 208 ], cup_yakisoba: [ '焼きそば', 198 ],
+	greentea: [ '緑茶 500ml', 138 ], greentea_strong: [ '濃い緑茶 500ml', 138 ], mugicha: [ '麦茶 500ml', 138 ], oolong: [ '烏龍茶 500ml', 138 ],
+	jasmine: [ 'ジャスミン茶 500ml', 138 ], water: [ 'つきの水 500ml', 110 ], lemonwater: [ 'レモンウォーター', 128 ], coldbrew: [ 'よる珈琲 無糖', 160 ],
+	milktea: [ 'ミルクティー', 158 ], royalmilktea: [ 'ロイヤルミルクティー', 168 ], sports: [ 'スポーツドリンク', 148 ], peach: [ 'ピーチウォーター', 138 ],
+	orange: [ 'オレンジ 果汁100%', 168 ], lemonsoda: [ 'レモンソーダ', 148 ], grape: [ 'ぶどうソーダ', 148 ],
+	can_black: [ 'よる珈琲 ブラック', 128 ], can_aulait: [ 'カフェオレ', 128 ], can_cocoa: [ '月のココア', 128 ], can_corn: [ 'コーンスープ', 138 ],
+	can_lemon: [ 'レモンサワー', 168 ], can_tomato: [ 'トマトジュース', 128 ], can_ginger: [ 'ジンジャーエール', 128 ], can_azuki: [ '月見のあずき', 138 ],
+	onigiri_sake: [ '鮭おにぎり', 150 ], onigiri_tuna: [ 'ツナマヨネーズ', 150 ], onigiri_ume: [ '梅おにぎり', 130 ], onigiri_kombu: [ '昆布おにぎり', 130 ],
+	sand_egg: [ 'たまごサンド', 298 ], sand_ham: [ 'ハムレタスサンド', 298 ], sand_fruit: [ 'フルーツサンド', 328 ], salad: [ 'ポテトサラダ', 198 ],
+	bento_karaage: [ 'からあげ弁当', 498 ], bento_sake: [ '焼き鮭幕の内', 498 ], bento_hamburg: [ 'ハンバーグ弁当', 498 ], soba: [ 'ざるそば', 438 ],
+	pudding: [ 'とろけるプリン', 198 ], parfait: [ 'いちごパフェ', 298 ], choux: [ 'シュークリーム', 168 ], rollcake: [ 'チョコロールケーキ', 298 ],
+	catfood: [ 'ねこ缶（まぐろ）', 158 ], umbrella: [ 'ビニール傘', 550 ],
+	nikuman: [ '肉まん', 180 ], anman: [ 'あんまん', 150 ], pizaman: [ 'ピザまん', 170 ],
+	karaage: [ 'からあげ棒', 180 ], korokke: [ 'コロッケ', 110 ], amerikan: [ 'アメリカンドッグ', 130 ],
+	daikon: [ '大根', 110 ], tamago: [ '玉子', 120 ], konnyaku: [ 'こんにゃく', 110 ], chikuwa: [ 'ちくわ', 120 ], hanpen: [ 'はんぺん', 130 ], kombu: [ '結び昆布', 110 ], gyusuji: [ '牛すじ串', 160 ]
+};
+
+const goodsName = str => ( w, h ) => {
+
+	const o = { f: 'noto', w: 700, c: C.ink, k: 0.5 };
+	return R( 0, 0, 3.5, h, C.navy ) + T( 8, 12.6, fit( 11.5, str, w - 13, o ), str, o );
+
+};
+
+const goodsPrice = yen => ( w, h ) => {
+
+	const r = random( yen ), o = { w: 900, tr: - 0.01, c: C.ink };
+	let bars = '';
+	for ( let b = 9; b < 36; ) { const q = r() < 0.3 ? 1.6 : 0.8; bars += `M${ n( b ) } 3h${ q }v10h-${ q }z`; b += q + ( r() < 0.35 ? 1.9 : 1.1 ); }
+	const x = w - 21 - wide( 21, String( yen ), o );
+	return R( 0, 0, 3.5, h, C.navy ) + P( bars, C.ink ) + T( w - 4, 16.5, 7.5, '税込', { a: 'e', f: 'noto', w: 700, c: C.ink, k: 0.3 } )
+		+ T( w - 21, 16.5, 21, String( yen ), { ...o, a: 'e' } ) + T( x - 1.5, 16.5, 13, '¥', { ...o, a: 'e' } );
+
+};
+
+sheet( 'sh_shelf', [
+	...line( Object.entries( GOODS ).map( ( [ key, [ str, yen ] ] ) => [ 'pt_' + key, 100, 16, goodsName( str ), C.paper, { yen } ] ), 5 ),
+	...line( [ ...new Set( Object.values( GOODS ).map( g => g[ 1 ] ) ) ].sort( ( a, b ) => a - b ).map( yen => [ 'py_' + yen, 100, 20, goodsPrice( yen ) ] ), 5 )
+] );
+
+// Cigarettes, all invented: ground, second colour, emblem. The lower part of a pack carries the health warning.
+const PACKS = [
+	[ 'TSUKUYO', '#21406f', '#e9c46a', 'moon' ], [ 'YOAKE', '#f3efe4', '#b8433a', 'sun' ], [ 'KASUMI', '#86a9ad', '#f3efe4', 'band' ], [ 'NAGI', '#dbe6ea', '#2f6f8f', 'wave' ],
+	[ 'ROKUJO', '#74232d', '#e2c98a', 'crest' ], [ 'SHIOJI', '#f3efe4', '#21406f', 'stripe' ], [ 'AKATSUKI', '#2b2f36', '#d07c50', 'sun' ], [ 'ASAGIRI', '#e6ede2', '#5f8f74', 'band' ],
+	[ 'TOMOSHIBI', '#c39f55', '#3b2a1c', 'crest' ], [ 'KOKEDERA', '#2f5a45', '#dfe3cf', 'stripe' ], [ 'RIN', '#fbfaf6', '#8d9296', 'ring' ], [ 'OKITSU', '#3f7f8c', '#f3efe4', 'wave' ],
+	[ 'BENIYA', '#b8433a', '#f6f2e7', 'chevron' ], [ 'KOYOI', '#403a5c', '#cfc3e6', 'moon' ], [ 'TOBARI', '#16181b', '#b9a979', 'crest' ], [ 'SEIRAN', '#c3d3e2', '#21406f', 'chevron' ]
+];
+const EMBLEM = {
+	moon: ( c, g ) => O( 27.5, 34, 11, c ) + O( 31.5, 31, 9.5, g ),
+	sun: c => O( 27.5, 37, 8.5, c ) + S( 'M9 47h37', c, 2 ),
+	band: c => R( 0, 24, 55, 15, c ) + R( 0, 42, 55, 2, c ),
+	wave: c => P( 'M0 34c9-9 17-9 27 0s19 8 28 0v19H0z', c ),
+	crest: ( c, g ) => P( 'M27.500 22l11 5v10c0 7-6 11-11 13-5-2-11-6-11-13V27z', c ) + P( 'M27.500 28l5.500 8-5.500 8-5.500-8z', g ),
+	stripe: c => R( 8, 18, 6, 35, c ) + R( 17, 18, 2, 35, c ) + O( 36, 35, 7.5, c ),
+	ring: c => S( 'M16 35a11.500 11.500 0 1 0 23 0a11.500 11.500 0 1 0 -23 0', c, 3 ),
+	chevron: c => P( 'M0 25L27.500 41L55 25V37L27.500 53L0 37z', c )
+};
+const pack = ( [ name, ground, c, art ] ) => ( w, h ) => EMBLEM[ art ]( c, ground ) + T( w / 2, 13.5, fit( 9.5, name, 43, { f: 'maru', w: 900 } ), name, { a: 'm', f: 'maru', w: 900, c } )
+	+ R( 0, 19, w, 0.9, '#000', 0, 'opacity=".28"' ) + R( 0, 54, w, h - 54, '#efeee8' ) + R( 0, 54, w, 1, '#3a3f45' )
+	+ [ 60, 66, 72, 78 ].map( ( y, i ) => R( 6, y, i === 3 ? 27 : 43, 2.6, '#5b6066' ) ).join( '' );
+
+sheet( 'sh_tobacco', [
+	...line( PACKS.map( ( p, i ) => [ 'pk_' + i, 55, 88, pack( p ), p[ 1 ] ] ), 8 ),
+	[ ...'0123456789' ].map( d => [ 'no_' + d, 12, 16, w => T( w / 2, 14, 17, d, { a: 'm', w: 900, c: C.ink } ), '#fdfcf8' ] )
+] );
+
+// ---- cash machine
+
+const cardIcon = ( x, y, k, c, b ) => G( `translate(${ x } ${ y }) scale(${ k })`, R( - 12, - 8, 24, 16, c, 2 ), R( - 12, - 4.6, 24, 3.6, b ), R( - 9, 2.6, 8, 2, b ) );
+const slipIcon = ( x, y, k, c, b ) => G( `translate(${ x } ${ y }) scale(${ k })`, P( 'M-7-10h14v19l-2.300-2-2.300 2-2.400-2-2.400 2-2.300-2-2.300 2z', c ), R( - 4.5, - 6.5, 9, 1.6, b ), R( - 4.5, - 3, 9, 1.6, b ), R( - 4.5, 0.500, 5, 1.6, b ) );
+const noteIcon = ( x, y, k, c, b ) => G( `translate(${ x } ${ y }) scale(${ k })`, R( - 13, - 7, 26, 14, c, 1 ), O( 0, 0, 4, b ), R( - 10.500, - 4.500, 3, 9, b ), R( 7.500, - 4.500, 3, 9, b ) );
+const coinIcon = ( x, y, k, c, b ) => G( `translate(${ x } ${ y }) scale(${ k })`, O( - 4, 1, 7.500, c ), O( - 4, 1, 5.500, b ), O( - 4, 1, 4, c ), O( 6, - 2, 6, c ), O( 6, - 2, 4.200, b ), O( 6, - 2, 1.500, c ) );
+/** pictogram and word on navy, for a slot */
+const slot = ( icon, ja, en ) => ( w, h ) => icon( 19, h / 2, 1, C.ivory, C.navy ) + T( 40, 18, 14, ja, { w: 900, c: C.ivory, tr: 0.04 } ) + T( 40.500, 26, 5.500, en, { w: 700, c: C.gold, tr: 0.12 } );
+const cap = ( str, c, size = 11 ) => ( w, h ) => T( w / 2, h / 2 + size * 0.38, size, str, { a: 'm', w: 900, c, k: 0.4 } );
+
+sheet( 'sh_atm', [
+	[ [ 'at_guide', 360, 128, ( W, H ) => {
+
+		const cards = [ [ '銀行', C.navy ], [ '信用金庫', C.teal ], [ '信用組合', C.gold ], [ 'クレジット', C.red ] ];
+		return T( 14, 27, 20, 'ご利用案内', { f: 'maru', w: 900, k: 0.6, tr: 0.04 } ) + R( 216, 9, 130, 23, C.navy, 11.5 ) + T( 281, 25.5, 13.5, '24時間・年中無休', { a: 'm', w: 900, c: C.ivory, k: 0.5 } )
+			+ R( 14, 39, W - 28, 1, C.navy, 0, 'opacity=".45"' )
+			+ T( 14, 57, 10.5, 'お取り扱い', { w: 700, c: C.teal } ) + T( 14, 76, 14, 'お引き出し・お預け入れ', { w: 700, c: C.ink, k: 0.6 } ) + T( 14, 95, 14, '残高照会・お振り込み', { w: 700, c: C.ink, k: 0.6 } )
+			+ T( 188, 57, 10.5, 'ご利用いただけるカード', { w: 700, c: C.teal } )
+			+ cards.map( ( [ t, c ], i ) => cardIcon( 204 + i * 42, 75, 1.35, c, C.ivory ) + T( 204 + i * 42, 97, 8, t, { a: 'm', w: 700, c: C.ink, k: 0.5 } ) ).join( '' )
+			+ R( 0, 105, W, H - 105, C.sand ) + T( 14, 120, 9.5, 'お取引には、所定の手数料がかかる場合があります。', { w: 500, c: C.ink, k: 0.5 } );
+
+	}, C.ivory ] ],
+	[ [ 'at_fraud', 204, 54, () => P( 'M29 8l21 38H8z', C.ink, 'stroke-linejoin="round" stroke="' + C.ink + '" stroke-width="3"' ) + R( 27, 20, 4, 14, C.gold, 1 ) + O( 29, 40, 2.500, C.gold )
+		+ T( 58, 25, 18.5, '振り込め詐欺に', { w: 900, c: C.ink, k: 0.5 } ) + T( 58, 46, 18.5, 'ご注意ください', { w: 900, c: C.red, k: 0.5 } ), C.gold ],
+	[ 'at_refund', 152, 54, W => T( W / 2, 24, 14.5, 'ATMで、還付金は', { a: 'm', w: 900, c: C.red, k: 0.5 } ) + T( W / 2, 43, 14.5, '受け取れません。', { a: 'm', w: 900, c: C.red, k: 0.5 } ) ] ],
+	[ [ 'at_card', 87, 32, slot( cardIcon, 'カード', 'CARD' ), C.navy ], [ 'at_slip', 87, 32, slot( slipIcon, '明細票', 'RECEIPT' ), C.navy ], [ 'at_note', 87, 32, slot( noteIcon, '紙幣', 'NOTES' ), C.navy ], [ 'at_coin', 87, 32, slot( coinIcon, '硬貨', 'COINS' ), C.navy ] ],
+	[ [ 'at_phone', 100, 36, W => T( W / 2, 15, 10, 'お困りのときは', { a: 'm', w: 700, c: C.ink } ) + T( W / 2, 29, 10, '受話器をお取りください', { a: 'm', w: 900, k: 0.65 } ) ],
+		[ [ 'at_no', 88, 16, W => T( W / 2, 11.5, 9, '管理番号 0417', { a: 'm', w: 700, c: C.ink } ), '#d5d7d5' ], [ 'at_maker', 88, 16, W => T( W / 2, 11.5, 8.5, 'TSUKIMI DENKI', { a: 'm', f: 'maru', w: 700, c: '#6f767c', tr: 0.12 } ), '#d5d7d5' ] ],
+		[ 'at_redo', 32, 18, cap( '訂正', C.ink ), '#e6c04c' ], [ 'at_stop', 32, 18, cap( '取消', '#fff' ), '#b8433a' ], [ 'at_ok', 32, 18, cap( '確認', '#fff' ), '#3f8a5f' ] ]
+] );
+
+// ---- copier, till, steamer, magazine rack
+
+const coins = [ [ 10, '#b0713f' ], [ 50, '#c9cdd0' ], [ 100, '#c9cdd0' ], [ 500, '#cdb873' ] ];
+
+sheet( 'sh_machines', [
+	[ [ 'cp_price', 112, 150, W => {
+
+		const row = ( y, ja, yen ) => T( 9, y, 10.5, ja, { w: 700, c: C.ink, k: 0.5 } ) + T( W - 9, y, 13, yen + '円', { a: 'e', w: 900, k: 0.4 } ) + R( 9, y + 5, W - 18, 0.8, C.line );
+		return R( 0, 0, W, 27, C.teal ) + T( W / 2, 19, 14, 'ご利用料金', { a: 'm', w: 900, c: C.paper, tr: 0.06 } )
+			+ row( 45, 'コピー 白黒', 10 ) + row( 64, 'コピー カラー', 50 ) + row( 83, 'プリント', 20 ) + row( 102, '写真プリント', 30 ) + row( 121, 'スキャン', 30 )
+			+ T( W / 2, 141, 9.5, 'おつりが出ます', { a: 'm', w: 700, c: C.red } );
+
+	} ],
+	[ 'cp_page', 74, 104, () => R( 9, 10, 40, 5, '#3a3f45' ) + [ 22, 27, 32, 37, 42 ].map( ( y, i ) => R( 9, y, i === 4 ? 30 : 56, 1.6, '#9a9fa3' ) ).join( '' ) + R( 9, 50, 26, 20, '#b9c4c6' ) + P( 'M11 68l8-10 5 5 4-4 5 9z', '#8fa0a3' )
+		+ [ 51, 56, 61, 66 ].map( y => R( 39, y, 26, 1.6, '#9a9fa3' ) ).join( '' ) + [ 77, 82, 87, 92 ].map( ( y, i ) => R( 9, y, i === 3 ? 22 : 56, 1.6, '#9a9fa3' ) ).join( '' ), '#fdfdfb' ],
+	[ 'tl_slip', 58, 104, W => {
+
+		const o = { f: 'noto', w: 500, c: C.ink, k: 0.5 }, row = ( y, a, b, size = 6 ) => T( 5, y, size, a, o ) + T( W - 5, y, size, '¥' + b, { ...o, a: 'e' } );
+		return crescent( W / 2, 10, 7, C.ink ) + T( W / 2, 23, 7, NAME, { ...BRAND, a: 'm', c: C.ink } ) + T( W / 2, 31, 5, '月見台二丁目店', { ...o, a: 'm' } ) + T( 5, 40, 5, '10月9日（木） 23:12', o )
+			+ row( 51, 'おでん 大根', 110 ) + row( 59, 'おでん 玉子', 120 ) + row( 67, '緑茶 500ml', 138 ) + R( 5, 70, W - 10, 0.6, C.ink )
+			+ T( 5, 80, 8.5, '合計', { ...o, w: 900 } ) + T( W - 5, 80, 8.5, '¥368', { ...o, w: 900, a: 'e' } ) + row( 88, 'お預り', 500, 5.5 ) + row( 95, 'お釣り', 132, 5.5 );
+
+	}, '#fdfdfb' ],
+	[ [ 'tl_tap', 66, 66, W => [ 8, 14, 20 ].map( r => S( `M${ 24 + r * 0.8 } ${ 24 - r * 0.62 }A${ r } ${ r } 0 0 1 ${ 24 + r * 0.8 } ${ 24 + r * 0.62 }`, C.ivory, 2.600, 'stroke-linecap="round"' ) ).join( '' ) + cardIcon( 19, 24, 0.8, C.gold, C.deep )
+		+ T( W / 2, 47, 7.5, 'カード・電子マネー', { a: 'm', w: 700, c: C.ivory, k: 0.7 } ) + T( W / 2, 58, 7.5, 'タッチしてください', { a: 'm', w: 700, c: C.gold, k: 0.6 } ), C.deep ],
+	[ 'cp_zero', 66, 20, W => T( W - 6, 16, 14, '0円', { a: 'e', w: 700, c: '#f0b45a' } ) + T( 6, 13, 7, '投入', { w: 700, c: '#a9793a' } ), '#17191c' ],
+	[ 'tl_temp', 66, 20, W => T( W / 2, 16, 15, '85℃', { a: 'm', w: 700, c: '#ff6a4a', tr: 0.06 } ), '#17191c' ],
+	[ 'cp_return', 66, 18, cap( '返却', C.ink ) ] ],
+	[ [ 'cp_a4', 36, 20, cap( 'A4', C.ink, 14 ) ], [ 'cp_a3', 36, 20, cap( 'A3', C.ink, 14 ) ], [ 'cp_b4', 36, 20, cap( 'B4', C.ink, 14 ) ], [ 'cp_b5', 36, 20, cap( 'B5', C.ink, 14 ) ] ] ],
+	[ [ 'cp_orig', 190, 22, W => T( W / 2, 15.5, 12, '原稿の取り忘れにご注意ください', { a: 'm', w: 700, c: C.ink, k: 0.6 } ), C.gold ], [ 'cp_coin', 100, 22, () => coins.map( ( [ v, c ], i ) => O( 14 + i * 24, 11, 9.500, c ) + ( v === 50 ? O( 14 + i * 24, 11, 2.4, C.paper ) + T( 14 + i * 24, 7.600, 5, '50', { a: 'm', w: 900, c: C.ink } ) : T( 14 + i * 24, 14, 8.5, String( v ), { a: 'm', w: 900, c: C.ink, tr: - 0.02 } ) ) ).join( '' ) ],
+		[ 'cp_usb', 66, 22, cap( 'USB・SD', C.paper, 10.5 ), '#3a3f45' ] ],
+	[ [ 'tl_pay', 150, 26, () => T( 12, 18, 14, 'お会計はこちら', { f: 'maru', w: 900, c: C.ivory, k: 0.6 } ) + P( 'M130 6v14l12-7z', C.gold ), C.navy ], [ 'tl_change', 60, 26, cap( 'おつり', C.paper, 13 ), C.teal ],
+		[ 'tl_bag', 146, 26, W => T( W / 2, 18, 11.5, 'レジ袋は有料です 1枚3円', { a: 'm', w: 700, c: C.ink, k: 0.6 } ) ] ],
+	...line( [ '週刊誌', 'ファッション', '暮らし・料理', '旅・おでかけ', '車・カメラ', '趣味', 'ビジネス', 'コミック' ].map( ( ja, i ) => [ 'mg_' + i, 89, 20, W => T( W / 2, 14.5, 12, ja, { a: 'm', f: 'maru', w: 900, c: C.ivory, k: 0.6 } ), C.navy ] ), 4 )
+] );
 
 // ---------------------------------------------------------------- hand-lettered cards
 
@@ -730,10 +881,6 @@ def( 'lb_age', 0.3, 0.12, 165, 66, ( W, H ) =>
 	R( 0, 0, W, H, C.paper ) + box( 0, 0, W, H, C.navy, 2 )
 	+ O( 30, 33, 20, C.navy ) + T( 30, 37.500, 19, '20', { a: 'm', w: 900, c: C.ivory } ) + T( 30, 47, 7.5, '歳から', { a: 'm', w: 700, c: C.ivory } )
 	+ T( 58, 29, 16.5, 'お酒・たばこ', { w: 900, k: 0.6 } ) + T( 58.5, 48, 10.5, '年齢確認のお願い', { w: 700, c: C.ink, k: 0.5, tr: 0.02 } ) );
-
-def( 'nametag', 0.07, 0.03, 112, 48, ( W, H ) =>
-	R( 0, 0, W, H, '#fdfcf8' ) + R( 0, 0, W, 13, C.navy ) + crescent( 11, 6.500, 6 ) + T( 20, 9.800, 8, NAME, { ...BRAND, tr: 0.14, c: C.ivory } )
-	+ T( W / 2, 37, 21, 'みなと', { a: 'm', f: 'maru', w: 700, c: C.ink, tr: 0.12 } ) );
 
 def( 'clock', 0.32, 0.32, 150, 150, () => {
 
@@ -1018,12 +1165,6 @@ def( 'p_sign', 0.56, 0.76, 224, 304, ( W, H ) =>
 	+ R( 22, 242, 180, 42, C.navy, 4 ) + T( 112, 272, 27, '30分まで', { a: 'm', w: 900, c: C.gold, k: 0.5, tr: 0.04 } )
 	+ weather( W, H, 53, 0.06 ) );
 
-def( 'lb_apt', 0.9, 0.24, 300, 80, ( W, H ) =>
-	R( 0, 0, W, H, '#37403f' ) + box( 4, 4, W - 8, H - 8, '#b9a979', 1.5 )
-	+ T( 150, 52, 36, 'コーポ月見', { a: 'm', f: 'antique', w: 400, k: 0.45, tr: 0.14, c: '#e9e2c8' } )
-	+ T( 150, 68, 8, 'CORPO TSUKIMI', { a: 'm', f: 'maru', w: 700, tr: 0.35, c: '#b9a979' } )
-	+ weather( W, H, 61, 0.03 ) );
-
 def( 'lb_smoke', 0.4, 0.2, 170, 85, ( W, H ) =>
 	R( 0, 0, W, H, C.paper ) + box( 4, 4, W - 8, H - 8, C.navy, 1.2, 3 )
 	+ G( 'translate(35 48)', R( - 19, 0, 29, 8, C.navy, 1 ) + R( 12, 0, 3, 8, C.navy ) + R( 17, 0, 3, 8, C.navy ) + S( 'M16-5c0-7-11-5-11-13s6-5 6-10M22-5c0-9-7-9-7-15', C.teal, 2.4, 'stroke-linecap="round"' ) )
@@ -1084,8 +1225,6 @@ def( 'notice', 0.9, 0.6, 390, 260, ( W, H ) => {
 
 } );
 
-def( 'white', 0.1, 0.1, 8, 8, () => R( 0, 0, 8, 8, '#fff' ) );
-
 // ---------------------------------------------------------------- page
 
 export async function init( { fonts, photos } ) {
@@ -1097,13 +1236,13 @@ export async function init( { fonts, photos } ) {
 // Atlas density of signs that are small or far away in the game: they are drawn at the size given in def()
 // and rendered down by this factor, so that everything fits one 2048 sheet.
 const DENSITY = {
-	pylon: 0.82, pl_snack: 0.82, pl_noodle: 0.82, pl_drink: 0.82, pl_daily: 0.82, pl_chill: 0.82,
+	sh_shelf: 0.8, sh_tobacco: 0.6, sh_atm: 0.8, sh_machines: 0.8, pylon: 0.82,
 	hd_fridge: 0.86, sc_atm: 0.85, notice: 0.86, bs_table: 0.78, p_sign: 0.76, rd_manhole: 0.8, rd_tomare: 0.88, clock: 0.8, lb_wet: 0.82, dp_1: 0.92, dp_2: 0.92
 };
 
 const size = key => SIGNS[ key ].px.map( v => Math.round( v * ( DENSITY[ key ] || 1 ) ) );
 
-export const list = () => Object.entries( SIGNS ).map( ( [ key, s ] ) => ( { key, m: s.m, px: size( key ), alpha: s.alpha, bleed: s.bleed || false } ) );
+export const list = () => Object.entries( SIGNS ).map( ( [ key, s ] ) => ( { key, m: s.m, px: size( key ), alpha: s.alpha, unit: s.px, parts: s.parts } ) );
 
 /** svg markup of one sign, and the texts whose ink leaves the sheet */
 export function render( key ) {
@@ -1111,7 +1250,7 @@ export function render( key ) {
 	const s = SIGNS[ key ], [ W, H ] = s.px;
 	log.length = 0;
 	const body = s.draw( W, H ), [ pw, ph ] = size( key );
-	const out = log.filter( q => q.box[ 0 ] < 0 || q.box[ 1 ] < 0 || q.box[ 2 ] > W || q.box[ 3 ] > H ).map( q => q.str );
+	const out = log.filter( ( { box, lim: [ w, h ] = [ W, H ] } ) => box[ 0 ] < 0 || box[ 1 ] < 0 || box[ 2 ] > w || box[ 3 ] > h ).map( q => q.str );
 	return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${ pw }" height="${ ph }" viewBox="0 0 ${ W } ${ H }" preserveAspectRatio="none" text-rendering="geometricPrecision" style="display:block;font-kerning:normal">${ body }</svg>`, W: pw, H: ph, out, texts: log.map( q => q.str ) };
 
 }

@@ -417,6 +417,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 [data-keys]:not([data-bars]):not([data-device="touch"]) .sub { padding-bottom: calc(var(--sab) + 78px); }
 
 .say { display: flex; align-items: flex-end; justify-content: center; padding: 25vh var(--right) 0 var(--left); overflow-y: auto; background: radial-gradient(64% 62% at 34% 104%, rgba(7, 12, 20, .9), rgba(7, 12, 20, .74) 48%, rgba(7, 12, 20, .3) 76%, rgba(7, 12, 20, 0)), linear-gradient(0deg, rgba(7, 12, 20, .5), rgba(7, 12, 20, 0) 38%); cursor: default; }
+@media (min-aspect-ratio: 5/4) { .say { background: radial-gradient(44% 64% at 31% 106%, rgba(7, 12, 20, .92), rgba(7, 12, 20, .72) 46%, rgba(7, 12, 20, .26) 76%, rgba(7, 12, 20, 0)); } } /* the picture beside the words stays clear */
 .say-box { position: relative; width: 100%; max-width: 44rem; margin-top: auto; padding: 0 2rem calc(var(--sab) + clamp(30px, 8vh, 84px)) 0; min-height: clamp(150px, 31vh, 300px); }
 .say .who { min-height: 1.6em; color: var(--gold); font-size: .9375rem; line-height: 1.6; letter-spacing: .08em; margin-bottom: .3rem; }
 .say-box { text-shadow: 0 0 8px var(--night), 0 0 3px var(--night); }
@@ -1022,7 +1023,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 #ui .pad-key.act .s { font-size: .75rem; }
 
 [data-device="touch"]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 192px); background: none; text-shadow: 0 0 7px var(--night), 0 0 3px var(--night), 0 0 14px var(--night); } /* above stick and keys */
-[data-device="touch"][data-keys]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 230px); }
+[data-device="touch"][data-keys]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 250px); }
 [data-device="touch"] .controls { bottom: calc(var(--sab) + 182px); background: none; text-shadow: 0 0 6px var(--night), 0 0 3px var(--night); padding-bottom: 8px; }
 [data-device="touch"] .controls ul { width: fit-content; max-width: 100%; margin: 0 auto; padding: 7px 14px; background: rgba(9, 14, 23, .7); } /* the same dark plate as the next step: the shelves are bright */
 
@@ -1040,7 +1041,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 	#ui .pad-key.umb { grid-column: 1; grid-row: 1; }
 	#ui .pad-key.run { grid-column: 2; grid-row: 1; }
 	[data-device="touch"]:not([data-bars]) .sub { padding: 0 calc(var(--sar) + 262px) calc(var(--sab) + 18px) calc(var(--sal) + 150px); } /* between stick and keys */
-	[data-device="touch"][data-keys]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 46px); }
+	[data-device="touch"][data-keys]:not([data-bars]) .sub { padding-bottom: calc(var(--sab) + 72px); }
 	[data-device="touch"] .controls { bottom: calc(var(--sab) + 6px); padding-inline: calc(var(--sal) + 150px) calc(var(--sar) + 290px); }
 	.memo { top: calc(var(--sat) + 8px); }
 	.memo-body { padding: 8px 12px 6px 10px; }
