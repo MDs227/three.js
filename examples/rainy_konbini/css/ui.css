@@ -189,6 +189,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 .logo .g:nth-child(6) { animation-delay: .64s; }
 .logo .g:nth-child(7) { animation-delay: .76s; }
 .logo .r { animation-delay: 1.2s; fill: var(--rain); }
+.logo .r.en, #ui[data-lang="en"] .logo .r { display: none; }
+#ui[data-lang="en"] .logo .r.en { display: inline; } /* RAINY NIGHT KONBINI in place of the Japanese in roman letters */
+.ti-en { display: none; }
 @keyframes ink { from { opacity: 0; } }
 
 /* the shop light on wet asphalt, under the last stroke. Stepped: drawn "on threes", and it hardly repaints. */
@@ -229,7 +232,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 
 	.title::before { background: linear-gradient(180deg, rgba(7, 12, 20, .3), rgba(7, 12, 20, 0) 40%, rgba(7, 12, 20, 0) 54%, rgba(7, 12, 20, .72) 74%, rgba(7, 12, 20, .84) 92%), linear-gradient(90deg, rgba(7, 12, 20, .5), rgba(7, 12, 20, .2) 48%, rgba(7, 12, 20, 0) 74%); }
 	.logo svg { height: clamp(210px, 34vh, 600px); } /* its last stroke stays above the bright sign of the shop */
-	.logo .r { display: none; }
+	.logo .r, #ui[data-lang="en"] .logo .r.en { display: none; }
+	#ui[data-lang="en"] .ti-en { display: block; font-size: .8125rem; letter-spacing: .22em; text-transform: uppercase; color: var(--rain); margin-bottom: .55rem; }
 
 }
 

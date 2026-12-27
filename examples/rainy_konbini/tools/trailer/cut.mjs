@@ -14,7 +14,7 @@ const HERE = path.dirname( fileURLToPath( import.meta.url ) ), [ , , dir, wav, f
 const find = name => { for ( const d of [ process.cwd(), '/opt/node-tools' ] ) try { return createRequire( path.join( d, 'x.js' ) )( name ); } catch ( e ) { if ( e.code !== 'MODULE_NOT_FOUND' ) throw e; } throw new Error( name + ' not found' ); };
 const { chromium } = find( 'playwright' ), { fps, frames, cuts } = JSON.parse( await readFile( path.join( dir, 'track.json' ), 'utf8' ) );
 const at = name => cuts.find( c => c[ 0 ] === name )[ 1 ] / fps, len = name => cuts.find( c => c[ 0 ] === name )[ 2 ] / fps, total = frames / fps;
-const logo = ( await readFile( path.join( HERE, '../../index.html' ), 'utf8' ) ).match( /<h1 class="logo"[^>]*>([\s\S]*?)<\/h1>/ )[ 1 ];
+const logo = ( await readFile( path.join( HERE, '../../index.html' ), 'utf8' ) ).match( /<h1 class="logo"[^>]*>([\s\S]*?)<\/h1>/ )[ 1 ].replace( /<path class="g r en"[^>]*>/, '' );
 
 // [ from, to, Japanese, Chinese ]
 const LINES = [

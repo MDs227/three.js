@@ -15,7 +15,7 @@ const HERE = path.dirname( fileURLToPath( import.meta.url ) ), cover = process.a
 const dirs = [ path.dirname( path.resolve( fonts ) ), path.resolve( fonts, '../..' ), HERE, '/opt/node-tools' ];
 const find = name => { for ( const d of dirs ) try { return createRequire( path.join( d, 'x.js' ) )( name ); } catch ( e ) { if ( e.code !== 'MODULE_NOT_FOUND' ) throw e; } throw new Error( name + ' not found' ); };
 const { chromium } = find( 'playwright' ), sharp = find( 'sharp' );
-const index = await readFile( path.join( HERE, '../../index.html' ), 'utf8' ), logo = index.match( /<h1 class="logo"[^>]*>([\s\S]*?)<\/h1>/ )[ 1 ];
+const index = await readFile( path.join( HERE, '../../index.html' ), 'utf8' ), logo = index.match( /<h1 class="logo"[^>]*>([\s\S]*?)<\/h1>/ )[ 1 ].replace( /<path class="g r en"[^>]*>/, '' );
 const TYPES = { '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
 const style = `

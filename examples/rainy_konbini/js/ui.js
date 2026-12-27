@@ -478,7 +478,7 @@ export class UI {
 
 		};
 
-		const tag = h( 'p.ti-tag.mincho', null, tx( 'title.tagline' ) );
+		const en = h( 'p.ti-en', { lang: 'en' }, 'Rainy Night Konbini' ), tag = h( 'p.ti-tag.mincho', null, tx( 'title.tagline' ) );
 		const menu = this._menu( [
 			{ id: 'start', text: 'menu.start', run: start, disabled: true },
 			{ id: 'stamps', text: 'menu.stamps', run: () => this._ti.cb.onStamps ? this._ti.cb.onStamps() : this.stamps() },
@@ -486,7 +486,7 @@ export class UI {
 		], '.ti-menu' );
 		const load = side.querySelector( '.ti-load' ) || h( 'div.ti-load', null, h( 'i' ) );
 		const label = load.appendChild( tx( 'load.label' ) );
-		side.replaceChildren( tag, menu, load );
+		side.replaceChildren( en, tag, menu, load );
 		load.setAttribute( 'role', 'progressbar' );
 		this._ti = { side, menu, load, label, bar: load.querySelector( 'i' ), start: menu.firstChild, cb: {}, ready: false, p: 0 };
 		return this._ti;
