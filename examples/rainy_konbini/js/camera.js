@@ -179,19 +179,19 @@ export class Rig {
 		this.look.copy( _b );
 		const run = smooth( 2.4, 5, p.speed );
 		this.fov = damp( this.fov, lerp( 46, 58, this.inside ) + run * 6 + this.portrait * 9, 4, dt || 9 );
-		this._apply( this.pos, this.look, this.fov, 0, dt );
+		this._apply( this.pos, this.look, this.fov, 0, dt, this.target );
 
 	}
 
-	/** shelves dissolve while they stand between the camera and what it looks at, or around the camera */
+	/** shelves dissolve while they stand between the camera and her, or around the camera */
 	_dissolve( dt, cam, at ) {
 
 		const S = this.see;
 		if ( ! S ) return;
-		const dx = at.x - cam.x, dz = at.z - cam.z, l = Math.hypot( dx, dz ) || 1, rx = dz / l * 0.45, rz = - dx / l * 0.45;
+		const dx = at.x - cam.x, dz = at.z - cam.z, l = Math.hypot( dx, dz ) || 1, rx = dz / l * 0.30, rz = - dx / l * 0.30;
 		for ( const r of S.racks ) {
 
-			const { minX, maxX, minZ, maxZ } = r.c, inX = cam.x > minX - 0.2 && cam.x < maxX + 0.2, inZ = cam.z > minZ - 0.2 && cam.z < maxZ + 0.2;
+			const { minX, maxX, minZ, maxZ } = r.c, inX = cam.x > minX - 0.13 && cam.x < maxX + 0.13, inZ = cam.z > minZ - 0.13 && cam.z < maxZ + 0.13;
 			let hit = inX && inZ;
 			for ( let i = - 1; i < 2 && ! hit; i ++ ) {
 
@@ -321,7 +321,7 @@ export class Rig {
 
 	}
 
-	_apply( pos, look, fov, roll, dt ) {
+	_apply( pos, look, fov, roll, dt, who = look ) {
 
 		const cam = this.camera;
 		_m.lookAt( pos, look, _up ); _q.setFromRotationMatrix( _m );
@@ -349,7 +349,7 @@ export class Rig {
 		this._shift = dt && ! this.cutNow ? damp( this._shift, this.shift, 3, dt ) : this.shift;
 		cam.projectionMatrix.elements[ 8 ] = - this._shift; cam.projectionMatrixInverse.copy( cam.projectionMatrix ).invert();
 		cam.updateMatrixWorld();
-		this._dissolve( dt, cam.position, look );
+		this._dissolve( dt, cam.position, who );
 
 	}
 

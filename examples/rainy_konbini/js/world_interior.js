@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { M, rng } from './world_util.js';
 import { V, C, signInfo } from './world_kit.js';
 import { ProductBatch, productShape, productMesh } from './products.js';
-import { stand, priceTag, magazineRack, till, cupStack } from './world_machines.js';
+import { stand, priceTag, magazineRack, till, cupStack, oden, steamer, hotCase, coinBox, atm } from './world_machines.js';
 
 export const CEIL = 2.99;
 
@@ -485,100 +485,27 @@ export function buildInterior( ctx ) {
 		cupStack( k, X.gloss, 4.96, T, - 4.79, 9 ); cupStack( k, X.gloss, 5.06, T, - 4.79, 14 );
 		ctx.interactables.push( { id: 'coffee', position: V( 4.35, 1.1, - 4.5 ), radius: 0.75 } );
 
-		// steamer with meat buns
-		{
+		// the last steamed bun, and the fried things
+		steamer( on( 5.12, - 6.12 ), X, L, hdr, fine );
+		ctx.glass( 0.37, 0.45, 4.92, T + 0.34, - 6.12, null, Math.PI / 2, 'fridge' );
+		ctx.steam.push( { position: V( 5.04, T + 0.33, - 6.12 ), size: 0.08, rate: 1.1 } );
+		hotCase( on( 5.12, - 6.92 ), X, L, hdr, R, fine );
+		ctx.glass( 0.76, 0.4, 4.95, T + 0.29, - 6.92, null, Math.PI / 2, 'fridge' );
+		pop( 'pop_hot', 1, 4.945, T + 0.2, - 6.68, 0.8 );
+		k.box( X.paint, C.navy, 0.03, 0.19, 0.84, 4.932, T + 0.71, - 6.55 );
+		k.sign( L.sign, 'sg_hotsnack', 4.915, T + 0.71, - 6.55, - Math.PI / 2, { s: 0.92, col: hdr( 1.15, 1.12, 1.05 ) } );
+		for ( const z of [ - 6.45, - 6.9 ] ) k.rod( X.metal, STEEL, V( 4.99, T + 0.49, z ), V( 4.945, T + 0.7, z ), 0.006, 6 );
+		ctx.interactables.push( { id: 'hotsnack', position: V( 4.35, 1.1, - 6.75 ), radius: 0.8 } );
 
-			const z = - 6.12, w = 0.4, h = 0.62, x = 5.12, d = 0.4;
-			k.rbox( X.metal, STEEL, d, 0.1, w, x, T + 0.05, z, 0.01 ); k.rbox( X.metal, STEEL, d, 0.07, w, x, T + h, z, 0.01 );
-			for ( const a of [ - 1, 1 ] ) for ( const b of [ - 1, 1 ] ) k.bx( X.metal, STEEL, x + a * ( d / 2 - 0.012 ) - 0.01, x + a * ( d / 2 - 0.012 ) + 0.01, T + 0.1, T + h - 0.03, z + b * ( w / 2 - 0.012 ) - 0.01, z + b * ( w / 2 - 0.012 ) + 0.01 );
-			k.box( L.case, hdr( 2.0, 1.55, 0.95 ), 0.02, 0.012, w - 0.06, x - d / 2 + 0.05, T + h - 0.042, z );
-			for ( let s = 0; s < 3; s ++ ) {
-
-				const y = T + 0.13 + s * 0.15;
-				k.bx( X.metal, 0xa9aeb1, x - d / 2 + 0.03, x + d / 2 - 0.03, y - 0.006, y, z - w / 2 + 0.02, z + w / 2 - 0.02 );
-				for ( let i = 0; i < 3; i ++ ) for ( let j = 0; j < 2; j ++ ) if ( ! ( s === 1 && i === 2 && j === 0 ) ) bun( k, X, x - 0.09 + j * 0.13, y, z - 0.115 + i * 0.115, R() * 6 );
-
-			}
-
-			ctx.glass( w - 0.03, h - 0.12, x - d / 2, T + h / 2 + 0.03, z, null, Math.PI / 2, 'fridge' );
-			k.sign( L.sign, 'sg_hotsnack', x - d / 2 - 0.005, T + h + 0.09, - 6.55, - Math.PI / 2, { s: 0.92, col: hdr( 1.15, 1.12, 1.05 ) } );
-			k.box( X.paint, C.navy, 0.03, 0.19, 0.84, x - d / 2 + 0.012, T + h + 0.09, - 6.55 );
-			ctx.steam.push( { position: V( x - 0.05, T + h + 0.02, z ), size: 0.3, rate: 0.5 } );
-
-		}
-
-		// hot case: croquettes, chicken, skewers
-		{
-
-			const z = - 6.92, w = 0.78, h = 0.5, x = 5.12, d = 0.44;
-			k.rbox( X.metal, STEEL, d, 0.09, w, x, T + 0.045, z, 0.01 ); k.rbox( X.metal, STEEL, d * 0.8, 0.03, w, x + 0.04, T + h, z, 0.008 );
-			k.bx( X.metal, 0xa3a8ab, x + d / 2 - 0.02, x + d / 2, T + 0.09, T + h, z - w / 2, z + w / 2 );
-			for ( const b of [ - 1, 1 ] ) k.bx( X.metal, STEEL, x - d / 2 + 0.09, x - d / 2 + 0.105, T + 0.09, T + h, z + b * ( w / 2 - 0.01 ) - 0.007, z + b * ( w / 2 - 0.01 ) + 0.007 );
-			for ( const [ y, dep ] of [ [ T + 0.1, 0.4 ], [ T + 0.29, 0.28 ] ] ) {
-
-				if ( y > T + 0.2 ) k.bx( X.metal, 0xb3b8bb, x + d / 2 - dep, x + d / 2 - 0.02, y - 0.008, y, z - w / 2 + 0.02, z + w / 2 - 0.02 );
-				k.box( L.case, hdr( 2.2, 1.5, 0.75 ), 0.018, 0.01, w - 0.08, x + d / 2 - dep + 0.05, y + 0.165, z );
-				for ( let t = 0; t < 3; t ++ ) {
-
-					const cz = z - 0.24 + t * 0.24;
-					k.rbox( X.matte, 0x24272b, dep - 0.05, 0.02, 0.215, x + d / 2 - dep / 2 - 0.02, y + 0.012, cz, 0.006 );
-					for ( let i = 0; i < 9; i ++ ) {
-
-						if ( R() < 0.18 ) continue;
-						const px = x + d / 2 - 0.09 - Math.floor( i / 3 ) * ( dep > 0.3 ? 0.1 : 0.07 ), pz = cz - 0.065 + ( i % 3 ) * 0.065;
-						const col = [ 0xa5601f, 0xb87328, 0x8f4d1a, 0xc58a3b ][ ( t + ( y > T + 0.2 ? 2 : 0 ) ) % 4 ];
-						const g = new THREE.IcosahedronGeometry( 1, 2 ), p = g.attributes.position, sq = t === 1 ? [ 0.026, 0.02, 0.036 ] : [ 0.03, 0.024, 0.028 ];
-						for ( let q = 0; q < p.count; q ++ ) { const n = 1 + 0.16 * Math.sin( p.getX( q ) * 5 + i * 3 ) * Math.sin( p.getY( q ) * 6 + t ) * Math.cos( p.getZ( q ) * 5 ); p.setXYZ( q, p.getX( q ) * n * sq[ 0 ], p.getY( q ) * n * sq[ 1 ], p.getZ( q ) * n * sq[ 2 ] ); }
-						g.computeVertexNormals();
-						k.geo( X.matte, new THREE.Color( col ).multiplyScalar( 0.85 + R() * 0.4 ), g, M( px, y + 0.038, pz, 0, R() * 6, 0 ) );
-
-					}
-
-				}
-
-			}
-
-			ctx.glass( w - 0.02, h - 0.1, x - d / 2 + 0.05, T + 0.09 + ( h - 0.1 ) / 2, z, null, Math.PI / 2, 'fridge' );
-			pop( 'pop_hot', 1, x - d / 2 + 0.045, T + 0.2, z + 0.24, 0.8 );
-			ctx.interactables.push( { id: 'hotsnack', position: V( 4.35, 1.1, - 6.75 ), radius: 0.8 } );
-
-		}
-
-		// oden
-		{
-
-			const z = - 8.62, x = 5.14, w = 0.72, d = 0.46;
-			k.rbox( X.metal, 0xa8adb0, d, 0.2, w, x, T + 0.1, z, 0.015 );
-			k.bx( X.matte, 0x5a3a1c, x - d / 2 + 0.03, x + d / 2 - 0.03, T + 0.17, T + 0.18, z - w / 2 + 0.03, z + w / 2 - 0.03 );
-			for ( const o of [ - 0.115, 0.115 ] ) k.bx( X.metal, STEEL, x - d / 2 + 0.03, x + d / 2 - 0.03, T + 0.15, T + 0.2, z + o - 0.004, z + o + 0.004 );
-			k.bx( X.metal, STEEL, x - 0.004, x + 0.004, T + 0.15, T + 0.2, z - w / 2 + 0.03, z + w / 2 - 0.03 );
-			for ( let c = 0; c < 6; c ++ ) for ( let i = 0; i < 6; i ++ ) {
-
-				const px = x + ( c % 2 ? 0.1 : - 0.1 ) + ( R() - 0.5 ) * 0.12, pz = z - 0.225 + Math.floor( c / 2 ) * 0.225 + ( R() - 0.5 ) * 0.13, y = T + 0.185 + R() * 0.01;
-				if ( c === 0 ) k.cyl( X.gloss, 0xd8b878, 0.032, 0.032, 0.028, 14, px, y, pz, R() * 0.3 );
-				else if ( c === 1 ) k.geo( X.gloss, 0xc99a5c, new THREE.SphereGeometry( 0.024, 12, 9 ), M( px, y, pz, 0, 0, 0, 1, 1, 1.25 ) );
-				else if ( c === 2 ) k.geo( X.gloss, 0x6c675f, new THREE.CylinderGeometry( 0.036, 0.036, 0.02, 3 ), M( px, y + 0.004, pz, 0.2, R() * 6 ) );
-				else if ( c === 3 ) k.cyl( X.gloss, 0xb5722c, 0.015, 0.015, 0.1, 10, px, y, pz, Math.PI / 2, 0, R() * 0.6 );
-				else if ( c === 4 ) k.geo( X.matte, 0xc07a30, new THREE.SphereGeometry( 0.026, 10, 8 ), M( px, y, pz, 0, 0, 0, 1, 0.8, 1 ) );
-				else k.rbox( X.gloss, 0xe6dcc4, 0.05, 0.022, 0.05, px, y, pz, 0.006, R() * 2 );
-
-			}
-
-			for ( const o of [ - 0.2, 0.18 ] ) k.rod( X.metal, STEEL, V( x + 0.05, T + 0.19, z + o ), V( x + 0.24, T + 0.36, z + o + 0.05 ), 0.005, 5 );
-			for ( let i = 0; i < 5; i ++ ) k.cyl( X.gloss, 0xf1efe8, 0.062, 0.05, 0.03, 16, 5.0, T + 0.016 + i * 0.022, - 9.12 );
-			k.box( X.paint, C.navy, 0.014, 0.19, 0.84, x - d / 2 - 0.012, T + 0.36, z );
-			k.sign( X.print, 'sg_oden', x - d / 2 - 0.0205, T + 0.36, z, - Math.PI / 2, { s: 0.92 } );
-			for ( const o of [ - 0.4, 0.4 ] ) k.rod( X.metal, STEEL, V( x - d / 2 - 0.004, T, z + o ), V( x - d / 2 - 0.004, T + 0.4, z + o ), 0.006, 5 );
-			ctx.steam.push( { position: V( x, T + 0.22, z ), size: 0.55, rate: 1 } );
-			ctx.interactables.push( { id: 'oden', position: V( 4.35, 1.1, - 8.62 ), radius: 0.8 } );
-
-		}
+		oden( on( 5.14, - 8.62 ), X, R, fine );
+		ctx.steam.push( { position: V( 5.14, T + 0.2, - 8.62 ), size: 0.55, rate: 1 } );
+		ctx.interactables.push( { id: 'oden', position: V( 4.35, 1.1, - 8.62 ), radius: 0.8 } );
 
 		// sweets beside the till, donation box
 		k.rbox( X.paint, 0xdedcd4, 0.2, 0.02, 0.23, 4.95, T + 0.012, - 5.79, 0.005 );
 		for ( let i = 0; i < 2; i ++ ) for ( let r = 0; r < 2; r ++ ) batches.dry.add( [ 'caramel', 'choco_milk' ][ i ], M( 4.9 + r * 0.055, T + 0.022, - 5.843 + i * 0.106, 0, - Math.PI / 2, 0, 0.85, 0.85, 0.85 ), 1, r ? 2 : 1 );
-		k.rbox( X.gloss, 0xdfe9ec, 0.12, 0.16, 0.12, 4.93, T + 0.08, - 8.17, 0.012 );
-		k.cyl( X.gloss, 0x2f343a, 0.03, 0.03, 0.002, 12, 4.93, T + 0.161, - 8.17 );
+		coinBox( on( 4.92, - 8.165 ), X, R );
+		for ( const o of [ - 0.057, 0.057 ] ) { ctx.glass( 0.11, 0.14, 4.92 + o, T + 0.09, - 8.165, null, Math.PI / 2, 'fridge' ); ctx.glass( 0.11, 0.14, 4.92, T + 0.09, - 8.165 + o, null, 0, 'fridge' ); }
 
 	}
 
@@ -648,22 +575,8 @@ export function buildInterior( ctx ) {
 	// ================================================================ cash machine and copier by the entrance
 	{
 
-		const x = 7.45, z = - 1.55;
-		k.rbox( X.paint, 0xe2e4e3, 0.78, 1.08, 0.92, x, 0.54, z, 0.02 );
-		k.rbox( X.paint, 0xe2e4e3, 0.46, 0.9, 0.92, x + 0.16, 1.5, z, 0.02 );
-		k.bx( X.paint, C.navy, 7.055, 7.062, 0.2, 0.92, z - 0.42, z + 0.42 );
-		k.box( X.gloss, 0x1a1e24, 0.3, 0.03, 0.8, 7.2, 1.09, z );
-		k.rbox( X.matte, 0x23282e, 0.03, 0.36, 0.46, 7.29, 1.33, z + 0.06, 0.01, 0, 0, - 0.22 );
-		k.B.add( new THREE.PlaneGeometry( 0.36, 0.27 ).applyMatrix4( M( 0, 0, 0.0165 ) ).applyMatrix4( M( 0, 0, 0, - 0.22, 0, 0 ) ).applyMatrix4( M( 7.29, 1.33, z + 0.06, 0, - Math.PI / 2, 0 ) ), L.screen, null, hdr( 1.15, 1.15, 1.15 ) );
-		remapLast( k, L.screen, signInfo( 'sc_atm' ) );
-		k.rbox( X.metal, 0x9ba1a5, 0.12, 0.016, 0.16, 7.15, 1.108, z - 0.22, 0.004 );
-		for ( let i = 0; i < 12; i ++ ) k.rbox( X.matte, i === 11 ? 0x3f8a6b : 0x3a4047, 0.02, 0.008, 0.028, 7.115 + ( i % 4 ) * 0.025, 1.118, z - 0.255 + Math.floor( i / 4 ) * 0.036, 0.003 );
-		k.box( L.small, hdr( 0.1, 0.9, 0.45 ), 0.004, 0.014, 0.1, 7.27, 1.18, z - 0.33 );
-		k.rbox( X.gloss, 0x111418, 0.02, 0.04, 0.12, 7.275, 1.2, z - 0.33, 0.006 );
-		k.rbox( X.gloss, 0x111418, 0.02, 0.05, 0.2, 7.275, 1.2, z + 0.3, 0.006 );
-		k.box( X.paint, C.navy, 0.06, 0.24, 0.8, 7.36, 1.82, z );
-		k.sign( L.sign, 'hd_atm', 7.328, 1.82, z, - Math.PI / 2, { w: 0.76, h: 0.235, col: hdr( 1.3, 1.28, 1.2 ) } );
-		for ( const o of [ - 0.48, 0.48 ] ) k.rbox( X.paint, 0xd0d3d3, 0.34, 0.75, 0.02, 7.27, 1.4, z + o, 0.008 );
+		const z = - 1.55;
+		atm( stand( k, M( 7.06, 0, z, 0, - Math.PI / 2 ) ), X, L, hdr, ctx.quality !== 'low' );
 		collide( 7.03, 7.9, z - 0.5, z + 0.5, 2 );
 		k.sign( X.print, 'po_atm', 7.868, 1.7, - 2.42, - Math.PI / 2 );
 		ctx.interactables.push( { id: 'atm', position: V( 6.55, 1.1, z ), radius: 1.05 } );
@@ -729,25 +642,6 @@ function remapLast( kit, mat, r ) {
 	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, r.u0 + uv.getX( i ) * ( r.u1 - r.u0 ), r.v0 + uv.getY( i ) * ( r.v1 - r.v0 ) );
 
 }
-
-const BUN = [ [ 0.001, 0 ], [ 0.03, 0 ], [ 0.046, 0.008 ], [ 0.05, 0.022 ], [ 0.044, 0.038 ], [ 0.028, 0.05 ], [ 0.01, 0.056 ], [ 0.001, 0.055 ] ];
-function bunGeo() {
-
-	const g = new THREE.LatheGeometry( BUN.map( ( [ x, y ] ) => new THREE.Vector2( x, y ) ), 20 ), p = g.attributes.position;
-	for ( let i = 0; i < p.count; i ++ ) { // pleats gathered at the top
-
-		const x = p.getX( i ), y = p.getY( i ), z = p.getZ( i ), a = Math.atan2( z, x ), k = Math.min( 1, Math.max( 0, ( y - 0.026 ) / 0.024 ) );
-		const s = 1 + 0.07 * k * Math.sin( a * 9 + y * 90 );
-		p.setX( i, x * s ); p.setZ( i, z * s );
-
-	}
-
-	g.computeVertexNormals();
-	return g;
-
-}
-
-const bun = ( k, X, x, y, z, a ) => k.geo( X.matte, 0xf1e9d8, bunGeo(), M( x, y, z, 0, a, 0 ) );
 
 const TIN_R = 0.042, TIN_H = 0.033;
 /** printed label round the front of a tin: the upper part of the card on the shelf */

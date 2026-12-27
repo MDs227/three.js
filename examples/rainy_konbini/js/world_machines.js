@@ -173,3 +173,411 @@ export function cupStack( k, mat, x, y, z, n, r = 0.04, h = 0.095, col = 0xf3f1e
 	k.cyl( mat, col, r * 0.72, r * 0.98, h, 16, x, y + n * 0.0075 + h / 2, z );
 
 }
+
+/** rounded block with the outline pts = [ [ x, z ], … ], lying flat, h high */
+function slabGeo( pts, h, r ) {
+
+	return new THREE.ExtrudeGeometry( new THREE.Shape( pts.map( ( [ x, z ] ) => new THREE.Vector2( x, - z ) ) ), { depth: h - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelOffset: - r, bevelSegments: 2, curveSegments: 4 } ).rotateX( - Math.PI / 2 ).translate( 0, r, 0 );
+
+}
+
+const TRI = [ [ - 0.04, 0.025 ], [ 0.04, 0.025 ], [ 0, - 0.043 ] ];
+
+/** pot of oden, 0.76 × 0.46: eight parts, seven kinds, the last one is for the ladle */
+export function oden( k, X, R, fine ) {
+
+	const W = 0.76, D = 0.46, H = 0.19, POT = 0xa9aeb1, S = 0.164; // S = surface of the broth
+	const tint = ( col, k0 = 0.88 ) => new THREE.Color( col ).multiplyScalar( k0 + R() * 0.2 );
+	foot( k, X, - W / 2, W / 2, - D / 2, D / 2 );
+	k.bx( X.matte, DARK, - W / 2 + 0.015, W / 2 - 0.015, 0, 0.018, - D / 2 + 0.015, D / 2 - 0.015 );
+	for ( const s of [ - 1, 1 ] ) {
+
+		k.bx( X.metal, POT, - W / 2, W / 2, 0.018, H, s > 0 ? D / 2 - 0.014 : - D / 2, s > 0 ? D / 2 : - D / 2 + 0.014 );
+		k.bx( X.metal, POT, s > 0 ? W / 2 - 0.014 : - W / 2, s > 0 ? W / 2 : - W / 2 + 0.014, 0.018, H, - D / 2 + 0.014, D / 2 - 0.014 );
+		k.rod( X.chrome, 0xc9cdd0, V( - W / 2, H, s * ( D / 2 - 0.004 ) ), V( W / 2, H, s * ( D / 2 - 0.004 ) ), 0.007, 8, false );
+		k.rod( X.chrome, 0xc9cdd0, V( s * ( W / 2 - 0.004 ), H, - D / 2 ), V( s * ( W / 2 - 0.004 ), H, D / 2 ), 0.007, 8, false );
+
+	}
+
+	k.flat( X.gloss, 0x80561f, - W / 2 + 0.012, W / 2 - 0.012, - D / 2 + 0.012, D / 2 - 0.012, S );
+	for ( let i = - 1; i < 2; i ++ ) k.bx( X.metal, 0xb4b9bc, i * W / 4 - 0.002, i * W / 4 + 0.002, S - 0.02, H - 0.004, - D / 2 + 0.014, D / 2 - 0.014 );
+	k.bx( X.metal, 0xb4b9bc, - W / 2 + 0.014, W / 2 - 0.014, S - 0.02, H - 0.004, - 0.002, 0.002 );
+	const cell = ( i, back ) => [ ( i - 1.5 ) * W / 4, back ? - 0.11 : 0.11 ];
+
+	// 大根: thick slices, cut crosswise on top
+	{
+
+		const [ cx, cz ] = cell( 0 );
+		for ( const [ x, y, z, a, b ] of [ [ - 0.042, 0, - 0.045, 0.1, 0 ], [ 0.042, 0.002, - 0.05, - 0.08, 0.1 ], [ - 0.04, 0.004, 0.042, 0, 0.12 ], [ 0.044, 0, 0.04, 0.12, - 0.1 ], [ 0.004, 0.022, 0.0, 0.16, - 0.14 ] ] ) {
+
+			const d = stand( k, M( cx + x, S + y, cz + z, a, 0, b ) ), t = R() * 3;
+			d.cyl( X.gloss, tint( 0xc99a50 ), 0.0385, 0.0375, 0.032, 20, 0, 0, 0 );
+			d.cyl( X.gloss, tint( 0xe9cf98, 0.95 ), 0.034, 0.0378, 0.004, 20, 0, 0.0178, 0 );
+			for ( const o of [ 0, 1 ] ) d.box( X.matte, 0xb98b48, 0.05, 0.0008, 0.0018, 0, 0.0198, 0, t + o * Math.PI / 2 );
+
+		}
+
+	}
+
+	// 玉子
+	{
+
+		const [ cx, cz ] = cell( 1 ), g = new THREE.SphereGeometry( 0.0235, 14, 10 ).scale( 1, 1, 1.28 );
+		for ( const [ x, z, a, u ] of [ [ - 0.05, - 0.05, 0.4, 0 ], [ 0.004, - 0.056, 1.9, 0 ], [ 0.055, - 0.045, 0.9, 0 ], [ - 0.045, 0.03, 2.6, 0 ], [ 0.012, 0.042, 0.1, 0 ], [ 0.056, 0.03, 1.2, 0 ], [ - 0.016, - 0.01, 1.0, 0.018 ], [ 0.034, - 0.006, 2.2, 0.016 ] ] ) k.geo( X.gloss, tint( 0xd6a566 ), g, M( cx + x, S + 0.004 + u, cz + z, 0, a, 0 ) );
+
+	}
+
+	// こんにゃく: grey triangles, scored
+	{
+
+		const [ cx, cz ] = cell( 2 ), g = slabGeo( TRI, 0.024, 0.004 );
+		for ( const [ x, y, z, a, ry, rx ] of [ [ - 0.04, 0, - 0.045, 0, 0.3, 0 ], [ 0.044, 0.002, - 0.04, 0.1, 2.4, 0 ], [ - 0.036, 0.002, 0.045, 0, 1.5, 0.1 ], [ 0.045, 0, 0.044, 0, 3.4, 0 ], [ 0.002, 0.02, - 0.002, 0.22, 0.9, 0.12 ], [ 0.03, 0.03, 0.03, - 0.25, 2.0, 0.2 ] ] ) {
+
+			const t = stand( k, M( cx + x, S - 0.006 + y, cz + z, rx, ry, a ) );
+			t.geo( X.gloss, tint( 0x77726c ), g );
+			for ( let i = - 1; i < 2; i ++ ) t.box( X.matte, 0x4f4b47, 0.044 - Math.abs( i ) * 0.008, 0.0008, 0.0014, i * 0.004, 0.0242, 0.012 - ( i + 1 ) * 0.011, 0.5 );
+
+		}
+
+	}
+
+	// 牛すじ串: the sticks stand out of the pot
+	{
+
+		const [ cx, cz ] = cell( 3 ), g = new THREE.IcosahedronGeometry( 0.0155, 1 );
+		for ( let i = 0; i < 5; i ++ ) {
+
+			const a = V( cx - 0.055 + i * 0.024, S - 0.012, cz + 0.055 - i * 0.012 ), b = V( cx - 0.012 + i * 0.026, S + 0.105, cz - 0.07 - i * 0.008 ), d = b.clone().sub( a );
+			k.rod( X.matte, 0xd9b980, a, b, 0.0021, 5, false );
+			for ( let j = 0; j < 3; j ++ ) k.geo( X.gloss, tint( [ 0x7a4524, 0x92582f, 0x6b3a1e ][ j ] ), g, M().compose( a.clone().addScaledVector( d, 0.06 + j * 0.17 ), new THREE.Quaternion().setFromEuler( new THREE.Euler( R() * 3, R() * 3, 0 ) ), V( 1.15, 0.85, 1 ) ) );
+
+		}
+
+	}
+
+	// ちくわ: pale ends, browned skin, a hole right through
+	{
+
+		const [ cx, cz ] = cell( 0, true );
+		for ( const [ x, y, z, a, e ] of [ [ - 0.045, 0.004, 0.0, 0.25, 0.05 ], [ - 0.005, 0.002, 0.004, 0.18, 0 ], [ 0.036, 0.004, 0.0, 0.3, 0.06 ], [ - 0.022, 0.028, 0.002, - 0.35, 0.1 ], [ 0.024, 0.028, 0.0, - 0.2, - 0.08 ] ] ) {
+
+			const t = stand( k, M( cx + x, S + y, cz + z, Math.PI / 2 + e, 0, a ) );
+			t.cyl( X.gloss, tint( 0xb0682b ), 0.0165, 0.0165, 0.084, 12, 0, 0, 0, 0, 0, 0, true );
+			for ( const s of [ - 1, 1 ] ) { t.cyl( X.gloss, 0xe8d2a6, 0.016, 0.016, 0.02, 12, 0, s * 0.052, 0 ); t.cyl( X.matte, 0x4a2f18, 0.0065, 0.0065, 0.001, 8, 0, s * 0.0622, 0 ); }
+
+		}
+
+	}
+
+	// はんぺん: white and puffy
+	{
+
+		const [ cx, cz ] = cell( 1, true ), g = slabGeo( TRI.map( ( [ x, z ] ) => [ x * 1.12, z * 1.12 ] ), 0.027, 0.009 );
+		for ( const [ x, y, z, ry, rx ] of [ [ - 0.042, 0, - 0.045, 0.2, 0.05 ], [ 0.045, 0, - 0.042, 1.8, 0 ], [ - 0.04, 0, 0.045, 3.3, - 0.05 ], [ 0.046, 0, 0.045, 0.9, 0 ], [ 0.004, 0.02, 0.0, 2.6, 0.16 ] ] ) k.geo( X.matte, tint( 0xf6f0e0, 0.92 ), g, M( cx + x, S - 0.006 + y, cz + z, rx, ry, 0 ) );
+
+	}
+
+	// 結び昆布
+	{
+
+		const [ cx, cz ] = cell( 2, true );
+		for ( const [ x, y, z ] of [ [ - 0.05, 0, - 0.05 ], [ 0.005, 0.002, - 0.055 ], [ 0.055, 0, - 0.045 ], [ - 0.045, 0.002, 0.01 ], [ 0.012, 0.004, 0.0 ], [ 0.055, 0.002, 0.015 ], [ - 0.02, 0, 0.055 ], [ 0.035, 0, 0.058 ] ] ) {
+
+			const t = stand( k, M( cx + x, S + 0.006 + y, cz + z, R() * 0.4, R() * 6, 0 ) );
+			t.geo( X.gloss, tint( 0x39422a ), new THREE.TorusKnotGeometry( 0.0115, 0.0062, fine ? 28 : 16, 5, 2, 3 ).scale( 1.2, 1, 0.8 ), M( 0, 0, 0, Math.PI / 2 ) );
+			for ( const s of [ - 1, 1 ] ) t.box( X.gloss, 0x30381f, 0.034, 0.003, 0.014, s * 0.028, - 0.003, 0, s * 0.3, 0, s * - 0.25 );
+
+		}
+
+	}
+
+	// ladle and tongs in the free part
+	{
+
+		const [ cx, cz ] = cell( 3, true );
+		k.geo( X.metal, 0xc6cacd, new THREE.SphereGeometry( 0.036, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2 ), M( cx - 0.03, S + 0.014, cz + 0.02, 0.12, 0, - 0.1 ) );
+		k.geo( X.metal, 0x6f7578, new THREE.CylinderGeometry( 0.034, 0.034, 0.0006, 16 ), M( cx - 0.03, S + 0.008, cz + 0.02 ) );
+		k.tube( X.metal, 0xc6cacd, [ V( cx - 0.002, S + 0.014, cz + 0.002 ), V( cx + 0.02, S + 0.05, cz - 0.02 ), V( cx + 0.05, S + 0.2, cz - 0.075 ), V( cx + 0.056, S + 0.225, cz - 0.09 ), V( cx + 0.05, S + 0.215, cz - 0.105 ) ], 0.0042, 14, 6 );
+		for ( const s of [ - 1, 1 ] ) {
+
+			const a = V( cx + 0.05 + s * 0.012, S - 0.01, cz + 0.05 ), b = V( cx + 0.085 + s * 0.003, S + 0.17, cz - 0.03 );
+			k.rod( X.metal, 0xc6cacd, a, b, 0.0036, 5, false );
+
+		}
+
+		k.rbox( X.metal, 0xc6cacd, 0.016, 0.03, 0.012, cx + 0.0855, S + 0.168, cz - 0.029, 0.004 );
+
+	}
+
+	// price tags in the order of the parts, front row first
+	[ 'daikon', 'tamago', 'konnyaku', 'gyusuji', 'chikuwa', 'hanpen', 'kombu' ].forEach( ( name, i ) => priceTag( k, X, name, ( i - 3 ) * 0.106, 0.1, D / 2 + 0.0015, 0.98 ) );
+	// the board stands behind the pot, so the food is seen
+	k.box( X.paint, C.navy, 0.86, 0.2, 0.014, 0, 0.52, - 0.262 );
+	k.sign( X.print, 'sg_oden', 0, 0.52, - 0.2545, 0, { s: 0.94 } );
+	for ( const s of [ - 0.36, 0.36 ] ) k.rod( X.metal, STEEL, V( s, 0, - 0.276 ), V( s, 0.6, - 0.276 ), 0.007, 6 );
+	// lid, leaning against the pot
+	const lid = stand( k, M( - W / 2 - 0.036, 0.004, - 0.02, 0, 0, - 0.2 ) );
+	lid.rbox( X.metal, 0xbfc4c7, 0.01, 0.2, 0.36, 0, 0.1, 0, 0.004 );
+	lid.cyl( X.matte, DARK, 0.014, 0.018, 0.02, 12, - 0.014, 0.1, 0, 0, 0, Math.PI / 2 );
+	// bowls and their lids
+	for ( let i = 0; i < 9; i ++ ) k.cyl( X.gloss, i % 2 ? 0xdcd9d0 : 0xf1efe8, 0.06, 0.057, 0.008, 18, - 0.52, 0.055 + i * 0.0095, 0.13, 0, 0, 0, true );
+	k.cyl( X.gloss, 0xf1efe8, 0.057, 0.044, 0.052, 18, - 0.52, 0.027, 0.13 );
+	k.cyl( X.gloss, 0x9a958a, 0.054, 0.05, 0.001, 18, - 0.52, 0.128, 0.13 );
+
+}
+
+/** steamed bun: round body, pleats gathered into a small swirl on top. The folds are darker faces: the shop's light is too even to draw them */
+function bun( k, mat, x, y, z, seg ) {
+
+	const P = [ [ 0.0005, 0 ], [ 0.03, 0 ], [ 0.046, 0.004 ], [ 0.0525, 0.015 ], [ 0.052, 0.027 ], [ 0.047, 0.037 ], [ 0.0385, 0.0455 ], [ 0.029, 0.051 ], [ 0.019, 0.0548 ], [ 0.011, 0.0572 ], [ 0.005, 0.0572 ], [ 0.0005, 0.055 ] ];
+	const smooth = THREE.MathUtils.smoothstep, fold = ( x, y, z ) => { const r = Math.hypot( x, z ); return Math.pow( 1 - Math.abs( Math.sin( Math.atan2( z, x ) * 9 + ( 0.05 - r ) * 55 ) ), 2 ) * smooth( y, 0.022, 0.048 ); };
+	let g = new THREE.LatheGeometry( P.map( p => new THREE.Vector2( ...p ) ), seg );
+	const p = g.attributes.position, f = [];
+	for ( let i = 0; i < p.count; i ++ ) {
+
+		const x = p.getX( i ), y = p.getY( i ), z = p.getZ( i ), r = Math.hypot( x, z ), v = fold( x, y, z );
+		f.push( v );
+		p.setXYZ( i, x * ( 1 - 0.09 * v ), y - 0.0042 * v * smooth( r, 0.004, 0.012 ), z * ( 1 - 0.09 * v ) );
+
+	}
+
+	g.computeVertexNormals();
+	const idx = g.index.array, tone = [ [], [], [], [] ];
+	for ( let i = 0; i < idx.length; i += 3 ) {
+
+		const t = [ idx[ i ], idx[ i + 1 ], idx[ i + 2 ] ], v = ( f[ t[ 0 ] ] + f[ t[ 1 ] ] + f[ t[ 2 ] ] ) / 3, h = ( p.getY( t[ 0 ] ) + p.getY( t[ 1 ] ) + p.getY( t[ 2 ] ) ) / 3, r = Math.hypot( p.getX( t[ 0 ] ), p.getZ( t[ 0 ] ) );
+		tone[ h < 0.007 || r < 0.004 && h > 0.05 ? 3 : v > 0.5 ? 2 : v > 0.2 || h < 0.016 ? 1 : 0 ].push( ...t );
+
+	}
+
+	tone.forEach( ( list, i ) => { const part = g.clone(); part.setIndex( list ); k.geo( mat, new THREE.Color( [ 0xfffaf0, 0xeee2cb, 0xd6c5a4, 0xb9a682 ][ i ] ).multiplyScalar( 1.12 ), part, M( x, y, z ) ); } );
+
+}
+
+/** glass cabinet for steamed buns, 0.4 × 0.4 × 0.62. The front glass is put in by the shop */
+export function steamer( k, X, L, hdr, fine ) {
+
+	const W = 0.4, D = 0.4, H = 0.62, F = D / 2, G = 0xb0b5b8;
+	foot( k, X, - W / 2, W / 2, - F, F );
+	k.bx( X.matte, DARK, - W / 2 + 0.012, W / 2 - 0.012, 0, 0.02, - F + 0.012, F - 0.012 );
+	k.rbox( X.metal, G, W, 0.095, D, 0, 0.0675, 0, 0.01 );
+	k.rbox( X.metal, G, W, 0.055, D, 0, H - 0.0275, 0, 0.014 );
+	for ( const a of [ - 1, 1 ] ) for ( const b of [ - 1, 1 ] ) k.bx( X.metal, 0xc3c8ca, a * ( W / 2 - 0.012 ) - 0.008, a * ( W / 2 - 0.012 ) + 0.008, 0.112, H - 0.05, b * ( F - 0.012 ) - 0.008, b * ( F - 0.012 ) + 0.008 );
+	// controls
+	k.box( X.gloss, DARK, 0.32, 0.055, 0.002, 0, 0.068, F + 0.0005 );
+	k.sign( L.screen, 'tl_temp', - 0.1, 0.068, F + 0.002, 0, { s: 1.15, col: hdr( 1.1, 1.0, 0.95 ) } );
+	k.cyl( X.metal, 0xd5d8da, 0.016, 0.018, 0.014, 18, 0.03, 0.068, F + 0.008, Math.PI / 2 );
+	k.box( X.matte, DARK, 0.003, 0.013, 0.001, 0.03, 0.074, F + 0.0155 );
+	for ( const [ x, c ] of [ [ 0.085, hdr( 1.4, 0.45, 0.1 ) ], [ 0.12, hdr( 0.15, 0.9, 0.35 ) ] ] ) k.box( L.small, c, 0.014, 0.007, 0.002, x, 0.068, F + 0.002 );
+	k.box( L.case, hdr( 2.0, 1.55, 0.95 ), W - 0.06, 0.012, 0.02, 0, H - 0.061, F - 0.05 );
+	// doors of the staff at the back, up to the top shelf: the white bun needs something dark behind it
+	k.bx( X.paint, 0x4f565b, - W / 2 + 0.02, W / 2 - 0.02, 0.112, 0.446, - F + 0.003, - F + 0.01 );
+	k.bx( X.matte, 0x33383d, - 0.0015, 0.0015, 0.112, 0.446, - F + 0.01, - F + 0.0112 );
+	// wire shelves with parchment; each has its label, only the middle one still has something on it
+	[ 'pizaman', 'nikuman', 'anman' ].forEach( ( name, i ) => {
+
+		const y = 0.15 + i * 0.148, a = W / 2 - 0.02, b = F - 0.022;
+		for ( const s of [ - 1, 1 ] ) { k.rod( X.metal, 0xc3c8ca, V( - a, y, s * b ), V( a, y, s * b ), 0.0035, 6 ); k.rod( X.metal, 0xc3c8ca, V( s * a, y, - b ), V( s * a, y, b ), 0.0035, 6 ); }
+		if ( fine ) for ( let j = 1; j < 12; j ++ ) k.rod( X.metal, 0xb4b9bc, V( - a + j * a / 6, y, - b ), V( - a + j * a / 6, y, b ), 0.0017, 4 );
+		k.flat( X.matte, 0xdccfb0, - 0.155, 0.155, - 0.165, 0.15, y + 0.0048 );
+		k.flat( X.matte, 0xb5aa90, - 0.155, 0.155, - 0.165, 0.15, y + 0.0036, true );
+		k.box( X.paint, 0xf2f1ec, W - 0.05, 0.036, 0.003, 0, y - 0.004, F - 0.014 );
+		priceTag( k, X, name, 0, y - 0.004, F - 0.0115, 0.94 );
+
+	} );
+	const y0 = 0.15 + 0.148 + 0.005;
+	bun( k, X.matte, 0, y0 + 0.001, 0.04, fine ? 90 : 36 );
+	// frame and handle of the door
+	for ( const s of [ - 1, 1 ] ) { k.bx( X.metal, 0xc3c8ca, s * ( W / 2 - 0.028 ) - 0.006, s * ( W / 2 - 0.028 ) + 0.006, 0.118, H - 0.058, F + 0.001, F + 0.007 ); }
+	for ( const y of [ 0.124, H - 0.063 ] ) k.bx( X.metal, 0xc3c8ca, - W / 2 + 0.022, W / 2 - 0.022, y - 0.006, y + 0.006, F + 0.001, F + 0.007 );
+	k.rod( X.chrome, 0xd5d8da, V( 0.172, 0.24, F + 0.03 ), V( 0.172, 0.44, F + 0.03 ), 0.005, 8, false );
+	for ( const y of [ 0.26, 0.42 ] ) k.rod( X.chrome, 0xd5d8da, V( 0.172, y, F + 0.004 ), V( 0.172, y, F + 0.03 ), 0.004, 6 );
+
+}
+
+const lump = ( g, amp, f, seed ) => {
+
+	const p = g.attributes.position;
+	for ( let i = 0; i < p.count; i ++ ) {
+
+		const x = p.getX( i ), y = p.getY( i ), z = p.getZ( i ), n = 1 + amp * ( Math.sin( x * f + seed ) * Math.sin( y * f * 1.3 + seed * 2 ) * Math.cos( z * f + seed ) + 0.5 * Math.sin( x * f * 2.3 + z * f * 1.9 + seed ) );
+		p.setXYZ( i, x * n, y * n, z * n );
+
+	}
+
+	g.computeVertexNormals();
+	return g;
+
+};
+
+/** heated case for fried things, 0.78 × 0.44 × 0.5, open at the back for the staff */
+export function hotCase( k, X, L, hdr, R, fine ) {
+
+	const W = 0.78, D = 0.44, H = 0.5, F = D / 2, G = 0xb0b5b8, lod = fine ? 1 : 0;
+	const fried = ( col, k0 = 0.86 ) => new THREE.Color( col ).multiplyScalar( k0 + R() * 0.32 );
+	// three shapes of each kind are enough: they are turned and tinted
+	const nugget = [ 0, 1, 2 ].map( s => lump( new THREE.IcosahedronGeometry( 0.0185, lod ), 0.16, 130, s * 2.1 ) );
+	const patty = [ 0, 1, 2 ].map( s => lump( new THREE.SphereGeometry( 1, 12, 7 ).scale( 0.041, 0.0135, 0.029 ), 0.05, 210, s * 1.7 ) );
+	const dog = lump( new THREE.CapsuleGeometry( 0.0195, 0.062, fine ? 4 : 2, 10 ).rotateX( Math.PI / 2 ), 0.03, 90, 1 );
+	const stick = ( t, x, y, z0, z1, r ) => t.rod( X.matte, 0xe2c994, V( x, y, z0 ), V( x, y, z1 ), r, 5, false );
+
+	const KIND = {
+		// skewers of chicken, the sticks towards the staff
+		karaage: t => { for ( let i = 0; i < 5; i ++ ) { if ( R() < 0.12 ) continue; const x = - 0.084 + i * 0.042; stick( t, x, 0.02, - 0.115, 0.08, 0.0018 ); for ( let j = 0; j < 4; j ++ ) t.geo( X.matte, fried( 0xa9601f ), nugget[ ( i + j ) % 3 ], M( x, 0.021, 0.07 - j * 0.033, R() * 6, R() * 6, 0, 1.08, 0.95, 1 ) ); } },
+		// croquettes lean against each other
+		korokke: t => { for ( let i = 0; i < 2; i ++ ) for ( let j = 0; j < 4; j ++ ) if ( R() > 0.12 ) t.geo( X.matte, fried( 0xbb7a30 ), patty[ ( i + j ) % 3 ], M( - 0.048 + i * 0.096, 0.027, 0.066 - j * 0.042, 0.62, ( R() - 0.5 ) * 0.2, 0 ) ); },
+		// corn dogs, sticks towards the customer
+		amerikan: t => { for ( let i = 0; i < 4; i ++ ) if ( R() > 0.12 ) { const x = - 0.075 + i * 0.05; stick( t, x, 0.022, - 0.02, 0.1, 0.0026 ); t.geo( X.matte, fried( 0xb0651f ), dog, M( x, 0.022, - 0.02, 0, ( R() - 0.5 ) * 0.1, R() * 6 ) ); } }
+	};
+
+	foot( k, X, - W / 2, W / 2, - F, F );
+	k.bx( X.matte, DARK, - W / 2 + 0.012, W / 2 - 0.012, 0, 0.018, - F + 0.012, F - 0.012 );
+	k.rbox( X.metal, G, W, 0.075, D, 0, 0.0555, 0, 0.01 );
+	k.rbox( X.metal, G, W, 0.03, D * 0.8, 0, H, - 0.04, 0.008 );
+	k.box( X.gloss, DARK, 0.3, 0.046, 0.002, 0.2, 0.056, F + 0.0005 );
+	k.sign( L.screen, 'tl_temp', 0.1, 0.056, F + 0.002, 0, { s: 1.0, col: hdr( 1.1, 1.0, 0.95 ) } );
+	for ( const x of [ 0.2, 0.25 ] ) { k.cyl( X.metal, 0xd5d8da, 0.013, 0.015, 0.012, 16, x, 0.056, F + 0.007, Math.PI / 2 ); k.box( X.matte, DARK, 0.0025, 0.011, 0.001, x, 0.061, F + 0.0135 ); }
+	k.box( L.small, hdr( 1.4, 0.45, 0.1 ), 0.014, 0.007, 0.002, 0.31, 0.056, F + 0.002 );
+	k.sign( X.print, 'sg_hotsnack', - 0.18, 0.056, F + 0.001, 0, { h: 0.044, w: 0.198 } );
+	for ( const s of [ - 1, 1 ] ) for ( const z of [ F - 0.095, - F + 0.012 ] ) k.bx( X.metal, 0xc3c8ca, s * ( W / 2 - 0.01 ) - 0.007, s * ( W / 2 - 0.01 ) + 0.007, 0.09, H, z - 0.007, z + 0.007 );
+	// decks: y, front edge, what lies there from left to right
+	for ( const [ y, z1, kinds ] of [ [ 0.12, F - 0.05, [ 'korokke', 'karaage', 'amerikan' ] ], [ 0.29, 0.07, [ 'karaage', 'amerikan', 'korokke' ] ] ] ) {
+
+		const z0 = - F + 0.02, zc = z1 - 0.13;
+		if ( y > 0.2 ) k.bx( X.metal, 0xa9aeb1, - W / 2 + 0.02, W / 2 - 0.02, y - 0.008, y, z0, z1 );
+		k.box( X.paint, 0xf2f1ec, W - 0.04, 0.038, 0.003, 0, y - 0.006, z1 + 0.004 );
+		k.box( L.case, hdr( 2.2, 1.5, 0.75 ), W - 0.08, 0.01, 0.018, 0, y > 0.2 ? H - 0.021 : 0.277, y > 0.2 ? F - 0.1 : 0.056 );
+		kinds.forEach( ( kind, i ) => {
+
+			const t = stand( k, M( ( i - 1 ) * 0.246, y, zc ) );
+			t.box( X.metal, 0x8b9194, 0.232, 0.004, 0.25, 0, 0.003, 0 );
+			for ( const s of [ - 1, 1 ] ) { t.box( X.metal, 0x9aa0a3, 0.004, 0.016, 0.25, s * 0.116, 0.009, 0 ); t.box( X.metal, 0x9aa0a3, 0.232, 0.016, 0.004, 0, 0.009, s * 0.125 ); }
+			t.flat( X.matte, 0xefe4cc, - 0.105, 0.105, - 0.115, 0.115, 0.0062 );
+			KIND[ kind ]( t );
+			priceTag( k, X, kind, ( i - 1 ) * 0.246, y - 0.006, z1 + 0.0062, 0.94 );
+
+		} );
+
+	}
+
+}
+
+/** clear box for small change, a few coins in it. The panes are put in by the shop */
+export function coinBox( k, X, R ) {
+
+	foot( k, X, - 0.06, 0.06, - 0.06, 0.06 );
+	k.rbox( X.paint, C.teal, 0.124, 0.02, 0.124, 0, 0.012, 0, 0.005 );
+	k.rbox( X.paint, C.teal, 0.124, 0.018, 0.124, 0, 0.165, 0, 0.005 );
+	k.box( X.matte, SLOT, 0.05, 0.001, 0.006, 0, 0.1745, 0 );
+	for ( const a of [ - 1, 1 ] ) for ( const b of [ - 1, 1 ] ) k.bx( X.paint, 0xdfe5e6, a * 0.0565 - 0.002, a * 0.0565 + 0.002, 0.02, 0.16, b * 0.0565 - 0.002, b * 0.0565 + 0.002 );
+	for ( let i = 0; i < 26; i ++ ) k.cyl( X.metal, [ 0xb9764a, 0xc9ccd0, 0xc9ccd0, 0xd3b566 ][ i % 4 ], 0.0115, 0.0115, 0.0018, 10, ( R() - 0.5 ) * 0.08, 0.026 + i * 0.0009, ( R() - 0.5 ) * 0.08, ( R() - 0.5 ) * 0.7, 0, ( R() - 0.5 ) * 0.7 );
+
+}
+
+// ================================================================ machines by the entrance
+
+/** thin gap between two panels, on a front at z */
+const seam = ( k, X, x0, x1, y0, y1, z ) => k.bx( X.matte, 0x868c8f, x0, x1, y0, y1, z - 0.002, z + 0.0008 );
+
+/**
+ * Cash machine, 0.96 wide, front of the lower part at z = 0. Lower part with vault door and instructions, desk with keypad, notes and coins,
+ * screen between card slot and telephone, wings that keep the neighbours from looking.
+ */
+export function atm( k, X, L, hdr, fine ) {
+
+	const W = 0.92, H1 = 1.05, WHITE = 0xe3e5e3, GREY = 0xc6cac9;
+	// ---- lower part
+	k.bx( X.matte, 0x33383d, - W / 2 + 0.02, W / 2 - 0.02, 0, 0.09, - 0.8, - 0.035 );
+	profile( k, X.paint, WHITE, [ [ - 0.8, 0.09 ], [ 0, 0.09 ], [ 0, 0.985 ], [ - 0.045, H1 ], [ - 0.8, H1 ] ], W, { r: 0.01 } );
+	// vault door: seam all round, hinge side, lock, louvres
+	seam( k, X, - 0.42, 0.42, 0.6, 0.603, 0 ); seam( k, X, - 0.42, 0.42, 0.112, 0.115, 0 ); seam( k, X, - 0.42, - 0.417, 0.112, 0.603, 0 ); seam( k, X, 0.417, 0.42, 0.112, 0.603, 0 );
+	seam( k, X, - 0.0015, 0.0015, 0.115, 0.6, 0 );
+	for ( const s of [ - 1, 1 ] ) for ( let i = 0; i < 7; i ++ ) k.box( X.matte, 0x5b6165, 0.26, 0.006, 0.002, s * 0.21, 0.16 + i * 0.016, 0.0004 );
+	k.cyl( X.metal, 0xb4b9bd, 0.017, 0.017, 0.008, 16, 0.045, 0.42, 0.003, Math.PI / 2 );
+	k.box( X.matte, SLOT, 0.003, 0.012, 0.001, 0.045, 0.42, 0.0075 );
+	k.rbox( X.metal, 0xa9aeb1, 0.024, 0.09, 0.008, - 0.04, 0.42, 0.003, 0.003 );
+	k.sign( X.print, 'at_no', - 0.36, 0.565, 0.0012 ).sign( X.print, 'at_maker', 0.36, 0.565, 0.0012 );
+	// stripes of the shop, band with the instructions
+	for ( const [ c, y, h ] of [ [ C.teal, 0.632, 0.018 ], [ C.gold, 0.66, 0.018 ] ] ) k.box( X.paint, c, W - 0.02, h, 0.002, 0, y, 0.0002 );
+	k.box( X.paint, C.navy, W - 0.02, 0.27, 0.002, 0, 0.822, 0.0002 );
+	k.sign( X.print, 'at_guide', - 0.14, 0.822, 0.0018, 0, { s: 1.5 } );
+	k.sign( X.print, 'at_fraud', 0.3, 0.862, 0.0018, 0, { s: 1.05 } );
+	k.sign( X.print, 'at_refund', 0.3, 0.79, 0.0018, 0, { s: 1.3 } );
+
+	// ---- desk, sloping towards the customer
+	const DZ = 0.34, tilt = Math.atan2( 0.06, DZ ), desk = stand( k, M( 0, H1 + 0.032, - 0.045 - DZ / 2, tilt ) );
+	desk.rbox( X.paint, GREY, W, 0.03, DZ + 0.02, 0, - 0.012, 0, 0.008 );
+	// keypad under a hood
+	desk.rbox( X.matte, DARK, 0.18, 0.012, 0.2, - 0.24, 0.005, 0.03, 0.005 );
+	const key = ( x, z, w, col, sign, s ) => { desk.rbox( X.paint, col, w, 0.01, 0.026, x, 0.0145, z, 0.003 ); if ( sign ) desk.geo( X.print, 0xffffff, face( sign, s ), M( x, 0.0202, z, - Math.PI / 2 ) ); };
+	for ( let i = 0; i < 12; i ++ ) { const n = i < 9 ? i + 1 : i === 10 ? 0 : null; key( - 0.29 + ( i % 3 ) * 0.034, - 0.028 + Math.floor( i / 3 ) * 0.034, 0.029, n === null ? 0xaeb4b5 : 0xf1f1ec, n === null ? null : 'no_' + n, 1.1 ); }
+	for ( const [ sign, i ] of [ [ 'at_stop', 0 ], [ 'at_redo', 1 ], [ 'at_ok', 2 ] ] ) key( - 0.182, - 0.028 + i * 0.034, 0.036, [ 0xb8433a, 0xe9c46a, 0x3f8a57 ][ i ], sign, 1 );
+	for ( const x of [ - 0.336, - 0.144 ] ) profile( desk, X.paint, 0x5b6165, [ [ - 0.1, 0 ], [ 0.075, 0 ], [ 0.07, 0.016 ], [ 0.0, 0.052 ], [ - 0.06, 0.062 ], [ - 0.1, 0.05 ] ], 0.01, { x, r: 0.002 } );
+	profile( desk, X.paint, 0x6b7175, [ [ - 0.1, 0.04 ], [ - 0.1, 0.052 ], [ - 0.06, 0.066 ], [ - 0.012, 0.058 ], [ - 0.014, 0.052 ], [ - 0.06, 0.057 ] ], 0.2, { x: - 0.24, r: 0.001 } );
+	// tray for the notes
+	desk.rbox( X.matte, DARK, 0.25, 0.01, 0.16, 0.07, 0.004, 0.025, 0.006 );
+	desk.box( X.matte, SLOT, 0.2, 0.002, 0.095, 0.07, 0.0092, 0.028 );
+	desk.box( X.metal, 0x9aa0a4, 0.2, 0.002, 0.006, 0.07, 0.0102, 0.028 );
+	desk.box( L.small, hdr( 0.15, 0.95, 0.5 ), 0.2, 0.003, 0.004, 0.07, 0.01, 0.085 );
+	desk.geo( X.print, 0xffffff, face( 'at_note', 0.95 ), M( 0.07, 0.0096, - 0.035, - Math.PI / 2 ) );
+	// cup for the coins
+	desk.cyl( X.matte, DARK, 0.062, 0.064, 0.012, 24, 0.335, 0.004, 0.03 );
+	desk.cyl( X.metal, 0x5f6568, 0.05, 0.05, 0.001, 24, 0.335, 0.0105, 0.03 );
+	desk.cyl( X.matte, 0x23272b, 0.03, 0.03, 0.001, 20, 0.335, 0.0112, 0.03 );
+	desk.geo( X.print, 0xffffff, face( 'at_coin', 0.95 ), M( 0.335, 0.0038, - 0.055, - Math.PI / 2 ) );
+
+	// ---- upper part, further back
+	const Z = - 0.315;
+	k.rbox( X.paint, WHITE, W, 0.92, 0.5, 0, 1.52, Z - 0.25, 0.012 );
+	k.box( X.paint, GREY, W - 0.06, 0.46, 0.012, 0, 1.36, Z + 0.004 );
+	seam( k, X, - W / 2 + 0.01, W / 2 - 0.01, 1.614, 1.617, Z + 0.001 );
+	// screen, leaning back, a little right of the middle
+	const scr = stand( k, M( 0.06, 1.33, - 0.23, - 0.22 ) );
+	scr.rbox( X.matte, DARK, 0.42, 0.33, 0.05, 0, 0, - 0.008, 0.01 );
+	scr.sign( L.screen, 'sc_atm', 0, 0, 0.0178, 0, { col: hdr( 1.15, 1.15, 1.15 ) } );
+	// left: card and receipt
+	const slot = ( y, w, sign, glow ) => {
+
+		k.rbox( X.matte, DARK, 0.15, 0.062, 0.03, - 0.285, y, Z + 0.018, 0.008 );
+		k.box( X.matte, SLOT, w, 0.007, 0.002, - 0.285, y - 0.004, Z + 0.0335 );
+		k.box( L.small, glow, w, 0.0035, 0.002, - 0.285, y - 0.0135, Z + 0.0335 );
+		k.sign( X.print, sign, - 0.285, y + 0.052, Z + 0.0112, 0, { s: 1.18 } );
+
+	};
+
+	slot( 1.345, 0.092, 'at_card', hdr( 0.12, 0.95, 0.45 ) );
+	slot( 1.215, 0.086, 'at_slip', hdr( 0.2, 0.55, 0.95 ) );
+	k.sheet( X.matte, 0xf4f3ee, 0.06, 0.05, - 0.285, 1.192, Z + 0.042, 0, 0.3 );
+	// right: telephone to the bank
+	k.rbox( X.matte, 0x4a5057, 0.075, 0.23, 0.02, 0.385, 1.34, Z + 0.016, 0.008 );
+	k.rbox( X.matte, DARK, 0.034, 0.2, 0.026, 0.385, 1.345, Z + 0.052, 0.012 );
+	for ( const s of [ - 1, 1 ] ) k.rbox( X.matte, DARK, 0.046, 0.05, 0.036, 0.385, 1.345 + s * 0.08, Z + 0.04, 0.012 );
+	const cord = []; for ( let i = 0; i <= 30; i ++ ) cord.push( V( 0.385 + 0.006 * Math.cos( i * 1.9 ) + 0.012 * Math.sin( i / 30 * Math.PI ), 1.24 - 0.055 * Math.sin( i / 30 * Math.PI ) - i * 0.0004, Z + 0.045 + 0.006 * Math.sin( i * 1.9 ) ) );
+	if ( fine ) k.tube( X.rubber, DARK, cord, 0.0022, 48, 4 );
+	k.sign( X.print, 'at_phone', 0.385, 1.175, Z + 0.0112, 0, { s: 0.95 } );
+	// camera and lit header
+	k.box( X.gloss, 0x14171a, 0.3, 0.05, 0.004, 0.06, 1.575, Z + 0.011 );
+	k.cyl( X.chrome, 0x8f959a, 0.012, 0.012, 0.004, 16, 0.06, 1.575, Z + 0.014, Math.PI / 2 );
+	k.cyl( X.gloss, 0x05070a, 0.008, 0.008, 0.004, 14, 0.06, 1.575, Z + 0.0155, Math.PI / 2 );
+	k.box( L.small, hdr( 0.9, 0.08, 0.05 ), 0.005, 0.005, 0.002, 0.1, 1.575, Z + 0.0138 );
+	k.sign( X.print, 'st_camera', - 0.285, 1.56, Z + 0.0112, 0, { s: 0.42 } );
+	k.box( X.paint, C.navy, W - 0.02, 0.26, 0.05, 0, 1.8, Z + 0.01 );
+	k.sign( L.sign, 'hd_atm', 0, 1.8, Z + 0.0355, 0, { w: 0.78, h: 0.245, col: hdr( 1.3, 1.28, 1.2 ) } );
+	// wings
+	for ( const s of [ - 1, 1 ] ) {
+
+		profile( k, X.paint, GREY, [ [ Z - 0.02, 1.0 ], [ - 0.03, 1.0 ], [ - 0.01, 1.03 ], [ - 0.01, 1.42 ], [ - 0.045, 1.55 ], [ - 0.11, 1.62 ], [ Z - 0.02, 1.64 ] ], 0.022, { x: s * ( W / 2 + 0.008 ), r: 0.005 } );
+		k.box( X.paint, C.navy, 0.0235, 0.36, 0.012, s * ( W / 2 + 0.008 ), 1.23, - 0.022 );
+
+	}
+
+}
+
+/** quad with a print, centre at the origin, facing +Z */
+function face( key, s = 1 ) {
+
+	const r = signInfo( key ), g = new THREE.PlaneGeometry( r.w * s, r.h * s ), uv = g.attributes.uv;
+	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, r.u0 + uv.getX( i ) * ( r.u1 - r.u0 ), r.v0 + uv.getY( i ) * ( r.v1 - r.v0 ) );
+	return g;
+
+}

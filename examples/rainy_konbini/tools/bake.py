@@ -22,8 +22,10 @@ SHOP = ((-8.0, -0.2, -12.0), (8.0, 4.15, -0.02))
 GROUND = [(-13, 0), (8.7, 0), (9.0, 0.12), (11.85, 0.12), (12.0, 0), (22.0, 0), (22.15, 0.12), (27.5, 0.12)]
 
 # Lightmaps, planar in xz. y: height (number or [z, y] profile), up: +1 floor / -1 ceiling, lift: how far off the surface
+# hide: x0, x1, z0, z1 of shelves that dissolve in the game; the floor below them carries on the light around them
 MAPS = {
-    'floor':  dict(x=(-7.8, 7.8), z=(-11.8, -0.05), y=0.003, up=1, size=(640, 480), spp=256, fast=24, quality=90),
+    'floor':  dict(x=(-7.8, 7.8), z=(-11.8, -0.05), y=0.003, up=1, size=(640, 480), spp=256, fast=24, quality=90,
+                   hide=[(-5.80, -4.80, -9.04, -2.58), (-2.90, -1.90, -9.04, -2.58), (0.0, 1.0, -9.04, -2.58)]),
     'ceil':   dict(x=(-7.8, 7.8), z=(-11.8, -0.05), y=2.99, up=-1, size=(192, 144), spp=512, fast=48, quality=92),
     'ground': dict(x=(-24, 24), z=(-1, 27.5), y=GROUND, up=1, size=(1408, 848), spp=128, fast=12, quality=88),
 }
@@ -593,6 +595,9 @@ def main():
             entry = dict(file=f'gi_{name}.webp', type='volume', n=[nx, ny, nz], lo=c['lo'], hi=c['hi'], scale=round(scale, 5))
             size = save_webp(os.path.join(a.out, entry['file']), img)
         else:
+            for x0, x1, z0, z1 in c.get('hide', ()):
+                at = lambda q, r, n: int(round((q - r[0]) / (r[1] - r[0]) * n))
+                ok[at(z0, c['z'], ok.shape[0]):at(z1, c['z'], ok.shape[0]), at(x0, c['x'], ok.shape[1]):at(x1, c['x'], ok.shape[1])] = False
             v = oidn(fill_map(v, ok))
             img, scale = encode(v)
             entry = dict(file=f'gi_{name}.webp', type='map', size=c['size'], x=c['x'], z=c['z'], scale=round(scale, 5))
