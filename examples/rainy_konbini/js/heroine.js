@@ -161,6 +161,7 @@ export class Heroine {
 			const { g, at } = geometry( 'body' );
 			at( 'aMat', 'm', 1 ); at( 'aTint', 'c', 3, true ); at( 'aFx', 'f', 3, true ); if ( ! clerk ) at( 'aDuv', 'd', 2 );
 			this.mBody = mesh( g, bodyMaterial( S, T.body, T.detail, clerk ? tex( 'tag' ) : null ), 'body', 0 );
+			if ( ! clerk ) g.setAttribute( 'aSoft', new THREE.BufferAttribute( calmNormals( g, 1 ), 3, true ) );
 			const f = g.attributes.aFx.array;
 			this.mBodyLine = outline( g, 0, i => f[ i * 3 + 2 ], 'bodyLine' );
 
@@ -340,6 +341,12 @@ export class Heroine {
 
 	}
 
+	/** something small in her hand, held by its rim from above; it stays an object of the scene. hold( null ) lets go of it */
+	hold( obj, hand = 'L' ) { this._held = obj ? { obj, hand } : null; }
+
+	/** 0 … 1: she holds the open umbrella out over somebody in front of her */
+	shelter( k ) { this.give = k; }
+
 	/** call after placing her by hand: the next update starts from rest ( hair, skirt, knit, feet ) */
 	snap() { this._fresh = true; }
 
@@ -460,6 +467,15 @@ export class Heroine {
 		this._stale = false;
 		this._prev.copy( p ); this._prevYaw = yaw;
 		this._write( yaw, clamp( num( s.wetness, 0 ), 0, 1 ) );
+		if ( this._held ) {
+
+			const { obj, hand } = this._held, b = this.B[ 'hand' + hand ], k = hand === 'L' ? 1 : - 1;
+			this.root.updateMatrixWorld();
+			obj.position.set( k * 0.108, - 0.036, 0.004 ).applyQuaternion( b.w ).add( b.p ).applyMatrix4( this.root.matrixWorld ); obj.position.y -= 0.022;
+			obj.rotation.set( 0, yaw + 2.6, 0 );
+
+		}
+
 		return this._res;
 
 	}
@@ -900,10 +916,13 @@ export class Heroine {
 		const w = this._windNow, r = this._root, wx = w.x * r.cy - w.z * r.sy, wz = w.x * r.sy + w.z * r.cy;
 		// open: beside the head, the shaft leaning in over her; into the rain when she runs
 		if ( st.kick > 0 ) { sp.uz.v -= st.kick * 0.35 * run; sp.g[ 1 ].v -= st.kick * 0.10 * run; st.kick = 0; }
-		const tx = clamp( lerp( 0.275, 0.235, run ) - wx * 0.022 - c.turn * 0.5, - 0.12, 0.50 ), tz = clamp( lerp( - 0.075, mix( - 0.05, 0.0, 0.13, 0.21 ), mw ) - wz * 0.020 + clamp( st.a, - 6, 6 ) * - 0.010, - 0.26, 0.42 );
-		sp.ux.step( tx, h ); sp.uz.step( tz, h );
+		const step = Math.sin( 2 * c.P + 0.5 ), roll = Math.sin( c.P ); // the canopy is heavy at the far end of a thin shaft: it nods after every step
+		const tx = clamp( lerp( 0.275, 0.235, run ) - wx * 0.022 - c.turn * 0.5 + ( 0.010 * mw + 0.022 * run ) * roll, - 0.12, 0.50 ), tz = clamp( lerp( - 0.075, mix( - 0.05, 0.0, 0.13, 0.21 ), mw ) - wz * 0.020 + clamp( st.a, - 6, 6 ) * - 0.010 + ( 0.016 * mw + 0.062 * run ) * step, - 0.26, 0.42 );
+		const give = this._give = clamp( ( this._give || 0 ) + clamp( ( this.give || 0 ) - ( this._give || 0 ), - h / 0.8, h / 0.8 ), 0, 1 ), G1 = smooth( 0, 1, give );
+		sp.ux.step( lerp( tx, 0.04, G1 ), h ); sp.uz.step( lerp( tz, 0.50, G1 ), h );
 		const S = this._US || ( this._US = Q() ); S.slerpQuaternions( ID, uc.w, 0.55 );
-		_a.set( lerp( - 0.262, - 0.250, run ), lerp( 0.012, 0.030, run ) + 0.02 * O.crouch, lerp( 0.150, 0.172, run ) ).applyQuaternion( S ).add( uc.p ); // the fist beside the shoulder: seen from behind as well
+		_a.set( lerp( - 0.262, - 0.250, run ), lerp( 0.012, 0.030, run ) + 0.02 * O.crouch - ( 0.006 * mw + 0.018 * run ) * step, lerp( 0.150, 0.172, run ) ).applyQuaternion( S ).add( uc.p ); // the fist beside the shoulder: seen from behind as well
+		_a.x += 0.075 * G1; _a.y += 0.015 * G1; _a.z += 0.125 * G1;
 		// closed: it hangs beside her right leg, the thumb towards the crook, the shaft leaning out and back; in the crouch
 		// the same grip lays it back beside her
 		const kt = O.crouch > 0.02 ? 1 : 0; this._lie = this._gripReset ? kt : clamp( ( this._lie || 0 ) + clamp( kt - ( this._lie || 0 ), - h / 0.70, h / 0.55 ), 0, 1 );
@@ -1049,6 +1068,32 @@ export class Heroine {
 		u.uFaceDir.value.set( 0, 0, 1 ).applyQuaternion( H.w ).applyQuaternion( _s );
 
 	}
+
+}
+
+/** normals of one material, evened out over the mesh: the shape of the body under the knit */
+function calmNormals( g, material, rounds = 26 ) {
+
+	const P = g.attributes.position.array, N = g.attributes.normal.array, M = g.attributes.aMat.array, I = g.index.array, n = M.length;
+	const same = new Map(), id = new Int32Array( n ).fill( - 1 ), at = []; // vertices split by a seam count as one
+	for ( let i = 0; i < n; i ++ ) {
+
+		if ( Math.round( M[ i ] ) !== material ) continue;
+		const key = [ 0, 1, 2 ].map( k => Math.round( P[ i * 3 + k ] * 5000 ) ).join();
+		if ( ! same.has( key ) ) { same.set( key, at.length ); at.push( [ 0, 0, 0 ] ); }
+		const q = at[ id[ i ] = same.get( key ) ];
+		for ( let k = 0; k < 3; k ++ ) q[ k ] += N[ i * 3 + k ] / 127;
+
+	}
+
+	const edges = at.map( () => new Set() );
+	for ( let i = 0; i < I.length; i += 3 ) for ( let k = 0; k < 3; k ++ ) { const a = id[ I[ i + k ] ], b = id[ I[ i + ( k + 1 ) % 3 ] ]; if ( a >= 0 && b >= 0 && a !== b ) { edges[ a ].add( b ); edges[ b ].add( a ); } }
+	const unit = v => { const l = Math.hypot( ...v ) || 1; return v.map( x => x / l ); };
+	let now = at.map( unit );
+	for ( let r = 0; r < rounds; r ++ ) now = now.map( ( v, i ) => { const s = [ ...v ]; for ( const j of edges[ i ] ) for ( let k = 0; k < 3; k ++ ) s[ k ] += now[ j ][ k ]; return unit( s ); } );
+	const out = new Int8Array( n * 3 );
+	for ( let i = 0; i < n; i ++ ) for ( let k = 0; k < 3; k ++ ) out[ i * 3 + k ] = id[ i ] < 0 ? N[ i * 3 + k ] : Math.round( now[ id[ i ] ][ k ] * 127 );
+	return out;
 
 }
 

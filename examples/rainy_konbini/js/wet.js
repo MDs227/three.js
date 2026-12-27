@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 const _m = new THREE.Matrix4();
 const FLIP = new THREE.Matrix4().makeScale( 1, - 1, 1 );
-export const RIPPLES = 10, SHADOWS = 4;
+export const RIPPLES = 10, SHADOWS = 5;
 
 // averages four rows of the picture into one and leaves the columns alone: a light on wet asphalt runs down, not sideways
 const TALL = /* glsl */`
@@ -89,6 +89,8 @@ const chunk = /* glsl */`
 	uniform float uFocal, uRainTime, uRainLevel;
 	uniform vec4 uRipple[ ${ RIPPLES } ];	// x, z, age, strength
 	uniform vec4 uShade[ ${ SHADOWS } ];	// x, z, radius, strength
+	uniform vec4 uCast;	// where she stands and how far her shadow falls: x, z, dx, dz
+	uniform float uCastK;
 
 	float wetHash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 
@@ -223,7 +225,8 @@ export class Wet {
 			uVP: { value: new THREE.Matrix4() }, uMirrorInfo: { value: new THREE.Vector4( 1, 1, 0.1, 100 ) }, uFocal: { value: 1 },
 			uRainTime: { value: 0 }, uRainLevel: { value: 1 }, uMirrorGain: { value: 1 },
 			uRipple: { value: Array.from( { length: RIPPLES }, () => new THREE.Vector4() ) },
-			uShade: { value: Array.from( { length: SHADOWS }, () => new THREE.Vector4( 0, 0, 1, 0 ) ) }
+			uShade: { value: Array.from( { length: SHADOWS }, () => new THREE.Vector4( 0, 0, 1, 0 ) ) },
+			uCast: { value: new THREE.Vector4( 0, 0, 1, 0 ) }, uCastK: { value: 0 }
 		};
 		this.next = 0;
 
@@ -259,6 +262,9 @@ export class Wet {
 
 	/** soft contact shadow of something that moves */
 	setShade( i, x, z, radius, strength ) { this.uniforms.uShade.value[ i ].set( x, z, radius, strength ); }
+
+	/** the long soft shadow of a figure, away from the light */
+	setCast( x, z, dx, dz, strength ) { this.uniforms.uCast.value.set( x, z, dx, dz ); this.uniforms.uCastK.value = strength; }
 
 	update( dt, renderer, scene, camera, mirrorOn = true ) {
 
@@ -307,6 +313,7 @@ export class Wet {
 				.replace( '#include <opaque_fragment>', `
 					float shadeK = 1.0;
 					for ( int i = 0; i < ${ SHADOWS }; i ++ ) { vec4 q = uShade[ i ]; vec2 d = ( vWet.xz - q.xy ) / q.z; shadeK *= 1.0 - q.w * exp( - dot( d, d ) * 1.6 ); }
+					{ vec2 d = vWet.xz - uCast.xy; float t = clamp( dot( d, uCast.zw ) / max( 1e-4, dot( uCast.zw, uCast.zw ) ), 0.0, 1.0 ); d = ( d - uCast.zw * t ) / mix( 0.17, 0.46, t ); shadeK *= 1.0 - uCastK * ( 1.0 - 0.75 * t ) * exp( - dot( d, d ) * 1.4 ); }
 					outgoingLight *= shadeK;
 					{
 						vec3 V = normalize( cameraPosition - vWet );
@@ -334,7 +341,7 @@ export class Wet {
 						${ floor ? '' : `// light on dark water: lamps keep their glare, dim walls sink into the asphalt
 						float ml = dot( m, vec3( 0.30, 0.59, 0.11 ) );
 						m = max( vec3( 0.0 ), mix( vec3( ml ), m, 1.10 ) ) * vec3( 1.04, 0.99, 0.98 ) * mix( 0.62, 1.75, smoothstep( 0.10, 0.95, ml ) );` }
-						outgoingLight = outgoingLight * ( 1.0 - share ) + m * share * mix( 1.0, shadeK, 0.35 );
+						outgoingLight = outgoingLight * ( 1.0 - share ) + m * share * mix( 1.0, shadeK, 0.55 );
 					}
 					#include <opaque_fragment>` );
 

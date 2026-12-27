@@ -62,7 +62,8 @@ export class Game {
 		if ( this.bagOnGround ) { this.bagOnGround.removeFromParent(); this.bagOnGround = null; }
 		this.forceOpen = false;
 		girl.takeUmbrella?.(); girl.carryBag( false ); girl.setExpression( 'neutral' ); girl.lookAt( null );
-		for ( const a of [ 'phone', 'crouch' ] ) girl.stop( a );
+		for ( const a of [ 'phone', 'crouch', 'show' ] ) girl.stop( a );
+		girl.hold( null ); girl.shelter( 0 ); girl.umbrella.group.visible = true;
 		player.wet = player.wetSum = 0; player.distance = 0; player.umbrella = 1; player.want = true;
 		player.place( START.x, START.z, Math.PI );
 		stage.rainLevel = 1;
@@ -486,12 +487,14 @@ export class Game {
 	_catShot( name, blend = 0 ) {
 
 		const s = this.world.catSpot, at = ( x, y, z ) => [ s.x + x, y, s.z + z ];
-		if ( name === 'both' ) this.rig.shot( { pos: at( 2.05, 0.80, - 0.10 ), look: at( 0.10, 0.575, 0.36 ), fov: 43, blend, to: { pos: at( 1.96, 0.78, - 0.12 ), fov: 42.5 }, time: 24, ease: 'out' } );
+		if ( name === 'both' ) this.rig.shot( { pos: at( 2.12, 0.80, - 0.02 ), look: at( 0.06, 0.575, 0.76 - 0.34 * this.rig.portrait ), fov: 43, blend, to: { pos: at( 2.03, 0.78, - 0.04 ), fov: 42.5 }, time: 24, ease: 'out' } ); // the left third stays free for the words
+		else if ( name === 'her' ) this.rig.shot( { pos: at( 0.78, 0.50, - 0.16 ), look: at( 0.06, 0.845, 0.74 - 0.12 * this.rig.portrait ), fov: 30, blend, to: { pos: at( 0.74, 0.50, - 0.13 ), fov: 28.5 }, time: 8, ease: 'out' } ); // her face, from where the cat sits
+		else if ( name === 'give' ) this.rig.shot( { pos: at( 0.84, 0.40, 0.44 ), look: at( 0.00, 0.150, 0.13 ), fov: 32, blend, to: { pos: at( 0.76, 0.37, 0.44 ), look: at( 0.02, 0.120, 0.11 ), fov: 30 }, time: 3.2, ease: 'inout' } );
 		else if ( name === 'cat' ) this.rig.shot( { pos: at( 0.66, 0.50, 0.62 ), look: at( - 0.01, 0.21, 0.02 ), fov: 30.5, blend, to: { pos: at( 0.62, 0.48, 0.58 ), fov: 29 }, time: 5, ease: 'out' } );
 		else if ( name === 'eat' ) this.rig.shot( { pos: at( 0.74, 0.42, 0.50 ), look: at( 0.03, 0.105, 0.09 ), fov: 28, blend, to: { pos: at( 0.71, 0.40, 0.48 ), fov: 27 }, time: 5, ease: 'out' } );
 		else if ( name === 'up' ) this.rig.shot( { pos: at( 3.0, 1.18, 0.16 ), look: at( 0.10, 0.92, 0.50 ), fov: 42, blend, time: 6 } ); // she gets up
 		else this.rig.shot( { pos: at( 0.96, 0.62, 0.10 ), look: at( 0.02, 0.300, 0.055 ), fov: 22.5, blend, to: { pos: at( 0.92, 0.60, 0.11 ), fov: 21.5 }, time: 6, ease: 'out' } );
-		this.dof = { focus: { both: 2.15, up: 3.0, cat: 0.92 }[ name ] || 0.98, strength: 1.15 };
+		this.dof = { focus: { both: 2.15, up: 3.0, cat: 0.92, her: 1.05, give: 0.90 }[ name ] || 0.98, strength: 1.15 };
 
 	}
 
@@ -519,21 +522,32 @@ export class Game {
 
 	async _feed( n ) {
 
-		const { girl, sound, art, stage } = this, s = this.world.catSpot;
+		const { girl, sound, art, stage } = this, s = this.world.catSpot, at = V( s.x + 0.045, 0.018, s.z + 0.184 );
+		// she opens it over her knee
+		const tin = this.tin = art.tin( true ); stage.scene.add( tin );
+		girl.hold( tin ); girl.play( 'show' );
+		await this.wait( 0.5 ); this._alive( n );
 		sound.canOpen();
-		girl.play( 'reach', { target: V( s.x + 0.06, 0.10, s.z + 0.22 ) } );
-		await this.wait( 0.6 ); this._alive( n );
-		this.tin = art.tin( true ); this.tin.position.set( s.x + 0.045, 0.018, s.z + 0.184 ); stage.scene.add( this.tin );
+		await this.wait( 1.0 ); this._alive( n );
+		// close to the ground: her hand puts it down in front of the cat
+		this._catShot( 'give' );
+		girl.play( 'reach', { target: V( at.x, 0.062, at.z ), hold: 0.42 } ); girl.stop( 'show' );
+		await this.wait( 0.72 ); this._alive( n );
+		girl.hold( null );
+		const from = tin.position.clone();
+		await this.over( 0.14, k => tin.position.lerpVectors( from, at, k ) ); this._alive( n );
 		this.fed = true;
-		await this.wait( 0.7 ); this._alive( n );
+		await this.wait( 0.45 ); this._alive( n );
 		this.catState = 'eat';
 		sound.eat( true );
 		girl.setExpression( 'smile', 1 );
-		await this.wait( 0.8 ); this._alive( n );
+		await this.wait( 0.9 ); this._alive( n );
 		this._catShot( 'eat' );
-		await this.wait( 2.4 ); this._alive( n );
-		this._catShot( 'both' );
+		await this.wait( 2.0 ); this._alive( n );
+		this._catShot( 'her' );
+		await this.wait( 0.6 ); this._alive( n );
 		await this.say( WHO.mio, CAT.feed ); this._alive( n );
+		this._catShot( 'both' );
 		await this.wait( 0.5 ); this._alive( n );
 		sound.eat( false );
 		this.catState = 'sit';
@@ -593,21 +607,18 @@ export class Game {
 		sound.meow( 'short' ); this.cat.meow();
 		this.stamp( 'together' );
 		await this.wait( 0.9 ); this._alive( n );
-		girl.stop( 'crouch' );
-		this._bagDown( false );
-		this._catShot( 'up', 0.9 );
-		await this.wait( 1.0 ); this._alive( n );
-		// it opens over both of them
-		player.place( s.x + 0.14, s.z + 0.90, Math.PI );
-		rig.shot( { pos: at( 3.0, 1.08, - 0.12 ), look: at( 0.04, 1.04, 0.52 ), fov: 47, to: { pos: at( 2.86, 1.06, - 0.12 ), fov: 46 }, time: 4, ease: 'inout' } );
-		this.dof = { focus: 3.0, strength: 0.8 };
-		await this.wait( 0.25 ); this._alive( n );
+		// the cat hears it open, looks up, and there is a roof
+		this._catShot( 'cat' );
+		girl.umbrella.group.visible = false; // on its way up it would sweep through the picture
 		player.want = true; this.forceOpen = true;
+		girl.shelter( 1 );
+		await this.wait( 0.35 ); this._alive( n );
 		sound.umbrella( true );
-		await this.wait( 1.9 ); this._alive( n );
-		rig.shot( { pos: at( 1.46, 1.22, - 0.12 ), look: at( 0.05, 1.36, 0.88 ), fov: 36, to: { pos: at( 1.38, 1.21, - 0.08 ), fov: 35 }, time: 6, ease: 'out' } );
-		this.dof = { focus: 1.72, strength: 1.1 };
-		await this.wait( 1.7 ); this._alive( n );
+		await this.wait( 1.45 ); this._alive( n );
+		girl.umbrella.group.visible = true;
+		rig.shot( { pos: at( 2.80, 0.62, 0.00 ), look: at( 0.06, 0.800, 0.62 - 0.22 * rig.portrait ), fov: 45, to: { pos: at( 2.58, 0.62, - 0.02 ), fov: 43 }, time: 6, ease: 'out' } );
+		this.dof = { focus: 2.75, strength: 0.9 };
+		await this.wait( 3.4 ); this._alive( n );
 		await this._end( n );
 
 	}
@@ -625,7 +636,7 @@ export class Game {
 		await ui.fade( 1, 1300 ); this._alive( n );
 		ui.letterbox( false );
 		this.mode = 'end';
-		girl.stop( 'crouch' );
+		girl.stop( 'crouch' ); girl.shelter( 0 );
 		this.stamp( 'errand' );
 		if ( player.wetSum < 0.08 && id !== 'umbrella' ) this.stamp( 'dry' );
 		const best = progress.best || ( progress.best = {} );

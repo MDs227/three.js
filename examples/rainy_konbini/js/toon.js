@@ -17,6 +17,7 @@ export class ToonLight {
 			uKeyColor: { value: new THREE.Color( 0.5, 0.5, 0.52 ) },
 			uRimDir: { value: new THREE.Vector3( - 0.4, 0.3, - 0.8 ).normalize() },
 			uRimColor: { value: new THREE.Color( 0.7, 0.62, 0.5 ) },
+			uCube: { value: Array.from( { length: 6 }, () => new THREE.Color( 0.1, 0.1, 0.1 ) ) }, // what arrives from +x −x +y −y +z −z
 			uWet: { value: 0 },
 			// face proxy: shades the face from a smooth ball instead of its real normals (no ugly nose shadows)
 			uFaceCenter: { value: new THREE.Vector3( 0, 1.4, 0 ) },

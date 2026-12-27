@@ -111,6 +111,15 @@ export const ACTIONS = {
 
 	} },
 
+	// in the crouch: something small in her hand, above the knee
+	show: { in: 0.45, hold: Infinity, out: 0.30, pose( H, O, w, A ) {
+
+		const s = A.opts.hand, k = side( s ), n = H.B[ 'lowerLeg' + s ].p, p = V( n.x - k * 0.055, n.y + 0.205, n.z - 0.015 );
+		arm( O, s, w, p, V( - k * 0.42, - 0.22, 1 ), V( - k * 0.10, - 1, - 0.20 ), V( k * 0.9, - 0.5, - 0.2 ) ); hand( O, s, 'grab', w );
+		gaze( O, V( p.x, p.y - 0.03, p.z + 0.12 ), w * 0.75 );
+
+	} },
+
 	// a small idle moment: feel the rain with the free hand, or stretch when the umbrella is down
 	stretch: { in: 0.75, hold: 1.9, out: 0.75, pose( H, O, w, A ) {
 

@@ -3,7 +3,23 @@ import * as THREE from 'three';
 // Cel shading of the heroine. Same light rig as toon.js (the uniforms of a ToonLight are shared by reference), with
 // material tables per vertex so that her whole outfit is one draw call.
 
+const AROUND = /* glsl */`
+	uniform vec3 uCube[ 6 ];
+	// what falls on a surface from its own side: in front of the shop that is ten times more on one side of her than on the other
+	vec3 around( vec3 n ) { vec3 q = n * n; return q.x * ( n.x > 0.0 ? uCube[ 0 ] : uCube[ 1 ] ) + q.y * ( n.y > 0.0 ? uCube[ 2 ] : uCube[ 3 ] ) + q.z * ( n.z > 0.0 ? uCube[ 4 ] : uCube[ 5 ] ); }
+	const vec3 EYE = vec3( 0.30, 0.45, 0.25 );
+	float middle() { return dot( uCube[ 0 ] + uCube[ 1 ] + uCube[ 2 ] + uCube[ 3 ] + uCube[ 4 ] + uCube[ 5 ], EYE ) / 6.0; }
+	float dusk() { return 1.0 - smoothstep( 0.22, 0.45, middle() ); } // 1 out on the street, 0 in the shop
+	// light that comes past her: each edge takes it from where that edge looks, out in the dark it keeps the colour of the shop
+	vec3 past( vec3 N, vec3 V ) {
+		vec3 c = around( normalize( N - V * 0.8 ) );
+		float d = dusk();
+		return mix( mix( vec3( dot( c, EYE ) ), c, 0.6 ), c * vec3( 1.12, 1.0, 0.78 ), d ) * ( 0.95 + 2.15 * d );
+	}
+`;
+
 const LIGHT = /* glsl */`
+	${ AROUND }
 	uniform vec3 uAmbSky, uAmbGround, uKeyDir, uKeyColor, uRimDir, uRimColor;
 	uniform float uWet, uTime, uGain;
 	uniform vec4 uScreen; // the phone in her hand: middle of the glass, strength
@@ -23,14 +39,16 @@ const LIGHT = /* glsl */`
 	#define RIM_COLOR calm( uRimColor )
 	float nightGain() { return uGain * min( 2.4, 0.88 * inversesqrt( max( 0.01, dot( uAmbSky + uKeyColor * 0.45, vec3( 0.30, 0.45, 0.25 ) ) ) ) ); }
 
-	vec3 toonLit( vec3 albedo, vec3 shade, vec3 N, vec3 V, float ao, float soft, float rimK, float spec, float gloss ) {
-		float t = dot( N, uKeyDir ) * 0.5 + 0.5;
+	/** Nc: the calmer normal that decides where the drawn shadow runs, part: how much of the light keeps its side */
+	vec3 toonLit( vec3 albedo, vec3 shade, vec3 N, vec3 Nc, vec3 V, float ao, float soft, float part, float rimK, float spec, float gloss ) {
+		float k = dot( Nc, uKeyDir ), t = k * 0.5 + 0.5;
+		part *= 0.60 + 0.40 * dusk();
 		float lit = smoothstep( 0.5 - soft, 0.5 + soft, t - ( 1.0 - ao ) * 0.45 );
-		vec3 amb = mix( AMB_GROUND, AMB_SKY, N.y * 0.5 + 0.5 ) * ( 0.30 + 0.70 * ao );
-		vec3 c = mix( albedo * shade * ( amb + KEY_COLOR * 0.36 ), albedo * ( amb + KEY_COLOR * ( 0.90 + 0.16 * t ) ), lit ) * nightGain();
+		vec3 amb = mix( mix( AMB_GROUND, AMB_SKY, N.y * 0.5 + 0.5 ), calm( around( N ) ), part ) * ( 0.30 + 0.70 * ao );
+		float turn = mix( 0.36, mix( 0.08, 0.42, smoothstep( - 0.95, 0.10, k ) ), part * 1.4 ); // the light still reaches round the edges, not the middle of the back
+		vec3 c = mix( albedo * shade * ( amb + KEY_COLOR * turn ), albedo * ( amb + KEY_COLOR * ( 0.90 + 0.16 * t ) ), lit ) * nightGain();
 		float fres = 1.0 - saturate( dot( N, V ) ), thin = 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ); // a rim thinner than a pixel would sparkle
-		float side = smoothstep( - 0.5, 0.4, dot( N, uRimDir ) ); // a light right behind her still draws both edges
-		c += RIM_COLOR * mix( vec3( 1.0 ), albedo, 0.5 ) * smoothstep( 0.44, 0.74, fres ) * side * rimK * thin * ( 0.4 + 0.6 * ao );
+		c += past( N, V ) * mix( vec3( 1.0 ), albedo, 0.5 ) * smoothstep( 0.44, 0.74, fres ) * rimK * thin * ( 0.4 + 0.6 * ao );
 		if ( spec > 0.001 ) {
 			float s = pow( saturate( dot( N, normalize( V + uKeyDir ) ) ), gloss ), r = pow( saturate( dot( N, normalize( V + uRimDir ) ) ), gloss * 0.6 );
 			c += ( ( KEY_COLOR + amb * 0.6 ) * smoothstep( 0.30, 0.70, s ) + RIM_COLOR * smoothstep( 0.30, 0.80, r ) * 0.6 ) * spec * ao;
@@ -84,6 +102,10 @@ const BODY_VERT = /* glsl */`
 	centroid varying vec3 vTint, vShade;
 	centroid varying vec4 vDet, vPar;
 	centroid varying vec4 vFx;
+	#ifndef CLERK
+		attribute vec3 aSoft;
+		centroid varying vec3 vSoft;
+	#endif
 	${ SKIN_PARS }
 	${ SWAY }
 	void main() {
@@ -100,9 +122,9 @@ const BODY_VERT = /* glsl */`
 		// detail channel; ( tiles per metre, bump depth, albedo modulation, terminator softness ); ( ao, rim, gloss, wetness )
 		vDet = vec4( 0.0 ); vPar = vec4( 1.0, 0.0, 0.0, 0.10 ); vShade = vec3( 0.96, 0.84, 0.85 ); vFx = vec4( aFx.x, 0.75, 0.0, 0.25 );
 		if ( m == 0 && position.y > 0.5 && position.y < 0.95 ) { float k = smoothstep( 0.605, 0.665, position.y ); vTint = mix( vTint, vec3( 0.0170, 0.0245, 0.0500 ), k ); vShade = mix( vShade, vec3( 0.60, 0.64, 0.86 ), k ); vFx.xy *= 1.0 - 0.5 * k; } // under the skirt there is only the dark lining
-		if ( m == 1 ) { vDet.x = 1.0; vPar = vec4( 21.0, 0.0011, 0.34, 0.055 ); vShade = vec3( 0.74, 0.745, 0.80 ); vFx.yw = vec2( 0.9, 0.9 ); }
-		else if ( m == 2 ) { vTint *= vec3( 0.80, 0.70, 0.56 ); vDet.y = 1.0; vPar = vec4( 11.0, 0.0005, 0.22, 0.05 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx.yw = vec2( 0.34 * smoothstep( 0.55, 0.95, aFx.x ), 1.0 ); }
-		else if ( m == 3 ) { vDet.z = 1.0; vPar = vec4( 22.0, 0.0008, 0.50, 0.06 ); vShade = vec3( 0.62, 0.66, 0.82 ); vFx.yw = vec2( 0.8, 1.0 ); }
+		if ( m == 1 ) { vDet.x = 1.0; vPar = vec4( 21.0, 0.0011, 0.34, 0.115 ); vShade = vec3( 0.74, 0.745, 0.80 ); vFx.yw = vec2( 0.9, 0.9 ); }
+		else if ( m == 2 ) { vTint *= vec3( 0.80, 0.70, 0.56 ); vDet.y = 1.0; vPar = vec4( 11.0, 0.0005, 0.22, 0.05 ); vShade = vec3( 0.60, 0.64, 0.86 ); vFx.yw = vec2( 0.16 * smoothstep( 0.55, 0.95, aFx.x ), 1.0 ); }
+		else if ( m == 3 ) { vDet.z = 1.0; vPar = vec4( 22.0, 0.0008, 0.50, 0.06 ); vShade = vec3( 0.62, 0.66, 0.82 ); vFx.yw = vec2( 0.42, 1.0 ); }
 		else if ( m == 4 ) { vPar.w = 0.04; vShade = vec3( 0.68, 0.72, 0.86 ); }
 		else if ( m == 5 ) { vPar.w = 0.05; vShade = vec3( 0.66, 0.70, 0.82 ); vFx.yzw = vec3( 0.9, 0.12, 0.6 ); }
 		else if ( m == 6 ) { vDet.w = 1.0; vPar = vec4( 11.0, 0.004, 0.7, 0.10 ); vShade = vec3( 0.6 ); vFx.zw = vec2( 0.2, 1.0 ); }
@@ -118,6 +140,13 @@ const BODY_VERT = /* glsl */`
 		${ SKIN_VERT }
 		transformed += sway( transformed, objectNormal, aFx.y );
 		vN = mat3( modelMatrix ) * objectNormal;
+		#ifndef CLERK
+			vSoft = aSoft;
+			#ifdef USE_SKINNING
+				vSoft = mat3( skinMatrix ) * vSoft;
+			#endif
+			vSoft = mat3( modelMatrix ) * vSoft;
+		#endif
 		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
 		gl_Position = projectionMatrix * mvPosition;
 		vWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
@@ -134,6 +163,7 @@ const BODY_FRAG = /* glsl */`
 	${ LIGHT }
 	centroid varying vec4 vRest;
 	#ifndef CLERK
+		centroid varying vec3 vSoft;
 		// folds of the loose sweater as heights ( m ) over its rest position: pushed together at the elbows, gathered above
 		// cuffs and hem, pulled from the arm pits
 		float folds( vec3 p ) {
@@ -176,12 +206,13 @@ const BODY_FRAG = /* glsl */`
 		float ao = vFx.x;
 		vec3 shade = vShade;
 		if ( ! gl_FrontFacing ) { N = - N; ao *= 0.4; }
+		float fold = 1.0;
 		#ifndef CLERK
 			if ( vDet.x > 0.5 && vRest.w < 1.5 ) {
 				vec3 px = dFdx( vRest.xyz ), py = dFdy( vRest.xyz ), sx = dFdx( vWorld ), sy = dFdy( vWorld ), r1 = cross( sy, N ), r2 = cross( N, sx );
 				float h = folds( vRest.xyz ), det = dot( sx, r1 ), far = 1.0 - smoothstep( 0.004, 0.014, max( length( px ), length( py ) ) );
 				N = normalize( abs( det ) * N - sign( det ) * far * ( ( folds( vRest.xyz + px ) - h ) * r1 + ( folds( vRest.xyz + py ) - h ) * r2 ) );
-				ao *= 1.0 - 0.42 * far * smoothstep( 0.0006, - 0.0050, h );
+				fold = 1.0 - 0.26 * far * smoothstep( 0.0006, - 0.0050, h );
 				shade *= mix( vec3( 0.62, 0.64, 0.70 ), vec3( 0.94 ), smoothstep( 2.0, 1.2, nightGain() ) ); // what is turned away from the shop sinks into the night
 			}
 		#endif
@@ -199,7 +230,12 @@ const BODY_FRAG = /* glsl */`
 		}
 		float wet = uWet * vFx.w * ( 0.55 + 0.45 * smoothstep( - 0.2, 0.6, N.y ) );
 		albedo *= mix( vec3( 1.0 ), vec3( 0.66, 0.70, 0.76 ), wet );
-		gl_FragColor = vec4( toonLit( albedo, shade, N, V, ao, vPar.w, vFx.y, vFx.z + wet * 0.10, 34.0 ) + albedo * screenLight( vWorld, N ) * ( 0.4 + 0.6 * ao ), 1.0 );
+		vec3 Nc = N;
+		#ifndef CLERK
+			// the drawn shadow of the knit follows the body, not each stitch and crease: a few large shapes, no blots
+			if ( vDet.x > 0.5 ) Nc = normalize( mix( normalize( vSoft ) * ( gl_FrontFacing ? 1.0 : - 1.0 ), N, 0.22 ) );
+		#endif
+		gl_FragColor = vec4( toonLit( albedo * fold, shade, N, Nc, V, ao, vPar.w, vRest.w < 0.5 ? 0.35 : 0.70, vFx.y, vFx.z + wet * 0.10, 34.0 ) + albedo * screenLight( vWorld, N ) * ( 0.4 + 0.6 * ao ), 1.0 );
 		${ END }
 	}
 `;
@@ -246,7 +282,7 @@ const HAIR_FRAG = /* glsl */`
 		vec3 m = texture2D( map, vUv ).rgb;
 		float ao = vHair.x, along = vHair.y, bright = smoothstep( 2.0, 1.2, nightGain() ); // 1 in the lit shop, 0 on the road
 		if ( vKind.x > 6.5 ) { // the clip
-			gl_FragColor = vec4( toonLit( vec3( 0.62, 0.66, 0.72 ), vec3( 0.6 ), N, V, 1.0, 0.1, 1.0, 0.8, 60.0 ), 1.0 );
+			gl_FragColor = vec4( toonLit( vec3( 0.62, 0.66, 0.72 ), vec3( 0.6 ), N, N, V, 1.0, 0.1, 0.4, 1.0, 0.8, 60.0 ), 1.0 );
 			${ END }
 			return;
 		}
@@ -255,7 +291,7 @@ const HAIR_FRAG = /* glsl */`
 		N = normalize( N + cross( T, N ) * u * 0.34 );
 		vec3 albedo = mix( uRoot, uTip, smoothstep( 0.15, 1.0, along ) ) * mix( vec3( 1.05, 1.0, 0.93 ), vec3( 0.97, 1.0, 1.05 ), bright ) * ( 0.80 + 0.44 * m.r ) * ( 0.90 + 0.20 * vKind.y ) * ( 1.0 + 0.10 * lock - 0.36 * groove );
 		albedo *= 1.0 - 0.30 * uWet; ao *= 1.0 - 0.30 * groove;
-		vec3 c = toonLit( albedo, vec3( 0.68, 0.67, 0.70 ), N, V, ao, 0.22, 0.0, 0.0, 1.0 );
+		vec3 c = toonLit( albedo, vec3( 0.68, 0.67, 0.70 ), N, N, V, ao, 0.22, 0.5, 0.0, 0.0, 1.0 );
 		#ifndef CLERK
 			c /= 1.0 + 38.0 * dot( c, vec3( 0.30, 0.45, 0.25 ) ) * bright; // black hair stays black next to the bright counter
 		#endif
@@ -268,9 +304,9 @@ const HAIR_FRAG = /* glsl */`
 		float silk = pow( saturate( dot( N, normalize( V + vec3( 0.0, 0.55, 0.0 ) ) ) ), 6.0 );
 		c += ( amb * 0.8 + KEY_COLOR * 0.22 ) * SILK * silk * smoothstep( - 0.2, 0.9, lock ) * ( 0.7 + 0.6 * m.b ) * mix( 0.075, 0.040, bright ) * ( 0.4 + 0.6 * ao );
 		// light from behind: thin silhouettes glow, strands catch it
-		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.5, 0.45, dot( N, uRimDir ) ) * ( 1.0 - 0.80 * smoothstep( 0.16, 0.50, fwidth( fres ) ) );
+		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = 1.0 - 0.80 * smoothstep( 0.16, 0.50, fwidth( fres ) );
 		float inner = step( 0.5, vKind.x ) * step( vKind.x, 1.5 );
-		c += RIM_COLOR * mix( 1.0, 0.30, bright ) * ( 1.0 - 0.75 * inner ) * ( smoothstep( 0.42, 0.95, fres + ( m.b - 0.5 ) * 0.25 ) * side * 0.60 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
+		c += past( N, V ) * vec3( 0.62, 0.64, 0.72 ) * mix( 1.0, 0.30, bright ) * ( 1.0 - 0.75 * inner ) * ( smoothstep( 0.42, 0.95, fres + ( m.b - 0.5 ) * 0.25 ) * side * 0.60 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
 		gl_FragColor = vec4( c + ( albedo + 0.02 ) * screenLight( vWorld, N ) * ao, 1.0 );
 		${ END }
 	}
@@ -319,9 +355,9 @@ const FACE_FRAG = /* glsl */`
 			float skin = 1.0 - step( 0.5, vMat );
 			vec3 Nl = normalize( mix( N, ball, 0.80 * skin ) );
 			vec3 albedo = tex.rgb;
-			vec3 c = toonLit( albedo * ( vMat < 0.5 ? vec3( 1.05, 1.08, 1.13 ) : vec3( 1.0 ) ), vMat < 1.5 ? vec3( 0.97, 0.87, 0.88 ) : vec3( 0.84, 0.84, 0.90 ), Nl, V, vAo, 0.13, 0.0, 0.0, 1.0 );
+			vec3 c = toonLit( albedo * ( vMat < 0.5 ? vec3( 1.05, 1.08, 1.13 ) : vec3( 1.0 ) ), vMat < 1.5 ? vec3( 0.97, 0.87, 0.88 ) : vec3( 0.84, 0.84, 0.90 ), Nl, Nl, V, vAo, 0.13, 0.30, 0.0, 0.0, 1.0 );
 			float fres = 1.0 - saturate( dot( N, V ) );
-			c += RIM_COLOR * mix( vec3( 1.0 ), albedo, 0.6 ) * smoothstep( 0.52, 0.80, fres ) * smoothstep( - 0.5, 0.45, dot( N, uRimDir ) ) * ( 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ) ) * 0.55 * skin * vAo;
+			c += past( N, V ) * mix( vec3( 1.0 ), albedo, 0.6 ) * smoothstep( 0.52, 0.80, fres ) * ( 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ) ) * 0.55 * skin * vAo;
 			if ( vMat > 0.5 && vMat < 1.5 ) c *= 0.8;
 			gl_FragColor = vec4( c + albedo * screenLight( vWorld, normalize( mix( N, ball, 0.5 * skin ) ) ) * ( 0.3 + 0.7 * vAo ), 1.0 );
 		#endif
@@ -332,6 +368,7 @@ const FACE_FRAG = /* glsl */`
 const LINE_VERT = /* glsl */`
 	uniform float uWidth;
 	centroid varying vec3 vLine;
+	varying float vGlow; // how readily this line takes the light behind it
 	${ SKIN_PARS }
 	#if LINE == 0
 		attribute float aMat;
@@ -346,12 +383,14 @@ const LINE_VERT = /* glsl */`
 		vUv = uv;
 		${ SKIN_VERT }
 		float w = 1.0;
+		vGlow = 0.5;
 		#if LINE == 0
 			transformed += sway( transformed, objectNormal, aFx.y );
 			w = aFx.z; vec3 t = pow( aTint, vec3( 2.2 ) ); int m = int( aMat + 0.5 );
+			vGlow = m == 2 ? 0.25 : m == 3 ? 0.40 : 1.0;
 			vLine = m == 0 ? vec3( 0.20, 0.075, 0.062 ) : m == 4 || m == 5 ? vec3( 0.105, 0.11, 0.14 ) : m == 7 ? vec3( 0.03, 0.008, 0.012 ) : t * mix( vec3( 0.13, 0.11, 0.12 ), vec3( 0.35 ), step( max( t.r, t.b ), 0.1 ) );
 		#elif LINE == 1
-			w = aHair.w;
+			w = aHair.w; vGlow = 0.10;
 			#ifdef CLERK
 				vLine = vec3( 0.0130, 0.0068, 0.0046 );
 			#else
@@ -360,7 +399,7 @@ const LINE_VERT = /* glsl */`
 		#else
 			w = aFace.y; vLine = vec3( 0.17, 0.060, 0.052 );
 		#endif
-		vN = vec3( 0.0 ); vWorld = vec3( 0.0 );
+		vN = mat3( modelMatrix ) * objectNormal; vWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
 		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
 		vec3 nv = normalize( ( modelViewMatrix * vec4( objectNormal, 0.0 ) ).xyz );
 		float d = - mvPosition.z;
@@ -372,12 +411,16 @@ const LINE_VERT = /* glsl */`
 	}
 `;
 const LINE_FRAG = /* glsl */`
-	uniform vec3 AMB_SKY, KEY_COLOR;
-	centroid varying vec3 vLine;
+	centroid varying vec3 vLine, vN, vWorld;
+	varying float vGlow;
 	#include <common>
 	#include <fog_pars_fragment>
+	${ AROUND }
 	void main() {
-		gl_FragColor = vec4( vLine * ( 0.25 + ( AMB_SKY + KEY_COLOR ) * 0.9 ), 1.0 );
+		// the pen line is dark; where the shop stands behind that edge, it is the light itself that draws it
+		vec3 b = past( normalize( vN ), normalize( cameraPosition - vWorld ) );
+		float k = smoothstep( 1.5, 2.6, dot( b, EYE ) / ( 2.6 * middle() ) ) * dusk() * vGlow;
+		gl_FragColor = vec4( mix( vLine * 0.25, b * ( 0.16 + vLine ), k ), 1.0 );
 		${ END }
 	}
 `;

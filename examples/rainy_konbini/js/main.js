@@ -182,7 +182,17 @@ function draw() {
 	if ( cat ) stage.lightToon( cat.light, cat.root.position, cam, { height: 0.25, lift: 2 } );
 	if ( clerk ) stage.lightToon( clerk.light, clerk.root.position, cam, { lift: 1 } );
 	const p = girl.root.position, on = girl.root.visible ? 1 : 0;
-	stage.wet.setShade( 0, p.x, p.z, 0.40, 0.55 * on );
+	stage.wet.setShade( 0, p.x, p.z, 0.40, 0.42 * on );
+	// under each sole it is darkest, and a foot in the air lets go of its shadow
+	const c = Math.cos( girl.root.rotation.y ), s = Math.sin( girl.root.rotation.y );
+	[ 'L', 'R' ].forEach( ( side, i ) => {
+
+		const a = girl.B[ 'foot' + side ].p, b = girl.B[ 'toe' + side ].p, x = a.x * 0.45 + b.x * 0.55, z = a.z * 0.45 + b.z * 0.55, up = Math.max( 0, Math.min( a.y - girl.B[ 'foot' + side ].rest.y, b.y - girl.B[ 'toe' + side ].rest.y ) );
+		stage.wet.setShade( 3 + i, p.x + x * c + z * s, p.z - x * s + z * c, 0.125 + up * 0.5, on * 0.78 * Math.max( 0, 1 - up / 0.20 ) );
+
+	} );
+	const K = girl.light.uniforms.uKeyDir.value, flat = Math.hypot( K.x, K.z ) || 1, far = Math.min( 1.25, 1.1 * flat / Math.max( 0.2, K.y ) );
+	stage.wet.setCast( p.x, p.z, - K.x / flat * far, - K.z / flat * far, on * 0.50 * Math.min( 1, flat * 1.2 ) );
 	if ( cat ) stage.wet.setShade( 1, cat.root.position.x, cat.root.position.z, 0.26, 0.4 );
 	if ( taxi ) stage.wet.setShade( 2, taxi.position.x, taxi.position.z, 1.25, taxi.active ? 0.7 : 0 );
 	const dof = photo.on ? photo.dof > 0.02 ? { focus: focus(), strength: photo.dof * 6 } : null : game.dof;

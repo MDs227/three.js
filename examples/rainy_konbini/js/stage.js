@@ -153,6 +153,7 @@ export class Stage {
 		const c = this.gi.sampleCube( _p.copy( position ).setY( position.y + height ), _c );
 		const F = this.gi.uniforms.uFlash.value;
 		for ( const q of c ) { q.r += F.x * flash; q.g += F.y * flash; q.b += F.z * flash; }
+		c.forEach( ( q, i ) => light.uniforms.uCube.value[ i ].copy( q ) );
 		// order: +x −x +y −y +z −z
 		const X = lum( c[ 0 ] ) - lum( c[ 1 ] ), Y = lum( c[ 2 ] ) - lum( c[ 3 ] ), Z = lum( c[ 4 ] ) - lum( c[ 5 ] );
 		_d.set( X, 0.45 * Math.abs( Y ) + 0.25 * Math.hypot( X, Z ) + 1e-4, Z ).normalize();
