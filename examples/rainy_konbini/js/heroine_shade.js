@@ -139,7 +139,8 @@ const BODY_FRAG = /* glsl */`
 		float folds( vec3 p ) {
 			float s = abs( p.x ), n = sin( p.x * 17.0 + p.y * 9.0 + 2.0 ) + sin( p.y * 23.0 - p.x * 11.0 + p.z * 13.0 );
 			float a = atan( p.z + 0.015, p.y - 1.240 ), e = ( s - 0.335 ) / 0.062, arm = smoothstep( 0.150, 0.215, s );
-			float sleeve = 0.0052 * exp( - e * e ) * sin( ( s - 0.335 ) * 190.0 + 1.5 * sin( a + 0.6 ) + 0.8 * n )
+			float inner = mix( 0.16, 1.0, smoothstep( - 0.25, 0.85, sin( a ) ) ); // the crook of the arm is pushed together, the outside is pulled smooth
+			float sleeve = 0.0054 * inner * exp( - e * e ) * sin( ( s - 0.335 ) * 150.0 + 2.2 * sin( a + 0.6 ) + 1.5 * n )
 				+ 0.0040 * smoothstep( 0.385, 0.470, s ) * smoothstep( 0.484, 0.476, s ) * sin( a * 6.0 + 1.6 * n )
 				+ 0.0026 * smoothstep( 0.49, 0.42, s ) * sin( a * 2.0 + s * 34.0 + n );
 			float b = atan( p.x, p.z ), r = length( vec2( s - 0.128, p.y - 1.165 ) ), t = atan( s - 0.150, 1.185 - p.y );

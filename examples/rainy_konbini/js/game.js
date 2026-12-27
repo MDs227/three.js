@@ -544,30 +544,41 @@ export class Game {
 
 	async _giveUmbrella( n ) {
 
-		const { girl, player, rig, stage, sound, ui } = this, s = this.world.catSpot;
+		const { girl, player, rig, stage, sound, ui } = this, s = this.world.catSpot, at = ( x, y, z ) => [ s.x + x, y, s.z + z ];
 		girl.stop( 'crouch' );
 		this._bagDown( false );
-		await this.wait( 0.5 ); this._alive( n );
+		this._catShot( 'up', 0.9 );
+		await this.wait( 1.0 ); this._alive( n );
+		// a step back, so that there is room for it to open
+		player.place( s.x + 0.14, s.z + 1.16, Math.PI );
+		rig.shot( { pos: at( 3.10, 1.10, - 0.12 ), look: at( 0.04, 1.04, 0.66 ), fov: 47, to: { pos: at( 2.95, 1.08, - 0.12 ), fov: 46 }, time: 4, ease: 'inout' } );
+		this.dof = { focus: 3.2, strength: 0.8 };
+		await this.wait( 0.25 ); this._alive( n );
 		player.want = true; this.forceOpen = true;
 		sound.umbrella( true );
-		await this.wait( 0.8 ); this._alive( n );
-		rig.shot( { pos: [ s.x + 2.3, 0.86, s.z + 0.05 ], look: [ s.x + 0.1, 0.74, s.z + 0.42 ], fov: 42, blend: 1.4, to: { pos: [ s.x + 1.7, 0.42, s.z - 0.02 ], look: [ s.x + 0.0, 0.36, s.z + 0.16 ], fov: 33 }, time: 7, ease: 'inout' } );
-		this.dof = { focus: 2.0, strength: 0.9 };
+		await this.wait( 1.7 ); this._alive( n );
+		// the cat alone in the rain; it comes down over it; only then she is in the picture again, without
+		rig.shot( { pos: at( 1.02, 0.35, 0.00 ), look: at( 0.00, 0.255, 0.075 ), fov: 33, to: { pos: at( 1.66, 0.41, - 0.23 ), look: at( 0.05, 0.36, 0.29 ), fov: 42 }, time: 3.9, ease: 'inout' } );
+		this.dof = { focus: 1.0, strength: 1.0 };
 		const u = this.freeUmbrella = girl.leaveUmbrella();
 		stage.scene.add( u );
 		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x + 0.20, 0.30, s.z + 0.16 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.98, 0.10, - 0.22, 'YXZ' ) );
-		girl.play( 'reach', { target: V( s.x + 0.2, 0.55, s.z + 0.35 ) } );
-		await this.over( 1.5, k => { const e = ease( k ); u.position.lerpVectors( p0, p1, e ); u.position.y += Math.sin( Math.PI * e ) * 0.10; u.quaternion.slerpQuaternions( q0, q1, e ); } );
+		await this.over( 1.7, k => { const e = ease( k ); u.position.lerpVectors( p0, p1, e ); u.position.y += Math.sin( Math.PI * e ) * 0.10; u.quaternion.slerpQuaternions( q0, q1, e ); this.dof.focus = 1.0 + 0.3 * e; } );
 		this._alive( n );
 		this.forceOpen = false; player.want = false;
 		this.left = true; this.ending = 'umbrella';
-		this.catState = 'loaf';
-		await this.wait( 0.6 ); this._alive( n );
+		await this.over( 1.9, k => { this.dof.focus = 1.3 + 0.4 * ease( k ); } ); this._alive( n );
+		// nothing over her own head now
+		girl.setExpression( 'smile', 0.7 );
+		rig.shot( { pos: at( 1.45, 1.20, 0.02 ), look: at( 0.04, 1.33, 1.14 ), fov: 31, to: { pos: at( 1.38, 1.19, 0.06 ), fov: 30 }, time: 9, ease: 'out' } );
+		this.dof = { focus: 1.75, strength: 1.2 };
+		await this.wait( 0.5 ); this._alive( n );
 		await this.say( WHO.mio, CAT.give ); this._alive( n );
+		this.catState = 'loaf';
 		this.stamp( 'umbrella' );
-		await this.wait( 0.7 ); this._alive( n );
+		await this.wait( 0.5 ); this._alive( n );
+		girl.setExpression( 'neutral' );
 		ui.letterbox( false );
-		player.yaw = player.yaw;
 		sound.music( 'run', { fade: 1.2 } );
 		this.objective( 'run' );
 		this._play( 1.3 );
@@ -576,21 +587,27 @@ export class Game {
 
 	async _together( n ) {
 
-		const { girl, sound, ui, player, rig } = this, s = this.world.catSpot;
+		const { girl, sound, player, rig } = this, s = this.world.catSpot, at = ( x, y, z ) => [ s.x + x, y, s.z + z ];
 		this.ending = 'together'; this.left = true;
 		girl.setExpression( 'happy', 0.8 );
 		sound.meow( 'short' ); this.cat.meow();
 		this.stamp( 'together' );
 		await this.wait( 0.9 ); this._alive( n );
-		// she gets up and opens the umbrella over both of them
-		rig.shot( { pos: [ s.x + 3.15, 0.92, s.z + 0.42 ], look: [ s.x + 0.06, 0.80, s.z + 0.46 ], fov: 41, blend: 1.6, to: { pos: [ s.x + 3.3, 1.02, s.z + 0.44 ], look: [ s.x + 0.06, 0.88, s.z + 0.46 ] }, time: 8, ease: 'inout' } );
-		this.dof = { focus: 3.1, strength: 0.8 };
 		girl.stop( 'crouch' );
 		this._bagDown( false );
-		await this.wait( 0.7 ); this._alive( n );
+		this._catShot( 'up', 0.9 );
+		await this.wait( 1.0 ); this._alive( n );
+		// it opens over both of them
+		player.place( s.x + 0.14, s.z + 0.90, Math.PI );
+		rig.shot( { pos: at( 3.0, 1.08, - 0.12 ), look: at( 0.04, 1.04, 0.52 ), fov: 47, to: { pos: at( 2.86, 1.06, - 0.12 ), fov: 46 }, time: 4, ease: 'inout' } );
+		this.dof = { focus: 3.0, strength: 0.8 };
+		await this.wait( 0.25 ); this._alive( n );
 		player.want = true; this.forceOpen = true;
 		sound.umbrella( true );
-		await this.wait( 2.6 ); this._alive( n );
+		await this.wait( 1.9 ); this._alive( n );
+		rig.shot( { pos: at( 1.46, 1.22, - 0.12 ), look: at( 0.05, 1.36, 0.88 ), fov: 36, to: { pos: at( 1.38, 1.21, - 0.08 ), fov: 35 }, time: 6, ease: 'out' } );
+		this.dof = { focus: 1.72, strength: 1.1 };
+		await this.wait( 1.7 ); this._alive( n );
 		await this._end( n );
 
 	}
