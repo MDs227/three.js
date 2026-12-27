@@ -1,6 +1,7 @@
 // Sets the poster of the game in type: the lettering of the title screen on the key picture.
 //
 //   node tools/poster/build_poster.mjs <fontsource dir> <key picture, 3:4> <out.jpg> [wide picture 16:9] [out_wide.jpg]
+//   node tools/poster/build_poster.mjs <fontsource dir> --cover <picture, 4:3> <out.jpg>      ( 480 x 360, for a game shelf )
 //
 // Lettering comes from index.html, the small print is set in Shippori Mincho and Zen Kaku Gothic New ( both OFL ).
 // Needs playwright (Chromium) and sharp, looked up next to the fonts first.
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-const HERE = path.dirname( fileURLToPath( import.meta.url ) ), [ , , fonts, key, out, wide, outWide ] = process.argv;
+const HERE = path.dirname( fileURLToPath( import.meta.url ) ), cover = process.argv[ 3 ] === '--cover', [ , , fonts, key, out, wide, outWide ] = process.argv.filter( a => a !== '--cover' );
 const dirs = [ path.dirname( path.resolve( fonts ) ), path.resolve( fonts, '../..' ), HERE, '/opt/node-tools' ];
 const find = name => { for ( const d of dirs ) try { return createRequire( path.join( d, 'x.js' ) )( name ); } catch ( e ) { if ( e.code !== 'MODULE_NOT_FOUND' ) throw e; } throw new Error( name + ' not found' ); };
 const { chromium } = find( 'playwright' ), sharp = find( 'sharp' );
@@ -29,7 +30,9 @@ const style = `
 	.g { font-family: 'Zen Kaku Gothic New', sans-serif } .row { position: absolute; display: flex; align-items: baseline }
 	.line { position: absolute; height: 1px; background: #e6c375; opacity: .8 }`;
 
-const PAGES = [
+const PAGES = cover ? [ [ key, out, 960, 720, `
+		<div class="veil" style="background: linear-gradient(90deg, rgba(7,12,20,.78), rgba(7,12,20,.50) 27%, rgba(7,12,20,0) 52%)"></div>
+		<div class="logo">${ logo }</div>`, 'left: 52px; top: 48px; height: 560px', 480 ] ] : [
 	[ key, out, 1200, 1607, `
 		<div class="veil" style="background: linear-gradient(180deg, rgba(7,12,20,.62), rgba(7,12,20,.30) 22%, rgba(7,12,20,0) 40%, rgba(7,12,20,0) 78%, rgba(7,12,20,.72))"></div>
 		<div class="logo">${ logo }</div>
@@ -46,7 +49,7 @@ if ( wide ) PAGES.push( [ wide, outWide, 1600, 900, `
 	'left: 96px; top: 92px; height: 560px' ] );
 
 const browser = await chromium.launch( { args: [ '--force-color-profile=srgb', '--font-render-hinting=none', '--disable-lcd-text' ] } );
-for ( const [ picture, file, w, h, body, place ] of PAGES ) {
+for ( const [ picture, file, w, h, body, place, size ] of PAGES ) {
 
 	const page = await browser.newPage( { viewport: { width: w, height: h }, deviceScaleFactor: 1.5 } );
 	await page.route( 'http://poster.local/**', async r => { const u = decodeURIComponent( new URL( r.request().url() ).pathname ); const f = u === '/key' ? path.resolve( picture ) : path.join( fonts, u.replace( '/fonts/', '' ) ); await r.fulfill( { body: await readFile( f ), contentType: TYPES[ path.extname( f ) ] } ).catch( () => r.abort() ); } );
@@ -54,7 +57,7 @@ for ( const [ picture, file, w, h, body, place ] of PAGES ) {
 	await page.goto( 'http://poster.local/' );
 	for ( const [ f, k ] of [ [ 'shippori-mincho', 500 ], [ 'zen-kaku-gothic-new', 500 ], [ 'zen-kaku-gothic-new', 400 ] ] ) await page.addStyleTag( { url: `http://poster.local/fonts/${ f }/${ k }.css` } );
 	await page.evaluate( async () => { document.body.offsetHeight; await document.fonts.ready; await new Promise( r => setTimeout( r, 400 ) ); await document.fonts.ready; } );
-	await sharp( await page.locator( '#p' ).screenshot() ).jpeg( { quality: 90, mozjpeg: true } ).toFile( file );
+	await sharp( await page.locator( '#p' ).screenshot() ).resize( size || Math.round( w * 1.5 ) ).jpeg( { quality: 90, mozjpeg: true } ).toFile( file );
 	console.log( file, ( await stat( file ) ).size );
 
 }

@@ -79,7 +79,7 @@ node tools/signs/build_signs.mjs            # 招牌圖集
 node tools/bake_export.mjs <url> scene.bin  # 匯出場景 → python tools/bake.py scene.bin
 python tools/heroine/build.py model.vrm     # 女主角
 node tools/trailer/record.mjs <url> <dir>   # 逐格錄預告片 → mix.mjs → cut.mjs
-node tools/poster/build_poster.mjs          # 海報
+node tools/poster/build_poster.mjs          # 海報；加 --cover 做 480×360 的遊戲大廳封面
 ```
 
 ## 檔案結構

@@ -138,6 +138,7 @@ function loop( now ) {
 	const ms = now - last;
 	last = now;
 	if ( document.hidden ) return;
+	lobbyTag( paused || game.mode === 'title' || game.mode === 'end' );
 	if ( paused ) { // the street holds its breath behind the menu
 		if ( ( idle += ms ) > 200 ) { idle = 0; draw(); }
 		return;
@@ -147,6 +148,14 @@ function loop( now ) {
 	tick( Math.min( 0.05, Math.max( 0.001, ms / 1000 ) ) );
 	draw();
 	adapt.frame( ms );
+
+}
+
+/** a host page may add a tag that leads back to its lobby ( game.md227.net does ). It hides while <body> has this class */
+function lobbyTag( on ) {
+
+	const c = document.body.classList;
+	if ( c.contains( 'md227-playing' ) === on ) c.toggle( 'md227-playing', ! on );
 
 }
 

@@ -3,7 +3,7 @@
 //   node tools/trailer/record.mjs <url of index.html> <out dir> [--probe] [--only name,name] [--size 1280x720] [--fps 24]
 //
 // out: f_00001.jpg ..., track.json ( sound calls and listener per frame ), cuts.json. --probe keeps every 12th picture only.
-// Then: tools/trailer/mix.mjs renders the sound, tools/trailer/cut.sh puts both together.
+// Then: tools/trailer/mix.mjs renders the sound, tools/trailer/cut.mjs puts both together.
 
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -31,9 +31,9 @@ const SHOTS = [
 	[ 'cat', 5.8, async () => { T.fresh(); const g = game, p = g.player; for ( const i of [ 'tea', 'pudding', 'onigiri' ] ) g.items.add( i ); g.paid = true; g.entered = true; p.want = false; p.umbrella = 0; g.mode = 'play'; g.busy = 0; p.place( - 3.95, 1.16, Math.PI );
 		g.petted = false; g.met = false; g.left = false; const picks = [ 'pet' ]; g.say = async ( who, text, list ) => { await g.wait( list ? 0.05 : 0.9 ); if ( ! list ) return; if ( picks.length ) return picks.shift(); return new Promise( () => {} ); };
 		g.near = { id: 'cat' }; g._use( 'cat' ).catch( () => {} ); }, 1.75 ],
-	[ 'both', 3.7, () => { const g = game; g._end = async () => {}; g._together( g.run ).catch( () => {} ); }, 1.55 ],
-	[ 'home', 3.8, () => { T.fresh(); const p = game.player; p.umbrella = 1; p.want = true; p.place( 2.9, 7.4, 0 ); p.walkTo( 3.1, 22.6, { speed: 3.0, limit: 30 } );
-		T.cam( k => [ 2.2 + 0.1 * k, 1.05, 4.1 + 0.9 * k ], () => [ 3.0, 1.22, 18 ], 38 ); }, 0.5 ],
+	[ 'give', 4.9, () => { const g = game; g.say = () => new Promise( () => {} ); g._giveUmbrella( g.run ).catch( () => {} ); }, 2.98 ],
+	[ 'home', 3.8, () => { T.fresh(); const p = game.player; p.umbrella = 0; p.want = false; p.wet = 0.7; p.place( 2.6, 5.2, 0 ); p.walkTo( 3.0, 24, { speed: 4.2, limit: 30 } ); game.girl.setExpression( 'smile', 0.8 );
+		T.cam( () => [ p.x + 1.05, 0.95, p.z + 2.55 ], () => [ p.x + 0.20, 1.10, p.z ], 38 ); }, 0.7 ],
 	[ 'title', 11.2, () => { T.fresh(); game.home = false; game.title(); game.rig.cutNow = true; }, 1.0 ]
 ];
 

@@ -1,8 +1,9 @@
 // Settings and progress. Both survive a reload where the browser allows storage and quietly fall back
 // to memory where it does not (a sandboxed iframe throws on the first touch of localStorage).
 
-const KEY_SETTINGS = 'tsukimart.settings.1';
-const KEY_PROGRESS = 'tsukimart.progress.1';
+// games on the same host share one localStorage, so the names begin with the game's own
+const KEY_SETTINGS = 'rainy-konbini.settings.1';
+const KEY_PROGRESS = 'rainy-konbini.progress.1';
 
 const num = ( lo, hi ) => v => typeof v === 'number' && isFinite( v ) ? Math.min( hi, Math.max( lo, v ) ) : undefined;
 const bool = v => typeof v === 'boolean' ? v : undefined;
