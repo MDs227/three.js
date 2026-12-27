@@ -915,6 +915,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 /* ------------------------------------------------------------------ pause */
 
 .veil.halt { background: linear-gradient(90deg, rgba(7, 12, 20, .93), rgba(7, 12, 20, .84) 34%, rgba(7, 12, 20, .56)); padding-left: calc(var(--sal) + clamp(24px, 8vw, 130px)); }
+[data-halt] .layer.hud, [data-halt] .layer.hints, [data-halt] .layer.toasts { opacity: 0; }
 .veil > .halt-box { margin: auto auto auto 0; flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .halt-box h2 { text-wrap: balance; max-width: 100%; font-size: min(2.25rem, 8.5vw); line-height: 1.4; letter-spacing: .14em; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); min-width: min(18rem, 100%); }
 .halt-box h2 .s { font-family: var(--chinese); font-weight: 400; font-size: .875rem; color: var(--rain); }

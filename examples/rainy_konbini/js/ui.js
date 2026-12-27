@@ -2081,6 +2081,7 @@ export class UI {
 				const i = this._stack.indexOf( el._layer );
 				this._stack.slice( i + 1 ).reverse().forEach( l => l.onCancel?.() );
 				this._paused = null;
+				this.root.removeAttribute( 'data-halt' );
 				done();
 
 			};
@@ -2107,6 +2108,7 @@ export class UI {
 			};
 
 			this._paused = close;
+			this.root.setAttribute( 'data-halt', '' );
 			el.append( h( 'div.halt-box', null,
 				h( 'h2.mincho', null, tx( 'pause.title' ) ),
 				this._menu( [
