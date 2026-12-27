@@ -2191,7 +2191,7 @@ export class UI {
 
 			const group = ( name, ...rows ) => h( 'section', null, h( 'h3', null, tx( name ) ), rows );
 			const body = h( 'div.set-body', null,
-				group( 'set.lang', choice( 'lang', [ 'jz', 'zh', 'en' ] ) ),
+				group( 'set.lang', choice( 'lang', [ 'jz', 'ja', 'zh', 'en' ] ) ),
 				group( 'set.sound', slider( 'master', 0, 1, 0.1, percent ), slider( 'music', 0, 1, 0.1, percent ), slider( 'sfx', 0, 1, 0.1, percent ) ),
 				group( 'set.view', choice( 'quality', [ 'auto', 'low', 'mid', 'high' ] ), toggle( 'reduceMotion' ), toggle( 'reduceFlash' ) ),
 				group( 'set.control', slider( 'sens', 0.3, 2, 0.1, v => '×' + v.toFixed( 1 ) ), toggle( 'invertY' ), toggle( 'hints' ) ) );

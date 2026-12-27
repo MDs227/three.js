@@ -144,6 +144,7 @@ const STRINGS = {
 	'set.control': { ja: '操作', zh: '操作', en: 'Controls' },
 	'set.lang': { ja: 'ことば', zh: '語言', en: 'Language' },
 	'set.lang.jz': { ja: '日本語＋中文', zh: '日本語＋中文', en: '日本語＋中文' },
+	'set.lang.ja': { ja: '日本語', zh: '日本語', en: '日本語' },
 	'set.lang.zh': { ja: '中文', zh: '中文', en: '中文' },
 	'set.lang.en': { ja: 'English', zh: 'English', en: 'English' },
 	'set.master': { ja: '全体', zh: '整體音量', en: 'Master' },
@@ -179,7 +180,7 @@ const STRINGS = {
 
 };
 
-const LANGS = { jz: [ 'ja', 'zh' ], zh: [ 'zh', null ], en: [ 'en', null ] };
+const LANGS = { jz: [ 'ja', 'zh' ], ja: [ 'ja', null ], zh: [ 'zh', null ], en: [ 'en', null ] };
 
 /** Language codes of [ primary, secondary ] text for the current setting. */
 export function langs() {

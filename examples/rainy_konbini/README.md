@@ -35,11 +35,11 @@ npx http-server -c-1 .
 | 拍照模式 | P | 暫停選單 | Y |
 | 暫停 | Esc | 左上角 | Start |
 
-介面語言有「日文＋中文」「中文」「English」三種，在設定裡切換。
+介面語言有「日文＋中文」「日文」「中文」「English」四種。第一次打開時跟著瀏覽器的語言走（華語 → 日文＋中文，日語 → 日文，其他 → English），之後以設定裡選的為準。
 
 ### 網址參數
 
-`?q=low|mid|high` 固定畫質、`?lang=jz|zh|en` 指定語言、`?mute` 靜音、`?skip` 跳過片頭。
+`?q=low|mid|high` 固定畫質、`?lang=jz|ja|zh|en` 指定語言、`?mute` 靜音、`?skip` 跳過片頭。
 
 ## 展示時要知道的事
 

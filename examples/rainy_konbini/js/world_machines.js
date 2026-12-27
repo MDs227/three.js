@@ -199,7 +199,16 @@ export function oden( k, X, R, fine ) {
 
 	}
 
-	k.flat( X.gloss, 0x80561f, - W / 2 + 0.012, W / 2 - 0.012, - D / 2 + 0.012, D / 2 - 0.012, S );
+	k.flat( X.gloss, 0x6a4417, - W / 2 + 0.012, W / 2 - 0.012, - D / 2 + 0.012, D / 2 - 0.012, S );
+	// eyes of fat on the broth, most of them along the walls of a compartment
+	if ( fine ) for ( let i = 0; i < 64; i ++ ) {
+
+		const c = ( i % 4 - 1.5 ) * W / 4, s = i % 8 < 4 ? 1 : - 1, wall = R() < 0.6, r = 0.0025 + 0.0065 * R() * R();
+		const x = c + ( wall ? ( R() < 0.5 ? - 1 : 1 ) * ( 0.078 + 0.008 * R() ) : 0.16 * ( R() - 0.5 ) ), z = s * ( 0.012 + 0.195 * R() );
+		k.geo( X.gloss, tint( 0x94652a, 0.92 ), new THREE.CircleGeometry( r, 10 ), M( x, S + 0.0006, z, - Math.PI / 2 ) );
+
+	}
+
 	for ( let i = - 1; i < 2; i ++ ) k.bx( X.metal, 0xb4b9bc, i * W / 4 - 0.002, i * W / 4 + 0.002, S - 0.02, H - 0.004, - D / 2 + 0.014, D / 2 - 0.014 );
 	k.bx( X.metal, 0xb4b9bc, - W / 2 + 0.014, W / 2 - 0.014, S - 0.02, H - 0.004, - 0.002, 0.002 );
 	const cell = ( i, back ) => [ ( i - 1.5 ) * W / 4, back ? - 0.11 : 0.11 ];
@@ -227,15 +236,16 @@ export function oden( k, X, R, fine ) {
 
 	}
 
-	// こんにゃく: grey triangles, scored
+	// こんにゃく: brownish grey triangles, scored, with dark specks of seaweed
 	{
 
 		const [ cx, cz ] = cell( 2 ), g = slabGeo( TRI, 0.024, 0.004 );
 		for ( const [ x, y, z, a, ry, rx ] of [ [ - 0.04, 0, - 0.045, 0, 0.3, 0 ], [ 0.044, 0.002, - 0.04, 0.1, 2.4, 0 ], [ - 0.036, 0.002, 0.045, 0, 1.5, 0.1 ], [ 0.045, 0, 0.044, 0, 3.4, 0 ], [ 0.002, 0.02, - 0.002, 0.22, 0.9, 0.12 ], [ 0.03, 0.03, 0.03, - 0.25, 2.0, 0.2 ] ] ) {
 
 			const t = stand( k, M( cx + x, S - 0.006 + y, cz + z, rx, ry, a ) );
-			t.geo( X.gloss, tint( 0x77726c ), g );
-			for ( let i = - 1; i < 2; i ++ ) t.box( X.matte, 0x4f4b47, 0.044 - Math.abs( i ) * 0.008, 0.0008, 0.0014, i * 0.004, 0.0242, 0.012 - ( i + 1 ) * 0.011, 0.5 );
+			t.geo( X.gloss, tint( 0x675c50 ), g );
+			for ( let i = - 1; i < 2; i ++ ) t.box( X.matte, 0x453c34, 0.044 - Math.abs( i ) * 0.008, 0.0008, 0.0014, i * 0.004, 0.0242, 0.012 - ( i + 1 ) * 0.011, 0.5 );
+			if ( fine ) for ( let i = 0; i < 9; i ++ ) { const u = R(), v = R() * ( 1 - u ); t.box( X.matte, 0x2f2a26, 0.0016, 0.0006, 0.0016, ( u - 0.5 ) * 0.052, 0.0242, 0.02 - v * 0.05, R() * 3 ); }
 
 		}
 

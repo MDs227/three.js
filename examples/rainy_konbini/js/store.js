@@ -9,9 +9,24 @@ const num = ( lo, hi ) => v => typeof v === 'number' && isFinite( v ) ? Math.min
 const bool = v => typeof v === 'boolean' ? v : undefined;
 const oneOf = ( ...list ) => v => list.includes( v ) ? v : undefined;
 
+// The first visit speaks the visitor's language: Japanese alone, Japanese with Chinese underneath ( the way the game was
+// written ), or English for everybody else. Later visits keep what was chosen in the settings.
+function visitorLanguage() {
+
+	for ( const l of navigator.languages && navigator.languages.length ? navigator.languages : [ navigator.language || '' ] ) {
+
+		if ( /^ja\b/i.test( l ) ) return 'ja';
+		if ( /^(zh|yue)\b/i.test( l ) ) return 'jz';
+
+	}
+
+	return 'en';
+
+}
+
 // key: [ default, validator ] – a validator returns the cleaned value, or undefined to reject it
 const SCHEMA = {
-	lang: [ 'jz', oneOf( 'jz', 'zh', 'en' ) ],
+	lang: [ visitorLanguage(), oneOf( 'jz', 'ja', 'zh', 'en' ) ],
 	master: [ 0.8, num( 0, 1 ) ],
 	music: [ 0.7, num( 0, 1 ) ],
 	sfx: [ 0.9, num( 0, 1 ) ],

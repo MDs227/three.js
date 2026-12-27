@@ -39,7 +39,7 @@ const SHOTS = [
 
 await mkdir( out, { recursive: true } );
 const b = await chromium.launch( { args: [ '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist' ] } );
-const page = await ( await b.newContext( { viewport: { width: W, height: H } } ) ).newPage();
+const page = await ( await b.newContext( { viewport: { width: W, height: H }, locale: 'zh-TW' } ) ).newPage();
 page.on( 'pageerror', e => console.log( 'pageerror', e.message ) );
 page.on( 'console', m => { if ( m.type() === 'error' ) console.log( m.text().slice( 0, 200 ) ); } );
 await page.goto( url + '?mute&q=high' );

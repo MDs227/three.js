@@ -23,9 +23,10 @@ GROUND = [(-13, 0), (8.7, 0), (9.0, 0.12), (11.85, 0.12), (12.0, 0), (22.0, 0), 
 
 # Lightmaps, planar in xz. y: height (number or [z, y] profile), up: +1 floor / -1 ceiling, lift: how far off the surface
 # hide: x0, x1, z0, z1 of shelves that dissolve in the game; the floor below them carries on the light around them
+# contact: how much light is taken away, and over how many metres, right beside things that stand on the floor
 MAPS = {
     'floor':  dict(x=(-7.8, 7.8), z=(-11.8, -0.05), y=0.003, up=1, size=(640, 480), spp=256, fast=24, quality=90,
-                   hide=[(-5.80, -4.80, -9.04, -2.58), (-2.90, -1.90, -9.04, -2.58), (0.0, 1.0, -9.04, -2.58)]),
+                   hide=[(-5.80, -4.80, -9.04, -2.58), (-2.90, -1.90, -9.04, -2.58), (0.0, 1.0, -9.04, -2.58)], contact=((0.35, 0.05), (0.22, 0.22))),
     'ceil':   dict(x=(-7.8, 7.8), z=(-11.8, -0.05), y=2.99, up=-1, size=(192, 144), spp=512, fast=48, quality=92),
     'ground': dict(x=(-24, 24), z=(-1, 27.5), y=GROUND, up=1, size=(1408, 848), spp=128, fast=12, quality=88),
 }
@@ -537,6 +538,44 @@ def write_meta(path, entries):
     open(path, 'w').write('// Written by tools/bake.py. value = ( byte / 255 )^3 * scale = irradiance / pi\nexport const GI_DATA = {\n' + body + '\n};\n')
 
 
+def contact(sc, c):
+    """Factor per texel. So many lamps hang over this floor that the true shadow beside a machine is next to nothing and
+    everything seems to hover; this puts the dark line back that the eye looks for."""
+    from scipy.ndimage import distance_transform_edt
+    fine, (w, h) = 3, c['size']
+    texel = (c['x'][1] - c['x'][0]) / (w * fine)
+    tri = sc['pos'][(sc['cov'] > 0.98) & (sc['pos'][:, :, 1].max(1) > FLAT)]
+    cuts = []
+    for y in (0.008, 0.02, 0.035):  # where a thin slice above the floor cuts through the triangles
+        up = tri[:, :, 1] > y
+        t = tri[up.any(1) & ~up.all(1)]
+        up = t[:, :, 1] > y
+        lone = np.where(up.sum(1) == 1, up.argmax(1), (~up).argmax(1))  # the corner that is alone on its side
+        r = np.arange(len(t))
+        a = t[r, lone]
+        for k1 in (1, 2):
+            b = t[r, (lone + k1) % 3]
+            cuts.append((a + (b - a) * ((y - a[:, 1]) / (b[:, 1] - a[:, 1]))[:, None])[:, [0, 2]])
+    a, b = np.concatenate(cuts[0::2]), np.concatenate(cuts[1::2])
+    lo, hi = np.array([c['x'][0], c['z'][0]]), np.array([c['x'][1], c['z'][1]])
+    near = ((np.minimum(a, b) < hi) & (np.maximum(a, b) > lo)).all(1)
+    a, b = a[near], b[near]
+    n = np.ceil(np.linalg.norm(b - a, axis=1) / (0.7 * texel)).astype('i8') + 1
+    i = np.repeat(np.arange(len(n)), n)
+    s = (np.arange(len(i)) - np.repeat(np.cumsum(n) - n, n)) / np.maximum(n - 1, 1)[i]
+    p = a[i] + (b[i] - a[i]) * s[:, None]
+    at = lambda q, r, n: ((q - r[0]) / (r[1] - r[0]) * n).astype('i8')
+    ix, iz = at(p[:, 0], c['x'], w * fine), at(p[:, 1], c['z'], h * fine)
+    keep = (ix >= 0) & (iz >= 0) & (ix < w * fine) & (iz < h * fine)
+    touch = np.zeros((h * fine, w * fine), bool)
+    touch[iz[keep], ix[keep]] = True
+    for x0, x1, z0, z1 in c.get('hide', ()):  # nothing in the middle of a shelf: the floor there can be seen
+        x, z = at(np.array([x0 + 0.16, x1 - 0.16]), c['x'], w * fine), at(np.array([z0 + 0.16, z1 - 0.16]), c['z'], h * fine)
+        touch[z[0]:z[1], x[0]:x[1]] = False
+    d = distance_transform_edt(~touch) * texel
+    return (1 - sum(k * np.exp(-d / reach) for k, reach in c['contact'])).reshape(h, fine, w, fine).mean((1, 3)).astype('f4')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('scene')
@@ -599,6 +638,8 @@ def main():
                 at = lambda q, r, n: int(round((q - r[0]) / (r[1] - r[0]) * n))
                 ok[at(z0, c['z'], ok.shape[0]):at(z1, c['z'], ok.shape[0]), at(x0, c['x'], ok.shape[1]):at(x1, c['x'], ok.shape[1])] = False
             v = oidn(fill_map(v, ok))
+            if 'contact' in c:
+                v = v * contact(sc, c)[..., None]
             img, scale = encode(v)
             entry = dict(file=f'gi_{name}.webp', type='map', size=c['size'], x=c['x'], z=c['z'], scale=round(scale, 5))
             size = save_webp(os.path.join(a.out, entry['file']), img, c['quality'])
