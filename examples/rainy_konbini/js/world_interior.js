@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { M, rng } from './world_util.js';
 import { V, C, signInfo } from './world_kit.js';
 import { ProductBatch, productShape, productMesh } from './products.js';
-import { stand, magazineRack } from './world_machines.js';
+import { stand, priceTag, magazineRack, till, cupStack } from './world_machines.js';
 
 export const CEIL = 2.99;
 
@@ -86,14 +86,6 @@ export function buildInterior( ctx ) {
 
 	// ================================================================ stock helpers
 	const batches = { dry: new ProductBatch(), cold: new ProductBatch() };
-	/** tag with name and price of a product, on the rail of the shelf that `m` belongs to */
-	const priceTag = ( name, m, y, z ) => {
-
-		const t = stand( k, m );
-		t.sign( X.print, 'pt_' + name, 0, y + 0.01, z ).sign( X.print, 'py_' + signInfo( 'pt_' + name ).yen, 0, y - 0.008, z );
-
-	};
-
 	const pool = list => { let i = Math.floor( R() * list.length ); return () => list[ i ++ % list.length ]; };
 	/**
 	 * Fill one shelf. place( s, depth, y ) → matrix for a piece whose centre is `s` along the shelf and `depth` behind its edge.
@@ -120,7 +112,7 @@ export function buildInterior( ctx ) {
 			const name = next(), cup = name.startsWith( 'cup_' ), g = productShape( name, 1 );
 			const w = g.w + gap, room = Math.floor( ( s1 + 0.004 - s ) / w ), n = Math.min( room, facings[ 0 ] + Math.floor( R() * ( facings[ 1 ] - facings[ 0 ] + 1 ) ) );
 			if ( ! n ) return;
-			if ( tag && name !== last && n * w > 0.1 ) priceTag( name, place( s + n * w / 2, 0, 0, 0 ), ...tag );
+			if ( tag && name !== last && n * w > 0.1 ) priceTag( stand( k, place( s + n * w / 2, 0, 0, 0 ) ), X, name, 0, ...tag );
 			last = name;
 			for ( let f = 0; f < n; f ++ ) {
 
@@ -236,7 +228,7 @@ export function buildInterior( ctx ) {
 		ctx.items.catfood = tin;
 		for ( let i = 0; i < 5; i ++ ) for ( let r = 0; r < 2; r ++ ) for ( let u = 0; u < 2; u ++ ) if ( u < 1 || i !== 2 && ( i !== 1 || r ) ) catTinInto( k, X, ...at( i, r, u ), - Math.PI / 2 );
 		pop( 'pop_cat', 1, - 5.72, 1.36, - 3.62, 0.9 );
-		priceTag( 'catfood', M( - 5.705, LV[ 3 ], at( 2 )[ 2 ], 0, - Math.PI / 2 ), - 0.016, 0.0115 );
+		priceTag( stand( k, M( - 5.705, LV[ 3 ], at( 2 )[ 2 ], 0, - Math.PI / 2 ) ), X, 'catfood', 0, - 0.016, 0.0115 );
 		ctx.interactables.push( { id: 'catfood', position: V( - 6.05, 1.0, - 3.4 ), radius: 0.95 } );
 
 	}
@@ -478,29 +470,9 @@ export function buildInterior( ctx ) {
 		k.bx( X.paint, 0xeeece4, x1, 7.15, 0, T - 0.05, z1 - 0.09, z1 - 0.03 ); // half door into the staff side
 		k.rbox( X.gloss, 0xe3e1da, 7.15 - x1, 0.03, 0.2, ( x1 + 7.15 ) / 2, T - 0.035, z1 - 0.06, 0.01 );
 
-		const till = z => {
-
-			k.rbox( X.matte, 0x2f3338, 0.34, 0.1, 0.36, 5.3, T + 0.05, z, 0.015 );
-			k.rbox( X.matte, 0x24282d, 0.03, 0.24, 0.34, 5.27, T + 0.3, z, 0.01, 0, 0, - 0.3 );
-			k.sign( L.screen, 'sc_pos_clerk', 5.291, T + 0.305, z, Math.PI / 2, { rx: 0, col: hdr( 0.95, 0.95, 0.95 ) } );
-			k.rod( X.matte, 0x24282d, V( 5.1, T, z + 0.1 ), V( 5.1, T + 0.42, z + 0.1 ), 0.014, 8 );
-			k.rbox( X.matte, 0x24282d, 0.02, 0.14, 0.22, 5.08, T + 0.44, z + 0.1, 0.008 );
-			k.sign( L.screen, 'sc_pos_customer', 5.068, T + 0.44, z + 0.1, - Math.PI / 2, { col: hdr( 1.0, 1.0, 1.05 ) } );
-			// scanner on its stand, card reader, tray for the coins
-			k.rod( X.matte, 0x2a2e33, V( 5.02, T, z - 0.3 ), V( 5.0, T + 0.2, z - 0.3 ), 0.01, 6 );
-			k.rbox( X.matte, 0x2a2e33, 0.1, 0.05, 0.06, 4.98, T + 0.21, z - 0.3, 0.015, 0, 0, 0.3 );
-			k.box( L.small, hdr( 1.6, 0.12, 0.08 ), 0.004, 0.012, 0.04, 4.93, T + 0.195, z - 0.3 );
-			k.rbox( X.gloss, 0x1a1d21, 0.09, 0.035, 0.15, 4.93, T + 0.025, z + 0.34, 0.01, 0, 0, 0.25 );
-			k.box( L.small, hdr( 0.15, 0.5, 0.75 ), 0.05, 0.002, 0.09, 4.925, T + 0.0445, z + 0.335, 0, 0, 0.25 );
-			k.rbox( X.rubber, 0x2d5d86, 0.17, 0.018, 0.24, 4.95, T + 0.009, z, 0.008 );
-			for ( let i = 0; i < 7; i ++ ) k.box( X.rubber, 0x3c74a3, 0.12, 0.006, 0.006, 4.95, T + 0.02, z - 0.08 + i * 0.027 );
-			k.rbox( X.paint, 0xd9dad6, 0.16, 0.13, 0.15, 5.42, T + 0.065, z - 0.3, 0.012 ); // receipt printer
-			k.box( X.matte, 0xf6f5f0, 0.08, 0.06, 0.002, 5.42, T + 0.155, z - 0.27, 0, - 0.3 );
-
-		};
-
-		till( - 5.3 ); till( - 7.75 );
-		k.sign( X.print, 'lb_age', x0 - 0.014, 0.9, - 5.3, - Math.PI / 2, { s: 0.8 } );
+		const fine = ctx.quality !== 'low', on = ( x, z ) => stand( k, M( x, T, z, 0, - Math.PI / 2 ) ); // on the counter, facing the customer
+		for ( const z of [ - 5.3, - 7.75 ] ) till( on( 5.175, z ), X, L, hdr, fine );
+		k.sign( X.print, 'lb_age', x0 - 0.008, 0.672, - 5.73, - Math.PI / 2, { s: 0.8 } );
 
 		// coffee machine for the customers, at the end of the counter
 		k.rbox( X.gloss, 0x202429, 0.46, 0.62, 0.36, 5.2, T + 0.31, - 4.52, 0.02 );
@@ -510,7 +482,7 @@ export function buildInterior( ctx ) {
 		k.bx( X.rubber, 0x0c0e10, 4.955, 4.972, T + 0.03, T + 0.23, - 4.62, - 4.42 );
 		for ( const o of [ - 0.03, 0.03 ] ) k.cyl( X.metal, STEEL, 0.008, 0.006, 0.03, 8, 4.95, T + 0.225, - 4.52 + o );
 		k.cyl( X.gloss, 0xf3f1ea, 0.04, 0.03, 0.095, 16, 4.93, T + 0.076, - 4.52 );
-		for ( let i = 0; i < 7; i ++ ) for ( const o of [ 0, 0.09 ] ) k.cyl( X.gloss, 0xf3f1ea, 0.04, 0.036, 0.02, 14, 4.98 + o * 1.1, T + 0.012 + i * 0.021, - 4.82 );
+		cupStack( k, X.gloss, 4.96, T, - 4.79, 9 ); cupStack( k, X.gloss, 5.06, T, - 4.79, 14 );
 		ctx.interactables.push( { id: 'coffee', position: V( 4.35, 1.1, - 4.5 ), radius: 0.75 } );
 
 		// steamer with meat buns
@@ -602,11 +574,11 @@ export function buildInterior( ctx ) {
 
 		}
 
-		// sweets beside the till
-		k.rbox( X.paint, 0xdedcd4, 0.2, 0.02, 0.36, 4.95, T + 0.012, - 5.82, 0.005 );
-		for ( let i = 0; i < 3; i ++ ) for ( let r = 0; r < 2; r ++ ) batches.dry.add( [ 'caramel', 'choco_milk', 'choco_bitter' ][ i ], M( 4.9 + r * 0.055, T + 0.022, - 5.94 + i * 0.118, 0, - Math.PI / 2, 0, 0.85, 0.85, 0.85 ), 1, r ? 2 : 1 );
-		k.rbox( X.gloss, 0xdfe9ec, 0.12, 0.16, 0.12, 4.93, T + 0.08, - 7.28, 0.012 ); // donation box
-		k.cyl( X.gloss, 0x2f343a, 0.03, 0.03, 0.002, 12, 4.93, T + 0.161, - 7.28 );
+		// sweets beside the till, donation box
+		k.rbox( X.paint, 0xdedcd4, 0.2, 0.02, 0.23, 4.95, T + 0.012, - 5.79, 0.005 );
+		for ( let i = 0; i < 2; i ++ ) for ( let r = 0; r < 2; r ++ ) batches.dry.add( [ 'caramel', 'choco_milk' ][ i ], M( 4.9 + r * 0.055, T + 0.022, - 5.843 + i * 0.106, 0, - Math.PI / 2, 0, 0.85, 0.85, 0.85 ), 1, r ? 2 : 1 );
+		k.rbox( X.gloss, 0xdfe9ec, 0.12, 0.16, 0.12, 4.93, T + 0.08, - 8.17, 0.012 );
+		k.cyl( X.gloss, 0x2f343a, 0.03, 0.03, 0.002, 12, 4.93, T + 0.161, - 8.17 );
 
 	}
 

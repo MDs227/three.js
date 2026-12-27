@@ -193,8 +193,8 @@ export class Game {
 		// 2. her shoes at the edge of the water
 		player.place( 1.9, 23.0, Math.PI / 2 );
 		player.walkTo( AWAY.x, AWAY.z, { speed: SPEED.walk * 0.8, yaw: Math.PI, limit: 9 } );
-		rig.shot( { pos: [ 4.42, 0.62, 24.55 ], look: [ 2.92, 0.02, 22.75 ], fov: 27, to: { pos: [ 4.62, 0.62, 24.5 ], look: [ 3.42, 0.03, 22.7 ], fov: 27 }, time: 3.4, ease: 'inout' } );
-		this.dof = { focus: 2.35, strength: 0.7 };
+		rig.shot( { pos: [ 3.95, 0.38, 25.0 ], look: [ 2.62, 0.11, 22.75 ], fov: 27, to: { pos: [ 4.30, 0.36, 24.98 ], look: [ 3.30, 0.12, 22.75 ], fov: 26.5 }, time: 3.4, ease: 'inout' } );
+		this.dof = { focus: 2.35, strength: 0.55 };
 		await this.wait( 2.7 ); this._alive( n );
 
 		// 3. the phone

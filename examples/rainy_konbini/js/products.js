@@ -133,7 +133,7 @@ function lathe( rect, prof, W, H, seg, lod = 0, back = ! lod ) {
 
 	const s = new Shape(), D = W;
 	if ( lod ) seg = lod > 1 ? 4 : 7;
-	if ( lod > 1 ) prof = prof.filter( ( p, i ) => i % 2 || i === prof.length - 1 );
+	if ( lod ) prof = prof.filter( ( p, i ) => lod > 1 ? i % 2 || i === prof.length - 1 : ! p[ 2 ] );
 	for ( const side of back ? [ 1, - 1 ] : [ 1 ] ) {
 
 		const base = s.ao.length, n = back ? Math.max( 3, seg - ( side > 0 ? 1 : 2 ) ) : seg, arc = Math.PI * ( back ? 1 : 1.1 );
@@ -157,9 +157,10 @@ function lathe( rect, prof, W, H, seg, lod = 0, back = ! lod ) {
 
 }
 
-const P_BOTTLE = [ [ 0.02, 0.002 ], [ 0.4, 0.004 ], [ 0.485, 0.03 ], [ 0.495, 0.1 ], [ 0.49, 0.68 ], [ 0.46, 0.755 ], [ 0.36, 0.815 ], [ 0.265, 0.85 ], [ 0.235, 0.885 ], [ 0.23, 0.92 ], [ 0.19, 0.925 ], [ 0.18, 0.99 ], [ 0.02, 0.998 ] ];
-const P_CAN = [ [ 0.02, 0.004 ], [ 0.4, 0.006 ], [ 0.485, 0.05 ], [ 0.49, 0.93 ], [ 0.42, 0.985 ], [ 0.02, 0.975 ] ];
-const P_CUP = [ [ 0.02, 0.03 ], [ 0.33, 0.03 ], [ 0.36, 0.06 ], [ 0.462, 0.905 ], [ 0.48, 0.925 ], [ 0.47, 0.945 ] ];
+// [ radius, height ]; a third entry marks rings that nobody misses on a shelf
+const P_BOTTLE = [ [ 0.02, 0.002, 1 ], [ 0.4, 0.004 ], [ 0.485, 0.03 ], [ 0.495, 0.1, 1 ], [ 0.49, 0.68 ], [ 0.46, 0.755 ], [ 0.36, 0.815 ], [ 0.265, 0.85 ], [ 0.235, 0.885 ], [ 0.23, 0.92, 1 ], [ 0.19, 0.925 ], [ 0.18, 0.99 ], [ 0.02, 0.998 ] ];
+const P_CAN = [ [ 0.02, 0.004, 1 ], [ 0.4, 0.006 ], [ 0.485, 0.05 ], [ 0.49, 0.93 ], [ 0.42, 0.985 ], [ 0.02, 0.975 ] ];
+const P_CUP = [ [ 0.02, 0.03, 1 ], [ 0.33, 0.03 ], [ 0.36, 0.06 ], [ 0.462, 0.905 ], [ 0.48, 0.925 ], [ 0.47, 0.945 ] ];
 
 function lid( rect, R, lod = 0 ) {
 

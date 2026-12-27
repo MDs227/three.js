@@ -208,12 +208,7 @@ export class Heroine {
 
 	_props() {
 
-		// phone, held in the hand
-		const ph = new THREE.BoxGeometry( 0.071, 0.148, 0.008 ), col = [], c0 = new THREE.Color( 0x1b1e26 ), c1 = new THREE.Color( 0xbfe0ff );
-		for ( let i = 0; i < 24; i ++ ) { const c = i >= 16 && i < 20 ? c1 : c0; col.push( c.r, c.g, c.b ); }
-		ph.setAttribute( 'color', new THREE.Float32BufferAttribute( col, 3 ) );
-		this.phone = new THREE.Mesh( ph, makeToonMaterial( this.light, { name: 'phone', vertexColors: true, emissive: 0x9ab4cc, spec: 0.4 } ) );
-		this.phone.visible = false; this.root.add( this.phone );
+		if ( ! this.clerk ) this.root.add( this.phone = makePhone( this.light ) );
 		this.bag = null; // made on demand
 
 	}
@@ -852,13 +847,20 @@ export class Heroine {
 		}
 
 		if ( this._shift ) this._shiftBag( this._shift );
-		this.phone.visible = O.phone > 0.12;
-		if ( this.phone.visible ) {
+		const phone = this.phone, glow = this.shared.uScreen.value;
+		glow.w = 0;
+		if ( phone ) phone.visible = O.phone > 0.12;
+		if ( phone?.visible ) {
 
 			const hd = B[ 'hand' + O.phoneHand ], k = O.phoneHand === 'L' ? 1 : - 1;
-			this.phone.position.set( k * 0.092, - 0.024, 0.010 ).applyQuaternion( hd.w ).add( hd.p );
+			phone.position.set( k * 0.092, - 0.024, 0.010 ).applyQuaternion( hd.w ).add( hd.p );
 			_m.makeBasis( _a.set( 0, 0, - k ), _b.set( k, 0, 0 ), _c.set( 0, - 1, 0 ) ); // long side along the fingers, screen out of the palm
-			this.phone.quaternion.copy( hd.w ).multiply( _q.setFromRotationMatrix( _m ) ); this.phone.scale.setScalar( smooth( 0.12, 0.4, O.phone ) );
+			phone.quaternion.copy( hd.w ).multiply( _q.setFromRotationMatrix( _m ) ); phone.scale.setScalar( smooth( 0.12, 0.4, O.phone ) );
+			// what the screen sends out, in world space
+			axis( _s, 0, 1, 0, this.root.rotation.y );
+			const out = this.shared.uScreenDir.value.set( 0, 0, 1 ).applyQuaternion( phone.quaternion ).applyQuaternion( _s );
+			_a.copy( phone.position ).applyQuaternion( _s ).multiplyScalar( this.size ).add( this.root.position ).addScaledVector( out, 0.012 );
+			glow.set( _a.x, _a.y, _a.z, 0.016 * smooth( 0.5, 1, O.phone ) );
 
 		}
 
@@ -1047,6 +1049,51 @@ export class Heroine {
 		u.uFaceDir.value.set( 0, 0, 1 ).applyQuaternion( H.w ).applyQuaternion( _s );
 
 	}
+
+}
+
+/** her phone: a rounded slab in a mustard case, two lenses, a lit screen with the clock */
+function makePhone( light ) {
+
+	const slab = ( w, h, r, d, bevel ) => {
+
+		const s = new THREE.Shape(), x = w / 2 - bevel, y = h / 2 - bevel;
+		s.moveTo( - x + r, - y ); s.lineTo( x - r, - y ); s.absarc( x - r, - y + r, r, - Math.PI / 2, 0 ); s.lineTo( x, y - r ); s.absarc( x - r, y - r, r, 0, Math.PI / 2 );
+		s.lineTo( - x + r, y ); s.absarc( - x + r, y - r, r, Math.PI / 2, Math.PI ); s.lineTo( - x, - y + r ); s.absarc( - x + r, - y + r, r, Math.PI, 1.5 * Math.PI );
+		return d ? new THREE.ExtrudeGeometry( s, { depth: d - 2 * bevel, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 5 } ).translate( 0, 0, bevel - d / 2 ) : new THREE.ShapeGeometry( s, 5 );
+
+	};
+
+	const parts = [], add = ( g, col ) => {
+
+		const c = new THREE.Color( col ), h = g.index ? g.toNonIndexed() : g, a = new Float32Array( h.attributes.position.count * 3 );
+		for ( let i = 0; i < a.length; i += 3 ) c.toArray( a, i );
+		parts.push( { p: h.attributes.position.array, n: h.attributes.normal.array, c: a } );
+
+	};
+
+	add( slab( 0.0745, 0.1515, 0.0105, 0.0095, 0.0016 ), 0xc99a45 ); // the case
+	add( slab( 0.0290, 0.0290, 0.0070, 0.0024, 0.0008 ).translate( 0.0185, 0.0555, - 0.0056 ), 0x2c2f38 );
+	for ( const [ x, y ] of [ [ 0.0125, 0.0615 ], [ 0.0245, 0.0495 ] ] ) add( new THREE.CylinderGeometry( 0.0056, 0.0056, 0.0012, 16 ).rotateX( Math.PI / 2 ).translate( x, y, - 0.0072 ), 0x0c0e14 );
+	add( slab( 0.0705, 0.1475, 0.0085, 0.0012, 0.0004 ).translate( 0, 0, 0.0044 ), 0x101218 ); // the glass and its black edge
+	const join = k => { const out = new Float32Array( parts.reduce( ( s, q ) => s + q[ k ].length, 0 ) ); let o = 0; for ( const q of parts ) { out.set( q[ k ], o ); o += q[ k ].length; } return new THREE.BufferAttribute( out, 3 ); };
+	const geo = new THREE.BufferGeometry(); geo.setAttribute( 'position', join( 'p' ) ); geo.setAttribute( 'normal', join( 'n' ) ); geo.setAttribute( 'color', join( 'c' ) ); geo.setAttribute( 'uv', new THREE.BufferAttribute( new Float32Array( geo.attributes.position.count * 2 ), 2 ) );
+	const group = new THREE.Group();
+	group.add( new THREE.Mesh( geo, makeToonMaterial( light, { name: 'phone', vertexColors: true, spec: 0.5, specPower: 60, rim: 0.8 } ) ) );
+
+	const c = document.createElement( 'canvas' ), g = c.getContext( '2d' ); c.width = 128; c.height = 268;
+	const f = g.createLinearGradient( 0, 0, 0, 268 ); f.addColorStop( 0, '#4d7196' ); f.addColorStop( 1, '#253b58' ); g.fillStyle = f; g.fillRect( 0, 0, 128, 268 );
+	g.fillStyle = '#eef6ff'; g.textAlign = 'center'; g.font = '300 34px sans-serif'; g.fillText( '23:41', 64, 62 );
+	const bubble = ( x, y, w, h, fill ) => { g.fillStyle = fill; g.beginPath(); g.roundRect( x, y, w, h, 8 ); g.fill(); };
+	bubble( 9, 92, 84, 24, 'rgba(235,244,255,.86)' ); bubble( 9, 122, 98, 24, 'rgba(235,244,255,.86)' ); bubble( 9, 152, 62, 24, 'rgba(235,244,255,.86)' );
+	g.fillStyle = '#31475f'; for ( const [ y, w ] of [ [ 102, 62 ], [ 132, 76 ], [ 162, 42 ] ] ) g.fillRect( 18, y, w, 4 );
+	const map = new THREE.CanvasTexture( c ); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+	const face = slab( 0.0665, 0.1435, 0.0070, 0, 0 ).translate( 0, 0, 0.0052 ), uv = face.attributes.uv, q = face.attributes.position;
+	for ( let i = 0; i < uv.count; i ++ ) uv.setXY( i, q.getX( i ) / 0.0665 + 0.5, q.getY( i ) / 0.1435 + 0.5 );
+	const lit = new THREE.MeshBasicMaterial( { map, fog: false } ); lit.color.setScalar( 1.9 );
+	group.add( new THREE.Mesh( face, lit ) );
+	group.visible = false;
+	return group;
 
 }
 

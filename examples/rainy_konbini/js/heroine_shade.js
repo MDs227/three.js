@@ -6,6 +6,14 @@ import * as THREE from 'three';
 const LIGHT = /* glsl */`
 	uniform vec3 uAmbSky, uAmbGround, uKeyDir, uKeyColor, uRimDir, uRimColor;
 	uniform float uWet, uTime, uGain;
+	uniform vec4 uScreen; // the phone in her hand: middle of the glass, strength
+	uniform vec3 uScreenDir;
+
+	vec3 screenLight( vec3 P, vec3 N ) {
+		if ( uScreen.w <= 0.0 ) return vec3( 0.0 );
+		vec3 d = uScreen.xyz - P; float r = dot( d, d ) + 0.007; d = normalize( d );
+		return vec3( 0.60, 0.80, 1.0 ) * uScreen.w / r * smoothstep( - 0.25, 0.85, dot( N, d ) ) * smoothstep( - 0.05, 0.65, - dot( d, uScreenDir ) );
+	}
 
 	// the eye adapts: coloured light tints her less than it tints the walls, and she stays readable at night without burning out in the shop
 	vec3 calm( vec3 c ) { return mix( vec3( dot( c, vec3( 0.30, 0.50, 0.20 ) ) ), c, 0.58 ); }
@@ -190,7 +198,7 @@ const BODY_FRAG = /* glsl */`
 		}
 		float wet = uWet * vFx.w * ( 0.55 + 0.45 * smoothstep( - 0.2, 0.6, N.y ) );
 		albedo *= mix( vec3( 1.0 ), vec3( 0.66, 0.70, 0.76 ), wet );
-		gl_FragColor = vec4( toonLit( albedo, shade, N, V, ao, vPar.w, vFx.y, vFx.z + wet * 0.10, 34.0 ), 1.0 );
+		gl_FragColor = vec4( toonLit( albedo, shade, N, V, ao, vPar.w, vFx.y, vFx.z + wet * 0.10, 34.0 ) + albedo * screenLight( vWorld, N ) * ( 0.4 + 0.6 * ao ), 1.0 );
 		${ END }
 	}
 `;
@@ -262,7 +270,7 @@ const HAIR_FRAG = /* glsl */`
 		float fres = 1.0 - saturate( abs( dot( N, V ) ) ), side = smoothstep( - 0.5, 0.45, dot( N, uRimDir ) ) * ( 1.0 - 0.80 * smoothstep( 0.16, 0.50, fwidth( fres ) ) );
 		float inner = step( 0.5, vKind.x ) * step( vKind.x, 1.5 );
 		c += RIM_COLOR * mix( 1.0, 0.30, bright ) * ( 1.0 - 0.75 * inner ) * ( smoothstep( 0.42, 0.95, fres + ( m.b - 0.5 ) * 0.25 ) * side * 0.60 + pow( fres, 3.0 ) * 0.06 ) * mix( vec3( 1.0 ), vec3( 0.80, 0.66, 0.52 ), 0.45 ) * ( 0.35 + 0.65 * ao );
-		gl_FragColor = vec4( c, 1.0 );
+		gl_FragColor = vec4( c + ( albedo + 0.02 ) * screenLight( vWorld, N ) * ao, 1.0 );
 		${ END }
 	}
 `;
@@ -303,7 +311,7 @@ const FACE_FRAG = /* glsl */`
 			#endif
 			vec3 L = ( AMB_SKY * 0.85 + KEY_COLOR * ( 0.55 + 0.35 * saturate( dot( uFaceDir, uKeyDir ) ) ) ) * nightGain();
 			vec3 c = tex.rgb * ( vMat < 0.5 ? L * 1.05 + 0.012 : vMat < 1.5 ? L * 1.5 + 0.10 : L * 0.9 );
-			gl_FragColor = vec4( c, tex.a );
+			gl_FragColor = vec4( c + ( tex.rgb + ( vMat < 1.5 ? 0.06 : 0.0 ) ) * screenLight( vWorld, uFaceDir ), tex.a );
 		#else
 			if ( ! gl_FrontFacing ) N = - N;
 			vec3 ball = normalize( normalize( vWorld - uFaceCenter ) + uFaceDir * 0.45 );
@@ -314,7 +322,7 @@ const FACE_FRAG = /* glsl */`
 			float fres = 1.0 - saturate( dot( N, V ) );
 			c += RIM_COLOR * mix( vec3( 1.0 ), albedo, 0.6 ) * smoothstep( 0.52, 0.80, fres ) * smoothstep( - 0.5, 0.45, dot( N, uRimDir ) ) * ( 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ) ) * 0.55 * skin * vAo;
 			if ( vMat > 0.5 && vMat < 1.5 ) c *= 0.8;
-			gl_FragColor = vec4( c, 1.0 );
+			gl_FragColor = vec4( c + albedo * screenLight( vWorld, normalize( mix( N, ball, 0.5 * skin ) ) ) * ( 0.3 + 0.7 * vAo ), 1.0 );
 		#endif
 		${ END }
 	}
@@ -376,7 +384,7 @@ const LINE_FRAG = /* glsl */`
 /** All materials of the figure share these uniforms by reference. */
 export function makeShared( light ) {
 
-	return { light: light.uniforms, uGain: { value: 1 }, uTime: { value: 0 }, uTimeV: { value: 0 }, uSway: { value: new THREE.Vector3() }, uFlutter: { value: new THREE.Vector2() }, uWidth: { value: 0.00125 } };
+	return { light: light.uniforms, uGain: { value: 1 }, uTime: { value: 0 }, uTimeV: { value: 0 }, uSway: { value: new THREE.Vector3() }, uFlutter: { value: new THREE.Vector2() }, uWidth: { value: 0.00125 }, uScreen: { value: new THREE.Vector4() }, uScreenDir: { value: new THREE.Vector3( 0, 0, 1 ) } };
 
 }
 
