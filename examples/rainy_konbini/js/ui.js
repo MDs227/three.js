@@ -2167,7 +2167,7 @@ export class UI {
 
 	// ------------------------------------------------ pause
 
-	pause( { onResume, onRestart, onTitle, onPhoto } = {} ) {
+	pause( { onResume, onRestart, onTitle, onPhoto, sure: ask = true } = {} ) {
 
 		if ( this._paused ) return;
 		let asking = false;
@@ -2196,6 +2196,7 @@ export class UI {
 			const sure = fn => {
 
 				if ( asking ) return;
+				if ( ! ask ) { leave( fn ); return; } // the errand is done, nothing to lose
 				asking = true;
 				this.confirm( { text: 'pause.sure' } ).then( yes => {
 

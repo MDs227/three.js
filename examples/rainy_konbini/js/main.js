@@ -286,7 +286,8 @@ function openPause() {
 		onResume: back,
 		onRestart: () => { back(); game.start( { skip: true } ); },
 		onTitle: () => { back(); ui.fade( 1, 500 ).then( () => { game.title(); game.showTitle(); ui.fade( 0, 900 ); } ); },
-		onPhoto: () => { back(); openPhoto(); }
+		onPhoto: () => { back(); openPhoto(); },
+		sure: ! game.free // ask before an errand is given up
 	} );
 
 }
