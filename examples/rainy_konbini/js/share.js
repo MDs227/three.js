@@ -67,7 +67,7 @@ function wrap( g, text, w ) {
 
 	const out = [];
 	let row = '';
-	const words = /[ぁ-龯]/.test( text ) ? [ ...text ] : text.split( /(?<= )/ );
+	const words = /[ぁ-龯]/.test( text ) ? [ ...text ] : text.match( /[^ ]* ?/g );
 	for ( const c of words ) { if ( g.measureText( row + c ).width > w && row ) { out.push( row ); row = c; } else row += c; }
 	if ( row ) out.push( row );
 	return out;
