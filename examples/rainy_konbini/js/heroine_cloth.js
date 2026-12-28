@@ -411,7 +411,7 @@ export class Skirt {
 		}
 		// sitting on her heels: the front rows grow longer and the last one falls over the knees
 		this.sit = 0; this.over = new Float64Array( C ); this.hang = new Float64Array( C ); this.axes2 = new Float64Array( C * 9 ); this.E = new Float64Array( N ).fill( 1 );
-		this.resets = 0;
+		this.resets = 0; this.bag = null;
 
 	}
 
@@ -536,6 +536,7 @@ export class Skirt {
 					for ( let j = 1; j <= J; j ++ ) {
 
 						const p = a + j * 3;
+						if ( this.bag ) this.press( this.bag, p );
 						for ( let k = 0; k < 2; k ++ ) this.thigh( legs[ k ], p, ox, oz );
 						if ( x[ p + 1 ] < floor + 0.015 ) x[ p + 1 ] = floor + 0.015;
 
@@ -566,6 +567,16 @@ export class Skirt {
 			for ( let i = 0, e = this.N * 3; i < e; i ++ ) { let q = ( x[ i ] - o[ i ] ) / hs; if ( q > 9 ) q = 9; else if ( q < - 9 ) q = - 9; v[ i ] = q; }
 
 		}
+
+	}
+
+	/** a shopping bag beside her presses the cloth in. bag: fist p, down d, outwards n, along its broad side f */
+	press( bag, p ) {
+
+		const x = this.x, { d, n, f } = bag, a = x[ p ] - bag.p[ 0 ], b = x[ p + 1 ] - bag.p[ 1 ], c = x[ p + 2 ] - bag.p[ 2 ], t = a * d[ 0 ] + b * d[ 1 ] + c * d[ 2 ];
+		if ( t < 0.08 || t > 0.42 || Math.abs( a * f[ 0 ] + b * f[ 1 ] + c * f[ 2 ] ) > 0.13 ) return;
+		const e = a * n[ 0 ] + b * n[ 1 ] + c * n[ 2 ] + 0.066; if ( e <= 0 || e > 0.16 ) return;
+		x[ p ] -= n[ 0 ] * e; x[ p + 1 ] -= n[ 1 ] * e; x[ p + 2 ] -= n[ 2 ] * e;
 
 	}
 

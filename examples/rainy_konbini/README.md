@@ -67,8 +67,8 @@ npx http-server -c-1 .
 - **three.js**：MIT，連同它附的 fflate（MIT，舊版 iOS 解壓縮用）。
 - **角色**：以 VRoid 的 CC0 範例模型「Sendagaya Shino」為底，由 `tools/heroine/` 改製（店員同源）。
 - **貓、廂型車、計程車、店內設備**：自製，Blender 腳本在 `tools/props_*.py`，其餘在 `js/world_*.js`。
-- **圖片**：牆面、柏油、商品包裝、雜誌封面、結局插圖由 GPT Image 生成後整理成圖集；招牌、標籤、海報文字由 `tools/signs/`、`tools/covers/` 用字型排版。店名、品牌與商品全是虛構的。
-- **字型**：Shippori Mincho B1、Zen Kaku Gothic New、DotGothic16、Noto Sans TC（SIL OFL 1.1），GNU Unifont 的部分點陣字（OFL 1.1），只留下用到的字。
+- **圖片**：牆面、柏油、商品包裝、雜誌封面、結局插圖由 GPT Image 生成後整理成圖集；招牌、標籤、海報與街景文字由 `tools/signs/`、`tools/covers/`、`tools/build_textures.py` 用字型排版。店名、品牌與商品全是虛構的。
+- **字型**：Shippori Mincho B1、Zen Kaku Gothic New、DotGothic16、Noto Sans TC（SIL OFL 1.1），GNU Unifont 的部分點陣字（OFL 1.1），只留下用到的字。招牌、封面、街景與海報上的字先排成圖片，另外用到 Zen Maru Gothic、Zen Antique、Shippori Mincho、Noto Sans JP、Dela Gothic One、Kaisei Decol、Yusei Magic（同為 SIL OFL 1.1）。
 
 ## 重新產生檔案
 
@@ -76,6 +76,7 @@ npx http-server -c-1 .
 node tools/build_single.mjs                 # dist/index.html，需要 esbuild（或設 ESBUILD=路徑）
 python tools/subset_fonts.py                # 改過文字之後重切字型
 node tools/signs/build_signs.mjs            # 招牌圖集
+python tools/build_textures.py <圖> <字型>   # 街景、商品、雜誌的貼圖
 node tools/bake_export.mjs <url> scene.bin  # 匯出場景 → python tools/bake.py scene.bin
 python tools/heroine/build.py model.vrm     # 女主角
 node tools/trailer/record.mjs <url> <dir>   # 逐格錄預告片（分段錄就再跑 join.mjs）→ mix.mjs → cut.mjs

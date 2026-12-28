@@ -94,7 +94,7 @@ export function buildWorld( scene, { renderer, quality, gi, A } ) {
 	const world = {
 		root, materials: MAT, textures: T, pictures: A, gi, flash: U.flash,
 		colliders: ctx.colliders, interactables: ctx.interactables, rainBlockers: ctx.rainBlockers, outdoorGround: ctx.outdoorGround,
-		lamps: ctx.lamps, steam: ctx.steam, items: ctx.items, eave: ctx.eave, door: ctx.door, fridge: ctx.fridge,
+		lamps: ctx.lamps, steam: ctx.steam, items: ctx.items, eave: ctx.eave, door: ctx.door, fridge: ctx.fridge, clock: ctx.clock,
 		catSpot: ctx.catSpot, clerkPosition: ctx.clerkPosition, stock: ctx.stock, farFront: ctx.farFront, taxi,
 		groundHeight( x, z ) {
 

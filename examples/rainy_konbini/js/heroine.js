@@ -259,7 +259,7 @@ export class Heroine {
 		m.material.forceSinglePass = true; m.renderOrder = 4; m.name = 'bag';
 		g.boundingSphere = new THREE.Sphere( new THREE.Vector3( 0, - 0.2, 0 ), 0.35 );
 		this.root.add( m );
-		this._bagX = new Spring( 6.2, 0.22 ); this._bagZ = new Spring( 6.2, 0.22 );
+		this._bagX = new Spring( 6.2, 0.22 ); this._bagZ = new Spring( 6.2, 0.22 ); this._bagS = 0;
 
 	}
 
@@ -376,8 +376,8 @@ export class Heroine {
 		const r = this.root, y = r.rotation.y, c = Math.cos( y ), n = Math.sin( y ), x = 0.345, z = 0.075;
 		const m = new THREE.Mesh( this.bag.geometry, this.bag.material ); m.renderOrder = this.bag.renderOrder; m.position.y = BAG; g.add( m );
 		r.updateMatrixWorld( true ); g.position.setFromMatrixPosition( this.bag.matrixWorld ); g.position.y -= BAG;
-		this._down = this._shift = { group: g, t: 0, lift: false, yaw: y + 1.42, at: new THREE.Vector3( r.position.x + x * c + z * n, r.position.y, r.position.z - x * n + z * c ) };
-		g.rotation.set( 0, this._down.yaw, 0 );
+		this._down = this._shift = { group: g, t: 0, lift: false, yaw: y + 1.42, at: new THREE.Vector3( r.position.x + x * c + z * n, r.position.y, r.position.z - x * n + z * c ), hung: r.getWorldQuaternion( Q() ).multiply( this.bag.quaternion ) };
+		g.quaternion.copy( this._down.hung );
 		this._bag = false; this._bagW = 0; this.bag.visible = false;
 		return g;
 
@@ -520,7 +520,7 @@ export class Heroine {
 		for ( const k of [ 'lean', 'turn', 'yaw' ] ) this.sp[ k ].set( 0 );
 		for ( const x of this.sp.sway ) x.set( 0 );
 		if ( this._shift ) { const d = this._shift; this._shift = null; this._bagShape( d.lift ? 0 : 1 ); if ( ! d.lift ) d.group.position.copy( d.at ); }
-		this._gripReset = true; this._bagP = this._bagV = null; this._bagX?.set( 0 ); this._bagZ?.set( 0 );
+		this._gripReset = true; this._bagP = this._bagV = null; this._bagX?.set( 0 ); this._bagZ?.set( 0 ); this._bagS = 0;
 		this.uo = this.oc = this._has ? I.uo : 0;
 		const k = this.size, c = Math.cos( yaw ) * k, n = Math.sin( yaw ) * k;
 		for ( const f of this.feet ) { const { lx, lz, ly, lp } = this._stance( f.k, st.moving ? 0 : this.O.crouch ); f.planted = true; f.free = false; f.ez = undefined; f.u = - 1; f.off.set( 0, 0, 0 ); f.x = p.x + lx * c + lz * n; f.z = p.z - lx * n + lz * c; f.yaw = yaw + ly; f.pitch = lp; f.ank.set( lx, this._ankleY( lp ), lz + this._ankleZ( lp ) ); if ( st.moving ) f.fresh = true; }
@@ -819,7 +819,7 @@ export class Heroine {
 			_eu.set( 0, - k * fwd, k * ( - 0.05 + lift + 0.018 * br * brA + 0.035 * run * Math.cos( 2 * P - 1.2 ) ), 'YXZ' );
 			sh.w.multiplyQuaternions( uc.w, _q.setFromEuler( _eu ) ); this._joint( sh ); this._joint( ua );
 			// free swing
-			const flex = ( lerp( 3, mix( 0, - 2, - 12, - 10 ), mw ) + mix( 9, 17, 29, 43 ) * sw ) * RAD - lean * 0.9, abd = ( lerp( 9, mix( 9, 9, 15, 18 ), mw ) - mix( 0, 1, 3, 5 ) * sw ) * RAD + hang * 0.06 + turn * k * 0.4, tw = lerp( 12, mix( 12, 12, 26, 30 ) * ( 1 + 1.5 * Math.min( 0, sw ) ), mw ) * RAD; // in front the fist crosses towards the middle, behind it stays beside the hip
+			const flex = ( lerp( 3, mix( 0, - 2, - 12, - 10 ), mw ) + mix( 9, 17, 29, 43 ) * sw ) * RAD - lean * 0.9, abd = ( lerp( 9, mix( 9, 9, 15, 18 ), mw ) - mix( 0, 1, 3, 5 ) * sw ) * RAD + hang * lerp( 0.15, 0.27, mw ) + turn * k * 0.4, tw = lerp( 12, mix( 12, 12, 26, 30 ) * ( 1 + 1.5 * Math.min( 0, sw ) ), mw ) * RAD; // in front the fist crosses towards the middle, behind it stays beside the hip
 			const elb = lerp( lerp( 13, mix( 14, 19, 86, 94 ), mw ) + mix( 4, 9, 12, 17 ) * el, 12, hang * 0.8 ) * RAD;
 			ua.w.copy( F ).multiply( axis( _q, 1, 0, 0, - flex ) ).multiply( axis( _q, 0, 0, 1, - k * ( Math.PI / 2 - abd ) ) ).multiply( axis( _q, 1, 0, 0, tw ) );
 			fa.w.copy( ua.w ).multiply( axis( _q, 0, 1, 0, - k * elb ) );
@@ -883,11 +883,15 @@ export class Heroine {
 
 					const vx = clamp( ( p.x - o.x ) / h, - 3, 3 ), vz = clamp( ( p.z - o.z ) / h, - 3, 3 ); const S = this._bagV || ( this._bagV = { x: 0, z: 0 } );
 					const ax = clamp( ( vx - S.x ) / h, - 20, 20 ), az = clamp( ( vz - S.z ) / h, - 20, 20 ); S.x += ( vx - S.x ) * ease( 40, h ); S.z += ( vz - S.z ) * ease( 40, h );
-					this._bagX.step( clamp( az * 0.05 + st.a * 0.05 + st.v * 0.05, - 0.8, 0.8 ), h ); this._bagZ.step( clamp( - ax * 0.05 - st.w * st.v * 0.03, - 0.6, 0.6 ), h );
+					const X = this._bagX, Z = this._bagZ; X.step( clamp( az * 0.05 + st.a * 0.05 + st.v * 0.05, - 0.8, 0.8 ), h ); Z.step( clamp( - ax * 0.05 - st.w * st.v * 0.03, - 0.6, 0.6 ), h );
+					// it leans against skirt and leg, it never passes through them
+					const side = this._bagSide( p, X.x ); this._bagS += ( side - this._bagS ) * ease( side > this._bagS ? 60 : 9, h );
+					if ( Z.x < this._bagS ) { Z.x = this._bagS; Z.v = Math.max( 0, - 0.25 * Z.v ); }
 
 				}
 
-				o.copy( p ); this.bag.position.copy( p ); euler( this.bag.quaternion, this._bagX.x, 1.35, this._bagZ.x ); this.bag.scale.setScalar( Math.max( 0.02, smooth( 0, 1, bagW ) ) );
+				// ahead and back, left and right as she sees it; the bag's own turn comes first
+				o.copy( p ); this.bag.position.copy( p ); this.bag.quaternion.multiplyQuaternions( euler( _q, this._bagX.x, 0, this._bagZ.x ), axis( _r, 0, 1, 0, 1.35 ) ); this.bag.scale.setScalar( Math.max( 0.02, smooth( 0, 1, bagW ) ) );
 
 			}
 
@@ -914,6 +918,18 @@ export class Heroine {
 	}
 
 	/** umbrella: grip point and orientation come first, the hand follows */
+	/** how far the bag has to lean outwards ( angle ) to stay clear of the skirt, as it was in the last step, and of the left leg; p: her fist, swing: how far the bag hangs back */
+	_bagSide( p, swing ) {
+
+		const r = this._root, B = this.B, S = this.skirt, back = Math.tan( swing ); let most = - 0.6;
+		const meet = ( x, y, z ) => { const t = p.y - y; if ( t > 0.07 && t < 0.42 && Math.abs( z - p.z + t * back ) < 0.15 ) most = Math.max( most, ( x + 0.068 - p.x ) / Math.max( 0.14, t ) ); };
+		// the cloth gives way, too: 3.5 cm
+		if ( S ) for ( let c = 0, J = S.J + 1; c < S.C; c ++ ) for ( let j = 1; j < J; j ++ ) { const i = ( c * J + j ) * 3, X = S.x[ i ], Z = S.x[ i + 2 ]; meet( X * r.cy - Z * r.sy - 0.035, S.x[ i + 1 ], X * r.sy + Z * r.cy ); }
+		for ( const [ a, b, q ] of [ [ B.upperLegL.p, B.lowerLegL.p, 0.075 ], [ B.lowerLegL.p, B.footL.p, 0.05 ] ] ) for ( let i = 1; i < 6; i ++ ) meet( lerp( a.x, b.x, i / 6 ) + q, lerp( a.y, b.y, i / 6 ), lerp( a.z, b.z, i / 6 ) );
+		return Math.atan( Math.min( 0.9, most ) );
+
+	}
+
 	/** the left hand on the way to the ground with the bag, or down to fetch it */
 	_shiftHand( h, D, hang, blend ) {
 
@@ -934,7 +950,14 @@ export class Heroine {
 		const t = D.t, r = this._root, hd = this.B.handL, p = _a.set( 0.070, - 0.026, 0.002 ).applyQuaternion( hd.w ).add( hd.p ), s = D.lift ? 1 - smooth( 0.10, 0.24, t ) : smooth( 0.46, 0.64, t );
 		p.lerp( D.g, s ); p.y = Math.max( p.y, D.g.y ); this._bagShape( D.lift ? 1 - smooth( 0.08, 0.26, t ) : smooth( 0.54, 0.78, t ) );
 		if ( D.lift ) { this.bag.position.copy( p ); this.bag.quaternion.slerp( euler( _q, 0, D.yaw - r.yaw, 0 ), s ); if ( s > 0.5 ) { this._bagX.set( 0 ); this._bagZ.set( 0 ); } }
-		else D.group.position.set( r.x + p.x * r.cy + p.z * r.sy, r.y + p.y - BAG, r.z - p.x * r.sy + p.z * r.cy );
+		else {
+
+			D.group.quaternion.slerpQuaternions( D.hung, euler( _q, 0, D.yaw, 0 ), smooth( 0, 0.5, t ) );
+			_b.set( 0, BAG, 0 ).applyQuaternion( D.group.quaternion ); // the fist stays where it is
+			D.group.position.set( r.x + p.x * r.cy + p.z * r.sy - _b.x, r.y + p.y - _b.y, r.z - p.x * r.sy + p.z * r.cy - _b.z );
+
+		}
+
 		if ( t > 0.95 ) this._shift = null;
 
 	}
@@ -1068,6 +1091,14 @@ export class Heroine {
 		const C = this.body; if ( this.skirt ) { this.skirt.sit = this.O.crouch; this.shared.uTuck.value = 0.022 * this.O.crouch; } put( C.frames[ 0 ], B.upperChest ); put( C.frames[ 1 ], B.spine ); put( C.head, B.head ); put( a.hip, B.hips );
 		SIDES.forEach( ( s, i ) => { pt( C.caps[ i ].a, B[ 'upperArm' + s ].p ); pt( C.caps[ i ].b, B[ 'lowerArm' + s ].p ); pt( C.legs[ i ].a, B[ 'upperLeg' + s ].p ); pt( C.legs[ i ].b, B[ 'lowerLeg' + s ].p ); } );
 		pt( C.caps[ 2 ].a, B.neck.p ); pt( C.caps[ 2 ].b, B.head.p );
+		if ( this.skirt ) {
+
+			const G = this._press || ( this._press = { p: [ 0, 0, 0 ], d: [ 0, 0, 0 ], n: [ 0, 0, 0 ], f: [ 0, 0, 0 ] } ), b = this._bagW > 0.5 && ! this._shift && this.bag;
+			if ( b ) { pt( G.p, b.position ); pt( G.d, _b.set( 0, - 1, 0 ).applyQuaternion( b.quaternion ) ); pt( G.n, _b.set( 0, 0, 1 ).applyQuaternion( b.quaternion ) ); pt( G.f, _b.set( 1, 0, 0 ).applyQuaternion( b.quaternion ) ); }
+			this.skirt.bag = b ? G : null;
+
+		}
+
 		if ( this._simReset ) { this._simReset = false; this._simP = V().set( x, y, z ); this._vel.set( 0, 0, 0 ); this._cold = true; this.hair.reset( C, a.yq ); this.skirt?.reset( a.hip, C.legs ); this._ucP = null; }
 		if ( h > 0 ) {
 

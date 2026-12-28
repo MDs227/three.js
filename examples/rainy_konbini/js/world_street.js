@@ -1,6 +1,6 @@
 // Everything around the shop: lot, pavements, road, poles and wires, the houses across the street and behind.
 import * as THREE from 'three';
-import { M, rodGeo, wireGeo, remapUV, rng } from './world_util.js';
+import { M, rodGeo, wireGeo, rng } from './world_util.js';
 import { V, C, signInfo } from './world_kit.js';
 import { addBike } from './world_bikes.js';
 
@@ -281,24 +281,25 @@ export function buildStreet( ctx ) {
 		// noren
 		const noren = ( a, b, key ) => { const w = ( b - a ) * m, n = 5; for ( let i = 0; i < n; i ++ ) FF.pic( F.a, [ ( a + ( b - a ) * i / n ) / SHEET, 1 - 437 / 528, ( a + ( b - a ) * ( i + 0.97 ) / n ) / SHEET, 1 - 401 / 528 ], w / n * 0.97, 0.74, px( a + ( b - a ) * ( i + 0.5 ) / n ), 2.28, Z - 0.42 + ( i % 2 ) * 0.02, Math.PI, { rx: 0.05 } ); void key; };
 		noren( 386, 502 ); noren( 615, 722 );
-		// paper lantern and globe
-		const lantern = ( cx, cy, r, h, rect ) => {
+		FF.pic( F.a, [ 615 / SHEET, 1 - 437 / 528, 722 / SHEET, 1 - 401 / 528 ], 116 * m, 36 * m, px( 444 ), py( 419 ), Z - 0.012, Math.PI ); // plain cloth over the painted name, or it would be there twice
+		// the paper lantern and the globe glow where they are painted
+		const glow = ( cx, cy, w, h, r ) => {
 
-			const geo = new THREE.LatheGeometry( [ 0, 0.6, 0.86, 0.97, 1, 0.97, 0.86, 0.6, 0 ].map( ( q, i ) => new THREE.Vector2( Math.max( 0.001, q * r ), ( i / 8 - 0.5 ) * h ) ), 18 );
-			remapUV( geo, rect );
-			FF.geo( F.a, ctx.hdr( 1.5, 1.35, 1.1 ), geo, M( px( cx ), py( cy ), Z - 0.6, 0, 0, 0 ) );
+			const s = new THREE.Shape(), x = w / 2 * m, y = h / 2 * m, k = r * m;
+			s.absarc( x - k, y - k, k, 0, Math.PI / 2 ); s.absarc( k - x, y - k, k, Math.PI / 2, Math.PI ); s.absarc( k - x, k - y, k, Math.PI, Math.PI * 1.5 ); s.absarc( x - k, k - y, k, Math.PI * 1.5, Math.PI * 2 );
+			const geo = new THREE.ShapeGeometry( s, 8 ), p = geo.attributes.position;
+			for ( let i = 0; i < p.count; i ++ ) geo.attributes.uv.setXY( i, ( cx + p.getX( i ) / m ) / SHEET, 1 - ( cy - p.getY( i ) / m ) / 528 );
+			FF.geo( F.a, ctx.hdr( 1.5, 1.35, 1.1 ), geo, M( px( cx ), py( cy ), Z - 0.015, 0, Math.PI, 0 ) );
 
 		};
 
-		lantern( 537, 428, 0.2, 0.62, { u0: 524 / SHEET, v0: 1 - 448 / 528, u1: 550 / SHEET, v1: 1 - 407 / 528 } );
-		lantern( 765, 415, 0.15, 0.3, { u0: 757 / SHEET, v0: 1 - 422 / 528, u1: 773 / SHEET, v1: 1 - 408 / 528 } );
-		for ( const p of [ 537, 765 ] ) FF.rod( F.plain, 0x0c0c0c, V( px( p ), 2.4, Z - 0.6 ), V( px( p ), 2.9, Z - 0.6 ), 0.008, 4 );
+		glow( 537.5, 427.6, 24.6, 42, 7.4 ); glow( 764.9, 416.3, 16, 16, 7.9 );
 		// clinic: projecting sign, readable from both sides
 		{
 
-			const x = px( 1300 ), r = [ 1290 / SHEET, 1 - 314 / 528, 1311 / SHEET, 1 - 200 / 528 ];
+			const x = px( 1300 ), r = [ 350 / SHEET, 1 - 149.5 / 528, 388 / SHEET, 1 - 7 / 528 ]; // its face waits in the sky of the sheet
 			FF.box( F.plain, 0x2c343d, 0.14, 2.2, 0.62, x, 5.7, Z - 0.42 );
-			for ( const o of [ - 1, 1 ] ) FF.pic( F.a, r, 0.56, 2.1, x + o * 0.075, 5.7, Z - 0.42, o * Math.PI / 2, { col: ctx.hdr( 1.5, 1.5, 1.5 ) } );
+			for ( const o of [ - 1, 1 ] ) FF.pic( F.a, r, 0.56, 2.1, x + o * 0.075, 5.7, Z - 0.42, o * Math.PI / 2, { col: ctx.hdr( 1.15, 1.15, 1.15 ) } );
 
 		}
 
@@ -322,7 +323,7 @@ export function buildStreet( ctx ) {
 
 			const x = - 8.6, z = 23.05;
 			s2.cyl( X.concrete, 0x7a7c7e, 0.28, 0.3, 0.14, 18, x, 0.19, z );
-			s2.cyl( X.paint, 0xcfd1cf, 0.032, 0.032, 2.5, 10, x, 1.4, z );
+			for ( const [ y, h ] of [ [ 0.64, 0.96 ], [ 1.95, 0.46 ] ] ) s2.cyl( X.paint, 0xcfd1cf, 0.032, 0.032, h, 10, x, y, z ); // the pole ends at the boards, it does not run across them
 			for ( const o of [ - 1, 1 ] ) s2.sign( X.print, 'bs_head', x, 2.42, z + o * 0.014, o < 0 ? Math.PI : 0 );
 			s2.box( X.paint, 0xd5d7d5, 0.46, 0.62, 0.05, x, 1.42, z );
 			for ( const o of [ - 1, 1 ] ) s2.sign( X.print, 'bs_table', x, 1.42, z + o * 0.028, o < 0 ? Math.PI : 0 );

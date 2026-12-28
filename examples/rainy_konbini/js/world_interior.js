@@ -1,6 +1,6 @@
 // Inside the shop: shelves with real stock, chilled wall, drinks wall, counter with its machines, ATM, copier.
 import * as THREE from 'three';
-import { Batcher, M, rng } from './world_util.js';
+import { Batcher, M, remapUV, rng } from './world_util.js';
 import { V, C, signInfo } from './world_kit.js';
 import { ProductBatch, productShape, productMesh } from './products.js';
 import { SHELVES } from './gi.js';
@@ -95,7 +95,26 @@ export function buildInterior( ctx ) {
 	k.geo( X.chrome, 0xe6ecef, new THREE.SphereGeometry( 0.62, 20, 8, 0, Math.PI * 2, 0, 0.5 ).applyMatrix4( M( 0, 0, - 0.54, Math.PI / 2 ) ), M( - 7.45, 2.66, - 11.35, 0.35, 0.8, 0 ) );
 	k.geo( X.paint, 0xd8dad8, new THREE.TorusGeometry( 0.3, 0.014, 6, 28 ), M( - 7.45, 2.66, - 11.35, 0.35, 0.8, 0 ) );
 	k.cyl( X.paint, C.ink, 0.175, 0.175, 0.03, 28, 7.86, 2.74, - 10.6, 0, 0, Math.PI / 2 );
-	k.sign( X.print, 'clock', 7.843, 2.74, - 10.6, - Math.PI / 2 );
+	{
+
+		// the print has no hands: they are real and go with the evening ( it begins at 23:41, like the message on her phone )
+		const r = signInfo( 'clock' ), R0 = 0.147, a = 0.5 - R0 / r.w, u = q => r.u0 + ( r.u1 - r.u0 ) * q, v = q => r.v0 + ( r.v1 - r.v0 ) * q;
+		k.geo( X.print, 0xffffff, remapUV( new THREE.CircleGeometry( R0, 40 ), { u0: u( a ), u1: u( 1 - a ), v0: v( a ), v1: v( 1 - a ) } ), M( 7.843, 2.74, - 10.6, 0, - Math.PI / 2 ) );
+		const hands = [ [ 0.0105, - 0.016, 0.074, C.ink, 0.004 ], [ 0.0075, - 0.020, 0.116, C.ink, 0.007 ], [ 0.0028, - 0.030, 0.120, C.red, 0.0095 ] ].map( ( [ w, y0, y1, col, z ], i ) => {
+
+			const g = new THREE.Group(), h = ctx.kit( 'clockhand' );
+			h.bx( X.paint, col, - w / 2, w / 2, y0, y1, z, z + 0.0015 );
+			if ( i ) h.cyl( X.paint, col, 0.0065 - i * 0.001, 0.0065 - i * 0.001, 0.003, 12, 0, 0, z + 0.001, Math.PI / 2 );
+			h.build( g ); g.position.set( 7.842, 2.74, - 10.6 ); g.rotation.order = 'YXZ'; g.rotation.y = - Math.PI / 2; root.add( g );
+			return g;
+
+		} );
+		/** seconds since the evening began, seconds of the second hand */
+		ctx.clock = ( s, t ) => { const m = 41 + s / 60; [ ( 23 + m / 60 ) / 12, m / 60, Math.floor( t ) / 60 ].forEach( ( q, i ) => { hands[ i ].rotation.z = - q * Math.PI * 2; } ); };
+		ctx.clock( 0, 0 );
+
+	}
+
 
 	// ================================================================ stock helpers
 	const batches = { dry: new ProductBatch(), cold: new ProductBatch() };

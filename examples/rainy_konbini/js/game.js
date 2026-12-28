@@ -141,11 +141,26 @@ export class Game {
 			{ from: [ lerp( - 6.6, - 7.0, T ), 7.2 ], yaw: Math.PI / 2 - 0.04, shift: 0.24, cam: { pos: () => at( [ p.x + 0.45, 1.02, 11.7 ], [ p.x, 1.02, p.z + 4.7 ] ), look: () => at( [ p.x + 0.75, 1.3, 4 ], [ p.x, 0.5, p.z - 3.2 ] ), fov: 34 + 2 * T } }
 		][ this.reel ];
 		this.reelShift = R.shift;
-		p.place( R.from[ 0 ], R.from[ 1 ], R.yaw );
-		p.umbrella = 1; p.want = true;
+		this._running( ...R.from, R.yaw );
 		this.reelLength = calm ? 26 : 14;
 		this.reelDir = [ Math.sin( R.yaw ), Math.cos( R.yaw ) ];
 		this.rig.shot( { ...R.cam, time: 60, ease: 'linear' } );
+
+	}
+
+	/** she arrives here in full run: when the picture opens her hair and skirt have long been streaming */
+	_running( x, z, yaw, seconds = 1.3 ) {
+
+		const { player: p, girl } = this, v = SPEED.run, sx = Math.sin( yaw ), sz = Math.cos( yaw ), n = Math.ceil( seconds / 0.09 ), h = seconds / n;
+		p.place( x, z, yaw ); p.umbrella = 1; p.want = true;
+		p.vx = sx * v; p.vz = sz * v; p.speed = v; p.jumped = false;
+		girl.snap(); girl.root.rotation.y = yaw;
+		for ( let i = n; i >= 0; i -- ) {
+
+			girl.root.position.set( x - sx * v * h * i, p.y, z - sz * v * h * i );
+			girl.update( h, { speed: v, sprint: false, turnRate: 0, umbrellaOpen: 1, inside: false, time: this.clock, wetness: p.wet, wind: this.wind } );
+
+		}
 
 	}
 
@@ -586,7 +601,7 @@ export class Game {
 		this.dof = { focus: 1.0, strength: 1.0 };
 		const u = this.freeUmbrella = girl.leaveUmbrella();
 		stage.scene.add( u );
-		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x - 0.19, 0.30, s.z - 0.02 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.98, - 0.10, 0.16, 'YXZ' ) ); // the shaft passes behind its ears, as this camera sees it
+		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x - 0.19, 0.358, s.z + 0.06 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.915, - 0.10, 0.16, 'YXZ' ) ); // it rests on its rim and its crook; the shaft passes behind the head, as this camera sees it
 		await this.over( 1.7, k => { const e = ease( k ); u.position.lerpVectors( p0, p1, e ); u.position.y += Math.sin( Math.PI * e ) * 0.10; u.quaternion.slerpQuaternions( q0, q1, e ); this.dof.focus = 1.0 + 0.3 * e; } );
 		this._alive( n );
 		this.forceOpen = false; player.want = false;
@@ -716,6 +731,7 @@ export class Game {
 		this.clock += dt;
 		for ( let i = 0; i < this.waits.length; ) if ( this.waits[ i ].at <= this.clock ) this.waits.splice( i, 1 )[ 0 ].done(); else i ++;
 		if ( this.mode === 'play' && ! ui.blocking && ! this.free ) this.time += dt;
+		world.clock( this.time, this.clock );
 
 		rig.shift = this.mode === 'title' ? lerp( this.height < 560 && this.width > this.height ? 0.42 : 0.05, this.reelShift || 0.4, rig.portrait ) : this.mode === 'play' ? rig.flip * lerp( - 0.11, - 0.03, rig.inside ) * ( 1 - rig.portrait ) : 0; // room for the lettering; indoors she stands left of the middle
 
