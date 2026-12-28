@@ -78,6 +78,18 @@ export function buildInterior( ctx ) {
 	hang( 'ai_drink', - 2.6, - 9.75 ); hang( 'ai_mag', - 2.0, - 1.35 );
 	hang( 'sg_register', 4.55, - 5.3, Math.PI / 2, 2.42 ); hang( 'sg_register', 4.55, - 7.75, Math.PI / 2, 2.42 );
 
+	// paper posters on threads over the shelves
+	const banner = ( key, x, z, y = 2.33, s = 0.88 ) => {
+
+		const { w, h } = signInfo( key );
+		k.box( X.paint, 0xf1efe8, w * s, h * s, 0.002, x, y, z );
+		for ( const o of [ 1, - 1 ] ) k.sign( X.print, key, x, y, z + o * 0.0022, o < 0 ? Math.PI : 0, { s } );
+		for ( const o of [ - 0.42, 0.42 ] ) k.rod( X.metal, 0x9aa0a4, V( x + o * w * s, y + h * s / 2, z ), V( x + o * w * s, CEIL, z ), 0.0015, 3 );
+
+	};
+
+	banner( 'po_pudding', 0.5, - 4.15 ); banner( 'po_oden', 0.5, - 6.9 ); banner( 'po_onigiri', - 2.4, - 4.9 ); banner( 'po_coffee', - 2.4, - 7.6 ); banner( 'po_nikuman', - 5.3, - 5.6 );
+
 	// mirror and clock
 	k.geo( X.chrome, 0xe6ecef, new THREE.SphereGeometry( 0.62, 20, 8, 0, Math.PI * 2, 0, 0.5 ).applyMatrix4( M( 0, 0, - 0.54, Math.PI / 2 ) ), M( - 7.45, 2.66, - 11.35, 0.35, 0.8, 0 ) );
 	k.geo( X.paint, 0xd8dad8, new THREE.TorusGeometry( 0.3, 0.014, 6, 28 ), M( - 7.45, 2.66, - 11.35, 0.35, 0.8, 0 ) );
@@ -296,14 +308,15 @@ export function buildInterior( ctx ) {
 
 		}
 
-		const SH = [ [ 0.42, 0.95 ], [ 0.84, 0.66 ], [ 1.19, 0.56 ], [ 1.53, 0.46 ] ];
+		// height and depth of the shelves: close together for small things, wider for boxes on top of each other
+		const NEAR = [ [ 0.42, 0.95 ], [ 0.84, 0.66 ], [ 1.06, 0.60 ], [ 1.28, 0.54 ], [ 1.50, 0.48 ], [ 1.72, 0.42 ] ], WIDE = [ [ 0.42, 0.95 ], [ 0.84, 0.66 ], [ 1.13, 0.58 ], [ 1.41, 0.51 ], [ 1.69, 0.44 ] ];
 		const sections = [
-			[ - 10.4, - 8.6, 'hd_sweets', [ [ 'pudding', 'parfait' ], [ 'choux', 'rollcake' ], [ 'parfait', 'pudding', 'salad' ], [ 'pudding' ] ] ],
-			[ - 8.6, - 6.8, 'hd_bento', [ [ 'bento_karaage', 'bento_hamburg' ], [ 'bento_sake', 'bento_karaage' ], [ 'soba', 'bento_hamburg' ], [ 'salad' ] ] ],
-			[ - 6.8, - 4.4, 'hd_onigiri', [ [ 'salad', 'soba' ], [ 'onigiri_sake', 'onigiri_ume', 'onigiri_kombu' ], [ 'onigiri_tuna', 'onigiri_sake', 'onigiri_kombu' ], [ 'onigiri_ume', 'onigiri_tuna', 'onigiri_sake' ] ] ],
-			[ - 4.4, - 2.0, 'hd_sand', [ [ 'bento_sake', 'soba' ], [ 'sand_egg', 'sand_ham' ], [ 'sand_fruit', 'sand_egg', 'sand_ham' ], [ 'sand_ham', 'sand_fruit' ] ] ]
+			[ - 10.4, - 8.6, 'hd_sweets', NEAR, [ [ 'pudding', 'parfait' ], [ 'choux', 'rollcake' ], [ 'parfait', 'pudding' ], [ 'rollcake', 'choux' ], [ 'pudding', 'parfait' ], [ 'salad' ] ] ],
+			[ - 8.6, - 6.8, 'hd_bento', WIDE, [ [ 'bento_karaage', 'bento_hamburg' ], [ 'bento_sake', 'bento_karaage' ], [ 'soba', 'bento_hamburg' ], [ 'bento_hamburg', 'bento_sake' ], [ 'salad' ] ] ],
+			[ - 6.8, - 4.4, 'hd_onigiri', NEAR, [ [ 'salad', 'soba' ], [ 'onigiri_sake', 'onigiri_ume', 'onigiri_kombu' ], [ 'onigiri_tuna', 'onigiri_sake', 'onigiri_kombu' ], [ 'onigiri_ume', 'onigiri_tuna', 'onigiri_sake' ], [ 'onigiri_kombu', 'onigiri_sake', 'onigiri_tuna' ], [ 'onigiri_tuna', 'onigiri_ume' ] ] ],
+			[ - 4.4, - 2.0, 'hd_sand', NEAR, [ [ 'bento_sake', 'soba' ], [ 'sand_egg', 'sand_ham' ], [ 'sand_fruit', 'sand_egg', 'sand_ham' ], [ 'sand_ham', 'sand_fruit' ], [ 'sand_egg', 'sand_ham' ], [ 'sand_fruit', 'sand_egg' ] ] ]
 		];
-		for ( const [ a, b, head, goods ] of sections ) {
+		for ( const [ a, b, head, SH, goods ] of sections ) {
 
 			if ( b < - 2.1 ) k.bx( X.metal, STEEL, xb, xf - 0.4, 0.4, 1.98, b - 0.006, b + 0.006 );
 			k.sign( L.sign, head, xf - 0.055, 2.11, ( a + b ) / 2, Math.PI / 2, { w: b - a - 0.02, h: ( b - a - 0.02 ) * 0.09, col: hdr( 1.12, 1.08, 1.0 ) } );
@@ -315,12 +328,13 @@ export function buildInterior( ctx ) {
 				const flat = goods[ i ].some( g => g.startsWith( 'bento' ) || g === 'soba' );
 				// the two that she can take stand among their own kind
 				const own = i === 1 && head === 'hd_onigiri' ? [ a + b + 5.6, 'onigiri_sake' ] : i === 0 && head === 'hd_sweets' ? [ a + b + 9.5, 'pudding' ] : null;
-				stock( batches.cold, pool( goods[ i ] ), a + 0.04, b - 0.04, ( s, dd, u, j ) => M( e - 0.02 - dd, y + 0.004 + u, a + b - s, 0, Math.PI / 2 + j * ( flat ? 0.4 : 1 ), flat ? 0 : 0 ), { rows: flat ? ( i ? 2 : 3 ) : i ? 4 : 5, gap: 0.012, sold: 0.09, facings: [ 3, 4 ], stack: flat ? 2 : 1, tag: [ - 0.008, 0.0255 ], own } );
+				stock( batches.cold, pool( goods[ i ] ), a + 0.04, b - 0.04, ( s, dd, u, j ) => M( e - 0.02 - dd, y + 0.004 + u, a + b - s, 0, Math.PI / 2 + j * ( flat ? 0.4 : 1 ), flat ? 0 : 0 ), { shade: 0.82, rows: flat ? ( i ? 2 : 3 ) : i > 3 ? 4 : 5, gap: 0.006, sold: 0.045, facings: [ 3, 4 ], stack: flat ? 2 : 1, tag: [ - 0.008, 0.0255 ], own } );
 
 			} );
 
 		}
 
+		for ( const [ key, y, d, z ] of [ [ 'pop_reco', 1.06, 0.60, - 4.96 ], [ 'pop_new', 0.84, 0.66, - 9.24 ], [ 'pop_reco', 1.13, 0.58, - 7.4 ], [ 'pop_new', 1.28, 0.54, - 3.06 ] ] ) pop( key, 0, xb + d + 0.012, y + 0.07, z, 0.85 );
 		collide( xb, xf + 0.03, z0 - 0.02, z1 + 0.03, 2.2 );
 		k.bx( X.matte, WHITE, - 7.9, - 5.8, 0, CEIL, - 11.9, - 10.92 );
 		k.sign( X.print, 'po_delivery', - 6.35, 1.62, - 10.914, 0, { s: 1.15 } );
@@ -582,7 +596,7 @@ export function buildInterior( ctx ) {
 
 	}
 
-	for ( const [ key, z ] of [ [ 'po_nikuman', - 10.3 ], [ 'po_coffee', - 9.7 ] ] ) k.sign( X.print, key, 7.868, 1.6, z, - Math.PI / 2 );
+	for ( const [ key, z ] of [ [ 'po_nikuman', - 10.3 ], [ 'po_coffee', - 9.7 ], [ 'po_pudding', - 4.33 ] ] ) k.sign( X.print, key, 7.868, 1.6, z, - Math.PI / 2 );
 
 	k.build( root );
 	for ( const [ name, P ] of Object.entries( batches ) ) { const m = P.build( X.product, 'stock:' + name ); root.add( m ); ctx.stock = ( ctx.stock || 0 ) + P.count; }

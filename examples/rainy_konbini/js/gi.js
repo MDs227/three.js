@@ -25,6 +25,9 @@ const f = v => {
 const v3 = a => `vec3( ${ a.map( f ).join( ', ' ) } )`;
 const size = m => m.hi.map( ( h, i ) => h - m.lo[ i ] );
 const cells = m => size( m ).map( ( s, i ) => s / m.n[ i ] );
+// the strip lamps under the shelves of the open chiller are too small for the grid of the volume: what stands in there gets their light on top
+const CASE = { x: [ - 7.86, - 6.88 ], y: [ 0.4, 1.98 ], z: [ - 10.42, - 2.0 ] };
+const inside = b => Object.entries( b ).map( ( [ k, [ lo, hi ] ] ) => `P.${ k } > ${ f( lo ) } && P.${ k } < ${ f( hi ) }` ).join( ' && ' );
 const mapUv = m => `( xz - vec2( ${ f( m.x[ 0 ] ) }, ${ f( m.z[ 0 ] ) } ) ) * vec2( ${ f( 1 / ( m.x[ 1 ] - m.x[ 0 ] ) ) }, ${ f( 1 / ( m.z[ 1 ] - m.z[ 0 ] ) ) } )`;
 
 /** GLSL (ES 3.0): giVolume( worldPos, N ), giGround( xz ), giFloor( xz ), giCeil( xz ) → irradiance / π */
@@ -83,6 +86,12 @@ export const giChunk = /* glsl */`
 		}
 
 		return c;
+
+	}
+
+	vec3 giCase( const in vec3 P, const in vec3 N ) {
+
+		return ${ inside( CASE ) } ? 1.0 + vec3( 0.40, 0.46, 0.52 ) * smoothstep( ${ f( CASE.x[ 0 ] - 0.25 ) }, ${ f( CASE.x[ 0 ] + 0.6 ) }, P.x ) * ( 0.4 + 0.6 * max( N.x, N.y ) ) : vec3( 1.0 );
 
 	}
 
@@ -166,7 +175,7 @@ const shade = mode => /* glsl */`
 
 		#endif
 
-		iblIrradiance = giL * PI;
+		iblIrradiance = giL * ${ mode === 'volume' ? 'giCase( giP, giN ) * ' : '' }PI;
 
 	#endif
 	#include <lights_fragment_end>

@@ -421,7 +421,7 @@ export function buildExterior( ctx ) {
 
 	} );
 
-	ctx.interactables.push( { id: 'bikes', position: V( - 1.42, 0.9, 3.2 ), radius: 0.95 }, { id: 'umbrella_stand', position: V( 1.62, 0.6, 0.95 ), radius: 0.95 }, { id: 'cat', position: V( - 4.27, 0.3, 0.95 ), radius: 1.15, hand: - 1 } );
+	ctx.interactables.push( { id: 'bikes', position: V( - 1.42, 0.9, 3.2 ), radius: 0.95 }, { id: 'umbrella_stand', position: V( 1.62, 0.6, 0.95 ), radius: 0.95 }, { id: 'cat', position: V( - 4.27, 0.3, 0.95 ), radius: 1.15, hand: - 1, turn: 0.66 } );
 	void R;
 
 }

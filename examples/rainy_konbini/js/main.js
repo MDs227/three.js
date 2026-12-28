@@ -174,8 +174,10 @@ function tick( dt ) {
 function draw() {
 
 	const cam = rig.camera, U = stage.post.uniforms, k = expose.value;
-	U.uExposure.value = ( 2.15 + ( 1.92 - 2.15 ) * k ) * ( photo.on ? photo.exposure : 1 );
-	U.uTint.value.set( 1 - 0.06 * k, 1, 1 + 0.17 * k );
+	U.uExposure.value = ( 2.15 + 0.13 * k ) * ( photo.on ? photo.exposure : 1 );
+	U.uTint.value.set( 1 - 0.07 * k, 1, 1 + 0.20 * k );
+	// a lit shop is crisp: white is white, colours on the packets are strong
+	U.uWhite.value = 1 + 0.9 * k; U.uContrast.value = 1.18 + 0.16 * k; U.uSat.value = 1.12 + 0.08 * k; U.uWarm.value.set( 1.03 - 0.015 * k, 1, 0.955 + 0.03 * k );
 	// seen from the blue street the shop glows like a lantern; inside, the eye takes its light for white
 	stage.gi.uniforms.uGiIn.value.set( 1.12 - 0.18 * k, 0.95 + 0.05 * k, 0.70 + 0.42 * k );
 	stage.lightToon( girl.light, girl.root.position, cam, { lift: 2.2 } );

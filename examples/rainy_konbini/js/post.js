@@ -77,7 +77,7 @@ const BLUR_OUT = /* glsl */`
 
 const COMPOSITE = /* glsl */`
 	uniform sampler2D tScene, tGlow, tWide, tDepth, tNoise;
-	uniform vec2 uRes; uniform float uTime, uExposure, uGlow, uHalo, uVignette, uGrain, uLens, uFade, uSat, uContrast, uAspect;
+	uniform vec2 uRes; uniform float uTime, uExposure, uGlow, uHalo, uVignette, uGrain, uLens, uFade, uSat, uContrast, uWhite, uAspect;
 	uniform vec3 uLift, uCool, uWarm, uTint; uniform vec4 uDof; // focus distance, blur per dioptre, near, far
 	varying vec2 vUv;
 
@@ -122,6 +122,7 @@ const COMPOSITE = /* glsl */`
 		float vig = smoothstep( 1.05, 0.30, length( d * vec2( 1.0, 1.0 / uAspect * 1.25 ) * 1.05 ) );
 		c *= mix( 1.0, vig, uVignette );
 		c = film( c );
+		c = c * uWhite / ( 1.0 + ( uWhite - 1.0 ) * c ); // the film curve leaves a lit wall grey: this pulls the light tones up without cutting any off
 		float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), k = smoothstep( 0.0, 0.42, sqrt( l ) );
 		c *= mix( uCool, uWarm, k );
 		c = uLift + c * ( 1.0 - uLift );
@@ -152,7 +153,7 @@ export class Post {
 			tBlur: { value: this.soft[ 0 ].texture }, uDisc: { value: new THREE.Vector2( 0.028, 0.2 ) },
 			tScene: { value: this.hdr.texture }, tDepth: { value: this.hdr.depthTexture }, tGlow: { value: this.mips[ 0 ].texture }, tWide: { value: this.mips[ 3 ].texture }, tNoise: { value: T.noise },
 			uRes: { value: new THREE.Vector2( 1, 1 ) }, uAspect: { value: 1 }, uTime: { value: 0 }, uExposure: { value: 1.35 }, uGlow: { value: 0.16 }, uHalo: { value: 0.06 }, uVignette: { value: 0.3 },
-			uGrain: { value: 0.032 }, uLens: { value: 1 }, uFade: { value: 0 }, uSat: { value: 1.12 }, uContrast: { value: 1.18 },
+			uGrain: { value: 0.032 }, uLens: { value: 1 }, uFade: { value: 0 }, uSat: { value: 1.12 }, uContrast: { value: 1.18 }, uWhite: { value: 1 },
 			uTint: { value: new THREE.Vector3( 1, 1, 1 ) }, uLift: { value: new THREE.Vector3( 0.005, 0.008, 0.013 ) }, uCool: { value: new THREE.Vector3( 0.90, 0.99, 1.13 ) }, uWarm: { value: new THREE.Vector3( 1.03, 1.0, 0.955 ) },
 			uDof: { value: new THREE.Vector4( 5, 0, 0.1, 100 ) }
 		};

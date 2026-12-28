@@ -874,7 +874,7 @@ export class Game {
 		}
 
 		this.near = best;
-		this.rig.aim = best ? best.anchor || best.position : null; this.rig.hand = best && best.hand || 1;
+		this.rig.aim = best ? best.id === 'cat' ? world.catSpot : best.position : null; this.rig.hand = best && best.hand || 1; this.rig.turn = best && best.turn || 0;
 		if ( best ) {
 
 			// the string ends on the thing itself; only the card stands next to her, never on her back

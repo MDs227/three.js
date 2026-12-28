@@ -5,6 +5,7 @@ import { clamp, damp, ease, lerp, smooth, wrap } from './util.js';
 const SHOP = { x0: - 7.62, x1: 7.62, z0: - 11.55, z1: - 0.32, y1: 2.72 };
 const DOOR = [ 2.55, 4.45 ], PORCH = 4.6; // the camera may follow her through the open door, from this far out
 const LIFTS = [ 0, 0.15, 0.3, 0.45, 0.6, 0.75 ], BOOMS = [ 1, 0.82, 0.66, 0.52, 0.42 ], SWING = [ 0.35, - 0.35, 0.7, - 0.7, 1.05, - 1.05, 1.4, - 1.4 ];
+const TURN = 0.40; // how far the camera steps to her side when she stands before something
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _up = new THREE.Vector3( 0, 1, 0 );
 
 export class Rig {
@@ -21,6 +22,7 @@ export class Rig {
 		this.fov = 45; this.inside = 0; this.idle = 9; this.shotNow = null; this.blend = 0; this.from = null;
 		this.shake = 0; this.calm = false; this.time = 0; this.portrait = 0;
 		this.hand = 1; this.flip = 1; // which side of the picture is hers: 1 = left, - 1 = right; flip follows hand
+		this.turn = 0; // another angle than TURN for this one thing, and then from further round
 		this.lift = 0; // looks down more steeply where shelves are in the way
 		this.view = { up: 0, len: 1 }; // the place it has chosen between the shelves
 		this.swing = 0; // where to turn when there is no room behind her at all
@@ -75,8 +77,8 @@ export class Rig {
 		// she stands before something: step to her side, or she hides it
 		if ( this.aim && ! moving && p.speed < 0.4 && this.idle > 0.7 ) {
 
-			const x = this.aim.x - p.x, z = this.aim.z - p.z, to = Math.hypot( x, z ) > 0.3 ? Math.atan2( x, z ) : p.yaw, d = wrap( to + 0.40 * this.hand * ( 1 - 0.5 * this.portrait ) - this.yaw );
-			if ( Math.abs( d ) < 1.5 ) this.yaw = wrap( this.yaw + d * ( 1 - Math.exp( - 1.6 * smooth( 0.7, 1.7, this.idle ) * dt ) ) );
+			const x = this.aim.x - p.x, z = this.aim.z - p.z, to = Math.hypot( x, z ) > 0.3 ? Math.atan2( x, z ) : p.yaw, d = wrap( to + ( this.turn || TURN ) * this.hand * ( 1 - 0.5 * this.portrait ) - this.yaw );
+			if ( Math.abs( d ) < ( this.turn ? 2.4 : 1.5 ) ) this.yaw = wrap( this.yaw + d * ( 1 - Math.exp( - 1.6 * smooth( 0.7, 1.7, this.idle ) * dt ) ) );
 
 		}
 
