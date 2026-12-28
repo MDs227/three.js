@@ -36,8 +36,8 @@ const style = `
 	.scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7,12,20,.72), rgba(7,12,20,.44) 24%, rgba(7,12,20,0) 46%) }
 	svg { position: absolute; left: 128px; top: 116px; height: 640px; fill: #f5f1e6; overflow: visible } svg .r { display: none }
 	svg .wet { fill: #e6c375 } svg .wet path:nth-child(1) { opacity: .85 } svg .wet path:nth-child(2) { opacity: .6 } svg .wet path:nth-child(3) { opacity: .4 } svg .wet path:nth-child(4) { opacity: .24 }
-	.t { position: absolute; left: 132px; bottom: 126px; font: 500 34px/1.5 'Shippori Mincho B1'; letter-spacing: .1em; text-shadow: 0 0 14px rgba(5,9,16,.8) } .t small { display: block; font: 400 23px/1.6 'Noto Sans TC'; letter-spacing: .08em; opacity: .85 }`;
-const cards = [ ...LINES.map( ( [ , , ja, zh ] ) => `<div class="foot"></div><p class="l">${ ja }<small lang="zh-Hant">${ zh }</small></p>` ), `<div class="scrim"></div>${ logo }<p class="t">ブラウザで歩く、雨の夜の短い話。<small lang="zh-Hant">在瀏覽器裡，走一段雨夜。</small></p>` ];
+	.t { position: absolute; left: 132px; bottom: 108px; font: 500 34px/1.5 'Shippori Mincho B1'; letter-spacing: .1em; text-shadow: 0 0 14px rgba(5,9,16,.8) } .t small { display: block; margin-top: 6px; font: 400 23px/1.6 'Noto Sans TC'; letter-spacing: .08em; opacity: .85 }`;
+const cards = [ ...LINES.map( ( [ , , ja, zh ] ) => `<div class="foot"></div><p class="l">${ ja }<small lang="zh-Hant">${ zh }</small></p>` ), `<div class="scrim"></div>${ logo }<p class="t">ブラウザで歩く、<br>雨の夜の短い話。<small lang="zh-Hant">在瀏覽器裡，走一段雨夜。</small></p>` ];
 
 const probe = spawnSync( 'ffprobe', [ '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path.join( dir, 'f_00001.jpg' ) ] ).stdout.toString().trim().split( ',' ).map( Number );
 const [ W, H ] = probe, TYPES = { '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff' };
