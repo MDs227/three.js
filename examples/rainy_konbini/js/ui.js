@@ -396,11 +396,12 @@ export class UI {
 
 	}
 
-	/** An abstract button: up down left right confirm cancel tab. Returns true when a screen used it. */
+	/** An abstract button: up down left right confirm cancel tab start. Returns true when a screen used it. */
 	act( action, back = false ) {
 
 		const top = this._top;
 		if ( ! top ) return this._say.count > 0; // between two lines of speech
+		if ( action === 'start' ) action = top === this._ti?.shown ? 'confirm' : 'cancel'; // begins the evening, closes anything else
 		if ( top.onAct && top.onAct( action ) ) return true;
 		const focus = top.el.contains( document.activeElement ) && document.activeElement.matches( FOCUSABLE ) ? document.activeElement : null;
 
@@ -1000,7 +1001,7 @@ export class UI {
 		const row = ( cap, what ) => h( 'li', null, cap, tx( what ) );
 		const list = {
 			kb: [ row( key( 'W', 'A', 'S', 'D' ), 'hint.walk' ), row( key( { k: 'hint.drag' } ), 'hint.look' ), row( key( 'Shift' ), 'hint.run' ), row( key( 'E' ), 'hint.act' ), row( key( 'Q' ), 'hint.umbrella' ), row( key( 'Tab' ), 'hint.memo' ), row( key( 'P' ), 'hint.photo' ), row( key( 'Esc' ), 'hint.pause' ) ],
-			pad: [ row( key( 'L' ), 'hint.walk' ), row( key( 'R' ), 'hint.look' ), row( key( 'RB' ), 'hint.run' ), row( key( 'A' ), 'hint.act' ), row( key( 'X' ), 'hint.umbrella' ), row( key( 'Y' ), 'hint.photo' ), row( key( 'Start' ), 'hint.pause' ) ],
+			pad: [ row( key( 'L' ), 'hint.walk' ), row( key( 'R' ), 'hint.look' ), row( key( 'RB' ), 'hint.run' ), row( key( 'A' ), 'hint.act' ), row( key( 'X' ), 'hint.umbrella' ), row( key( 'LB' ), 'hint.memo' ), row( key( 'Y' ), 'hint.photo' ), row( key( 'Start' ), 'hint.pause' ) ],
 			touch: [ row( key( { k: 'hint.left' } ), 'hint.walk' ), row( key( { k: 'hint.right' } ), 'hint.look' ) ]
 		};
 		const e = h( 'div.controls', null, Object.entries( list ).map( ( [ d, rows ] ) => h( 'ul.' + d, null, rows ) ) );
@@ -2105,15 +2106,10 @@ export class UI {
 
 					}
 
-					// up and down unroll the paper, left and right choose
-					if ( a === 'up' || a === 'down' ) {
-
-						roll.scrollBy( { top: a === 'up' ? - 120 : 120, behavior: this.still ? 'auto' : 'smooth' } );
-						if ( roll.scrollHeight > roll.clientHeight + 2 ) return true;
-
-					}
-
-					return false;
+					// up and down choose, left and right unroll the paper
+					if ( a !== 'left' && a !== 'right' ) return false;
+					roll.scrollBy( { top: a === 'left' ? - 120 : 120, behavior: this.still ? 'auto' : 'smooth' } );
+					return true;
 
 				}
 			};

@@ -290,8 +290,11 @@ function resize() {
 
 }
 
-let heard = false;
+let heard = false, hinted = false;
 function hear() { if ( sound ) { sound.start(); heard = true; } }
+
+/** not every browser takes a gamepad's button as leave to make a sound: say once what it does take */
+function silent() { if ( hinted || ! sound.suspended || ui.device !== 'pad' || game.mode === 'title' ) return; hinted = true; ui.toast( 'sound.note', { time: 8000 } ); }
 
 function wire( canvas ) {
 
@@ -300,6 +303,7 @@ function wire( canvas ) {
 	onSetting( applySettings );
 	// a finger that comes down is no permission everywhere, one that goes up is
 	for ( const t of [ 'pointerdown', 'pointerup', 'touchend', 'click', 'keydown' ] ) addEventListener( t, () => { if ( ! heard || sound.suspended ) hear(); }, { capture: true, passive: true } );
+	input.on( 'press', () => { if ( heard && ! sound.suspended ) return; hear(); setTimeout( silent, 1500 ); } );
 	document.addEventListener( 'touchstart', () => {}, { passive: true } ); // without this, iPhones never show a button as pressed
 	ui.sound = name => sound.ui( name );
 	input.on( 'interact', () => game.interact() );

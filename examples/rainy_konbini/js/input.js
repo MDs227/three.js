@@ -8,7 +8,7 @@ import { settings } from './store.js';
 //   zoom    wheel notches since the last consumeLook(), positive = further away
 //
 // While ui.blocking the game hears nothing: keys go to the screen (ui.js), the gamepad goes through ui.act().
-// 'memo', 'photo' and 'pause' are only reported; the game decides what they open.
+// 'memo', 'photo' and 'pause' are only reported; the game decides what they open. 'press' is any button of a gamepad.
 
 const DEAD = 0.18;
 const RADIUS = 56; // touch stick travel, px
@@ -21,7 +21,7 @@ const CONFIRM = [ 'KeyE', 'Enter', 'NumpadEnter', 'Space' ];
 // standard mapping
 const PAD = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const PAD_GAME = { [ PAD.X ]: 'umbrella', [ PAD.Y ]: 'photo', [ PAD.LB ]: 'memo', [ PAD.BACK ]: 'memo', [ PAD.START ]: 'pause' };
-const PAD_UI = { [ PAD.A ]: 'confirm', [ PAD.B ]: 'cancel', [ PAD.START ]: 'cancel', [ PAD.UP ]: 'up', [ PAD.DOWN ]: 'down', [ PAD.LEFT ]: 'left', [ PAD.RIGHT ]: 'right' };
+const PAD_UI = { [ PAD.A ]: 'confirm', [ PAD.B ]: 'cancel', [ PAD.START ]: 'start', [ PAD.UP ]: 'up', [ PAD.DOWN ]: 'down', [ PAD.LEFT ]: 'left', [ PAD.RIGHT ]: 'right' };
 
 const dead = ( x, y ) => {
 
@@ -419,13 +419,30 @@ export class Input {
 
 	// ------------------------------------------------ gamepad
 
+	/** The pad that is plugged in. A page in a frame may not be allowed to ask; then it asks this one time only. */
+	_gamepad() {
+
+		if ( this._pad.denied ) return null;
+
+		try {
+
+			return [ ...navigator.getGamepads?.() || [] ].find( g => g && g.connected && g.mapping === 'standard' ) || null;
+
+		} catch {
+
+			this._pad.denied = true;
+			return null;
+
+		}
+
+	}
+
 	_poll( now ) {
 
 		this._raf = requestAnimationFrame( t => this._poll( t ) );
 		const dt = Math.min( 0.05, ( now - ( this._last || now ) ) / 1000 );
 		this._last = now;
-		const P = this._pad;
-		const gp = navigator.getGamepads ? [ ...navigator.getGamepads() ].find( g => g && g.connected && g.mapping === 'standard' ) : null;
+		const P = this._pad, gp = this._gamepad();
 
 		if ( ! gp ) {
 
@@ -447,7 +464,9 @@ export class Input {
 		const hit = i => held[ i ] && ! P.buttons[ i ];
 		const let_ = i => ! held[ i ] && P.buttons[ i ];
 		P.seen = true;
-		if ( held.some( ( h, i ) => h && ! P.buttons[ i ] ) || lx || ly || rx || ry ) this._setDevice( 'pad' );
+		const pressed = held.some( ( h, i ) => h && ! P.buttons[ i ] );
+		if ( pressed || lx || ly || rx || ry ) this._setDevice( 'pad' );
+		if ( pressed ) this._emit( 'press' );
 
 		// which way the menus should move: d-pad or left stick, repeating while held
 		const nav = held[ PAD.UP ] || ly < - 0.5 ? 'up' : held[ PAD.DOWN ] || ly > 0.5 ? 'down' : held[ PAD.LEFT ] || lx < - 0.5 ? 'left' : held[ PAD.RIGHT ] || lx > 0.5 ? 'right' : null;
@@ -479,7 +498,7 @@ export class Input {
 			P.y = - ly;
 			P.run = held[ PAD.RB ] || held[ PAD.RT ];
 			if ( this._enabled && ( rx || ry ) ) this._turn( rx * dt, ry * dt, STICK );
-			if ( this._enabled && held[ PAD.LT ] ) this.zoom += dt * 6;
+			if ( this._enabled && held[ PAD.UP ] !== held[ PAD.DOWN ] ) this.zoom += held[ PAD.DOWN ] ? dt * 8 : - dt * 8;
 
 			// a button that just closed a screen must not act on the world in the same breath
 			const fresh = now - this.ui.freedAt > 150;

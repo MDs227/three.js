@@ -178,6 +178,7 @@ const STRINGS = {
 
 	// something went wrong
 	'slow.note': { ja: '動きが重いときは、ブラウザの設定で\nハードウェアアクセラレーションをオンに', zh: '畫面不順時，請在瀏覽器設定裡打開「硬體加速」', en: 'Running slowly? Turn on hardware acceleration in the browser settings.' },
+	'sound.note': { ja: '音が出ないときは、\n画面を一度クリック', zh: '沒有聲音的話，點一下畫面', en: 'No sound? Click the picture once.' },
 	'fail.sign': { ja: '準備中', zh: '準備中', en: 'Be right back' },
 	'fail.title': { ja: 'お店の明かりが、つきませんでした', zh: '店裡的燈沒有亮起來', en: 'The lights didn\'t come on' },
 	'fail.text': { ja: 'ご迷惑をおかけして、申し訳ございません。', zh: '造成不便，非常抱歉。', en: 'Sorry for the trouble.' },

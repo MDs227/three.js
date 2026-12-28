@@ -1084,8 +1084,8 @@ html, body { height: 100%; margin: 0; overflow: hidden; overflow: clip; backgrou
 
 /* ------------------------------------------------------------------ touch controls */
 
-.pad { visibility: hidden; opacity: 0; transition: opacity .3s, visibility 0s .3s; }
-[data-device="touch"][data-hud]:not([data-blocking]):not([data-bars]) .pad { visibility: visible; opacity: 1; transition: opacity .3s; }
+.layer.pad { visibility: hidden; opacity: 0; transition: opacity .3s, visibility 0s .3s; } /* .pad alone is what a gamepad's owner reads */
+[data-device="touch"][data-hud]:not([data-blocking]):not([data-bars]) .layer.pad { visibility: visible; opacity: 1; transition: opacity .3s; }
 .stick { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 .stick::before { content: ""; position: absolute; left: -56px; top: -56px; width: 112px; height: 112px; border-radius: 50%; border: 1px solid rgba(245, 241, 230, .42); background: rgba(7, 12, 20, .24); }
 .stick i { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border-radius: 50%; background: rgba(245, 241, 230, .72); transform: translate(var(--x, 0px), var(--y, 0px)); }
