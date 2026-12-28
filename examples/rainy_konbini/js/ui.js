@@ -967,7 +967,7 @@ export class UI {
 	}
 
 	/** A ticket out of the left edge. icon: 'stamp' | 'coin' | 'bag' | null */
-	toast( text, { icon = null } = {} ) {
+	toast( text, { icon = null, time = 3400 } = {} ) {
 
 		const e = h( 'div.toast', { role: 'status' }, icon && ICONS[ icon ] ? h( 'i', { svg: ICONS[ icon ] } ) : null, tx( text ) );
 		this.$toasts.append( e );
@@ -985,7 +985,7 @@ export class UI {
 
 		};
 
-		setTimeout( drop, 3400, e );
+		setTimeout( drop, time, e );
 		const up = [ ...this.$toasts.children ].filter( el => ! el._gone );
 		up.slice( 0, Math.max( 0, up.length - 3 ) ).forEach( drop );
 

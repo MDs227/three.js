@@ -177,6 +177,7 @@ const STRINGS = {
 	'ph.exit': { ja: 'おわる', zh: '結束', en: 'Done' },
 
 	// something went wrong
+	'slow.note': { ja: '動きが重いときは、ブラウザの設定で\nハードウェアアクセラレーションをオンに', zh: '畫面不順時，請在瀏覽器設定裡打開「硬體加速」', en: 'Running slowly? Turn on hardware acceleration in the browser settings.' },
 	'fail.sign': { ja: '準備中', zh: '準備中', en: 'Be right back' },
 	'fail.title': { ja: 'お店の明かりが、つきませんでした', zh: '店裡的燈沒有亮起來', en: 'The lights didn\'t come on' },
 	'fail.text': { ja: 'ご迷惑をおかけして、申し訳ございません。', zh: '造成不便，非常抱歉。', en: 'Sorry for the trouble.' },

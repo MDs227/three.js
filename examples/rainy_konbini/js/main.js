@@ -216,19 +216,33 @@ async function advance( seconds, step = 1 / 30 ) {
 // ------------------------------------------------------------------ quality by frame time
 
 const adapt = {
-	on: true, sum: 0, n: 0, good: 0, ceiling: 1,
+	on: true, sum: 0, n: 0, late: 0, good: 0, ceiling: 1, whole: 0, held: 0, told: false,
 	frame( ms ) {
 
-		if ( ! this.on || settings.quality !== 'auto' || ms > 400 ) return;
-		this.sum += ms; this.n ++;
-		if ( this.n < 45 ) return;
-		const avg = this.sum / this.n;
+		if ( ! this.on || settings.quality !== 'auto' || query.has( 'q' ) ) return;
+		if ( ms <= 120 ) this.late = 0; else if ( ++ this.late < 4 ) return; // one long frame is a hiccup, four in a row are a slow machine
+		this.sum += Math.min( ms, 400 ); this.n ++;
+		if ( this.n < 45 && this.sum < 1600 ) return;
+		const avg = this.sum / this.n, s = stage.scale || 1, slow = Math.max( 24, this.held * 1.25 );
 		this.sum = this.n = 0;
-		const s = stage.scale || 1;
-		if ( avg > 24 && s > 0.5 ) { this.ceiling = s; this.set( Math.max( 0.5, s * ( avg > 40 ? 0.75 : 0.87 ) ) ); this.good = 0; }
+		if ( avg > slow && s > 0.5 ) { if ( s === 1 ) this.whole = avg; this.ceiling = s; this.set( avg > 90 ? 0.5 : Math.max( 0.5, s * ( avg > 40 ? 0.75 : 0.87 ) ) ); this.good = 0; }
+		else if ( avg > slow && avg < 60 && avg > this.whole * 0.85 ) { this.held = avg; this.ceiling = 1; this.set( 1 ); } // a quarter of the dots and hardly faster: the browser holds the pace ( battery saver, 30 pictures a second ), so it may be sharp
+		else if ( avg > Math.max( 30, slow ) && stage.quality !== 'low' ) this.easier( avg > 90 );
+		else if ( avg > 90 ) this.tell();
 		else if ( avg < 17.4 && s < 1 && ++ this.good > 6 ) { this.good = 0; const next = Math.min( 1, s * 1.1 ); if ( next < this.ceiling * 0.99 || this.ceiling === 1 ) this.set( next ); }
 
 	},
+	/** a smaller picture was not enough: fewer samples, coarser reflections. The picture keeps its size */
+	easier( most ) {
+
+		const sharp = () => Math.min( devicePixelRatio || 1, stage.q.dpr ), had = sharp() * ( stage.scale || 1 );
+		stage.setQuality( most || stage.quality === 'medium' ? 'low' : 'medium' );
+		this.ceiling = 1; this.good = 0;
+		this.set( Math.min( 1, had / sharp() ) );
+
+	},
+	/** nothing is left to take away: most likely the browser draws without the graphics card */
+	tell() { if ( this.told || game.mode === 'title' ) return; this.told = true; ui.toast( 'slow.note', { time: 9000 } ); },
 	set( k ) { stage.scale = k; stage.rain.setDensity( k < 0.7 ? 0.6 : 1 ); resize(); }
 };
 
@@ -239,7 +253,7 @@ function applySettings( key ) {
 	if ( ! key || key === 'master' || key === 'music' || key === 'sfx' ) sound.volumes( { master: query.has( 'mute' ) ? 0 : settings.master, music: settings.music, sfx: settings.sfx, ambience: settings.sfx } );
 	if ( ! key || key === 'reduceMotion' ) rig.calm = settings.reduceMotion;
 	if ( ! key || key === 'reduceFlash' ) stage.reduceFlash = settings.reduceFlash;
-	if ( key === 'quality' ) { stage.setQuality( startQuality() ); stage.scale = 1; adapt.ceiling = 1; adapt.good = 0; resize(); if ( paused ) draw(); }
+	if ( key === 'quality' ) { stage.setQuality( startQuality() ); stage.scale = 1; adapt.ceiling = 1; adapt.good = adapt.held = 0; resize(); if ( paused ) draw(); }
 
 }
 
