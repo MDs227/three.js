@@ -183,6 +183,22 @@ export class Post {
 
 	}
 
+	/** builds the passes that the first pictures do not need: the lens blur */
+	warm() {
+
+		const r = this.renderer, old = r.getRenderTarget(), [ a, b ] = this.soft;
+		const ready = [ [ this.blurIn, a ], [ this.blurDisc, b ], [ this.blurOut, a ], [ this.finalDof, null ] ].map( ( [ m, t ] ) => {
+
+			this.quad.material = m;
+			r.setRenderTarget( t );
+			return r.compileAsync( this.scene, this.camera );
+
+		} );
+		r.setRenderTarget( old );
+		return ready;
+
+	}
+
 	pass( material, target ) {
 
 		this.quad.material = material;

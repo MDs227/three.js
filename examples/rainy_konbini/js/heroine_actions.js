@@ -59,6 +59,25 @@ export const ACTIONS = {
 
 	} },
 
+	/**
+	 * something off a shelf: her fingers close round it, it comes along to her chest, she has a look at it and puts it away.
+	 * item: an object of the scene, from then on in her hand; grip: how far above its foot she holds it, or 'rim' for something flat; upright: 1 = a bottle, taken from the side
+	 */
+	take: { in: 0.52, hold: 1.55, out: 0.42, pose( H, O, w, A ) {
+
+		const s = A.opts.hand, k = side( s ), t = local( H, A.opts.target, V( k * 0.12, 1.05, 0.5 ), A ), c = H.B.upperChest.p, low = smooth( 0.9, 0.4, t.y ), e = smooth( 0.76, 1.26 + 0.34 * low, A.t ), up = A.opts.upright || 0, u0 = up * ( 1 - low ); // from a low shelf she takes longer to come up
+		if ( A.t > 0.6 && A.opts.item ) { H.hold( A.opts.item, s, A ); A.opts.item = null; }
+		if ( e < 1 ) assist( H, O, s, t, w * ( 1 - e ), A );
+		_u.copy( t ).sub( H.B[ 'upperArm' + s ].p ); _u.y *= 0.6; _u.normalize();
+		const p = V().copy( t ).addScaledVector( _u, - 0.098 ), f = _u.clone(), n = V( - k * lerp( 0.62 * ( 1 - low ), 0.96, u0 ), lerp( - 0.75, - 0.2, u0 ), 0.05 );
+		p.y += 0.012 + 0.05 * Math.sin( Math.PI * e ); p.addScaledVector( n, - 0.03 );
+		p.lerp( V( c.x + k * 0.10, c.y - 0.16, c.z + 0.235 ), e ); f.lerp( V( - k * 0.62, 0.12, 0.78 ), e ).normalize(); n.lerp( V( - k * lerp( 0.62, 0.96, up ), lerp( - 0.75, - 0.2, up ), - 0.25 ), e );
+		arm( O, s, w, p, f, n, V( k * lerp( 0.45, 0.6, e ), - 0.85, - 0.2 ) );
+		hand( O, s, A.t > 0.46 ? 'grab' : 'open', A.t > 0.46 && ! A.out ? smooth( 0.44, 0.66, A.t ) : w );
+		gaze( O, e < 0.5 ? t : V( p.x + f.x * 0.1, p.y - 0.02, p.z + f.z * 0.1 ), w * 0.9 ); mood( O, 'smile', 0.6 * w * smooth( 1.1, 1.5, A.t ) );
+
+	} },
+
 	/** a flat hand on a small round head: the palm on the crown, the fingers along it, slow strokes. follow( v ): where the crown is now */
 	pet: { in: 0.66, hold: 3.6, out: 0.55, pose( H, O, w, A ) {
 

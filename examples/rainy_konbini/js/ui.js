@@ -1006,7 +1006,8 @@ export class UI {
 		const e = h( 'div.controls', null, Object.entries( list ).map( ( [ d, rows ] ) => h( 'ul.' + d, null, rows ) ) );
 		this.$hud.append( e );
 		reflow( e );
-		const show = on => { e.classList.toggle( 'in', on ); this.root.toggleAttribute( 'data-keys', on ); }; // speech keeps clear of the row of keys
+		const size = () => this.root.style.setProperty( '--keys', e.offsetHeight + 'px' ); // in a narrow window the keys take two rows
+		const show = on => { size(); e.classList.toggle( 'in', on ); this.root.toggleAttribute( 'data-keys', on ); }; // speech keeps clear of them
 		show( true );
 		this._keysEl = e;
 
@@ -1015,7 +1016,7 @@ export class UI {
 		const timer = setInterval( () => {
 
 			if ( this._hudOn && ! this.blocking ) left -= 250;
-			if ( left > 0 ) return;
+			if ( left > 0 ) return size();
 			clearInterval( timer );
 			show( false );
 			gone = setTimeout( () => this._dropKeys?.(), 1000 );

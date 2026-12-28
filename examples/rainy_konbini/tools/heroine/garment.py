@@ -110,19 +110,28 @@ def cardigan(rig, body, D, scale=1.0):
 	yrest = np.r_[0, np.cumsum(np.linalg.norm(np.diff(X[pat.body].mean(1), axis=0), axis=1))]
 	parts = []
 
-	def grid(idx, u, v, close, flip, loose, dark=1.0):
-		r, c = idx.shape; p = part(X[idx.ravel()], quads(r, c, flip=flip), KNIT, CREAM, N=N[idx.ravel()], duv=np.stack([u.ravel(), v.ravel()], -1), loose=loose.ravel())
-		p['D'] = Ds[idx.ravel()]; p['ao'] *= dark; p['tag'] = np.stack([np.repeat(np.arange(r), c), np.tile(np.arange(c), r)], -1); parts.append(p); return p
+	def lies(p, a, b, s):
+		"""what is sewn on moves with the point of the knit below it, share s of the way from vertex a to vertex b"""
+		p['on'] = np.stack([a, b], -1); p['share'] = s; s = s[:, None]; p['D'] = Ds[a] * (1 - s) + Ds[b] * s; p['loose'] = LS[a] * (1 - s[:, 0]) + LS[b] * s[:, 0]; parts.append(p)
+	# --- how far the knit swings after her: one field over all panels, or they part at the seams. Nothing at the band, the
+	# shoulders, the neck and the cuffs, most at the waist and round the elbows
+	LS = np.zeros(n); LS[pat.body] = (np.sin(np.pi * np.clip((np.arange(BODY + 1) - BAND) / (BODY - BAND + 6), 0, 1)) * .6)[:, None]; top = LS[pat.body[BODY, 0]]
+	for p in (pat.front, pat.back): LS[p] = (top * (1 - step(0, 1, np.arange(ROWS + 1) / ROWS)))[:, None]
+	for s in 'LR':
+		k = np.arange(SLV + 1) / SLV; own = np.clip(np.sin(np.pi * np.clip((k - .10) / (.86 - .10), 0, 1)), 0, 1) ** .8; f = 1 - step(0, .34, k); g = pat.sleeve[s]
+		LS[g] = np.maximum(own[:, None], LS[g[0]][None] * f[:, None])
+
+	def grid(idx, u, v, close, flip, dark=1.0):
+		r, c = idx.shape; p = part(X[idx.ravel()], quads(r, c, flip=flip), KNIT, CREAM, N=N[idx.ravel()], duv=np.stack([u.ravel(), v.ravel()], -1), loose=LS[idx.ravel()])
+		p['D'] = Ds[idx.ravel()]; p['src'] = idx.ravel(); p['ao'] *= dark; p['tag'] = np.stack([np.repeat(np.arange(r), c), np.tile(np.arange(c), r)], -1); parts.append(p); return p
 	b = np.concatenate([pat.body, pat.body[:, :1]], 1); uu = np.tile(np.arange(COLS + 1) * du, (BODY + 1, 1)); vv = np.tile(yrest[:, None], (1, COLS + 1))
-	lo = np.tile((np.sin(np.pi * np.clip((np.arange(BODY + 1) - BAND) / (BODY - BAND + 6), 0, 1)) * .6)[:, None], (1, COLS + 1))
-	grid(b, uu, vv, True, True, lo)
+	grid(b, uu, vv, True, True)
 	for p, c0 in ((pat.front, SIDE), (pat.back, 2 * SIDE + FRONT)):
 		h = np.linalg.norm(np.diff(X[p], axis=0), axis=2).mean(1); hv = yrest[-1] + np.r_[0, np.cumsum(h)]
-		grid(p, np.tile((c0 + np.arange(FRONT + 1)) * du, (ROWS + 1, 1)), np.tile(hv[:, None], (1, FRONT + 1)), False, True, np.full(p.shape, .15))
+		grid(p, np.tile((c0 + np.arange(FRONT + 1)) * du, (ROWS + 1, 1)), np.tile(hv[:, None], (1, FRONT + 1)), False, True)
 	for s in 'LR':
-		g = pat.sleeve[s]; g = np.concatenate([g, g[:, :1]], 1); arc, tot = sl[s]; k = np.arange(SLV + 1) / SLV
-		lo = np.clip(np.sin(np.pi * np.clip((k - .10) / (.86 - .10), 0, 1)), 0, 1) ** .8
-		grid(g, np.tile(np.arange(SC + 1) / SC * .448, (SLV + 1, 1)), np.tile(arc[:, None], (1, SC + 1)), True, s == 'R', np.tile(lo[:, None], (1, SC + 1)))
+		g = pat.sleeve[s]; g = np.concatenate([g, g[:, :1]], 1); arc, tot = sl[s]
+		grid(g, np.tile(np.arange(SC + 1) / SC * .448, (SLV + 1, 1)), np.tile(arc[:, None], (1, SC + 1)), True, s == 'R')
 	# --- finished edges: the band and the cuffs turn inwards
 	def lip(ring, inward, drop, depth, u, dw, flip, k=3):
 		"""ring (c,3) closed; adds rows rolling under"""
@@ -165,26 +174,28 @@ def cardigan(rig, body, D, scale=1.0):
 	# placket down the centre front
 	cc = SIDE + FRONT // 2; col = np.concatenate([pat.body[:, cc], pat.front[1:, FRONT // 2]]); cs = X[col]; keep = cs[:, 1] < Lc[0, 1] + .004
 	left = np.concatenate([pat.body[:, cc - 1], pat.front[1:, FRONT // 2 - 1]]); right = np.concatenate([pat.body[:, cc + 1], pat.front[1:, FRONT // 2 + 1]])
-	cs, ls, rs = cs[keep], X[left][keep], X[right][keep]; nn = N[col][keep]; dw = Ds[col][keep]
+	cs, ls, rs = cs[keep], X[left][keep], X[right][keep]; nn = N[col][keep]
 	up = up0; more = lambda a: np.concatenate([a, a[-1:], a[-1:]])  # the top end hides under the neck band
-	ext = np.array([[0, 0, 0], up * .007, up * .013])[1:]; cs, ls, rs = (np.concatenate([a, a[-1:] + ext]) for a in (cs, ls, rs)); nn, dw = more(nn), more(dw)
-	off = np.array([-.0150, -.0140, 0, .0140, .0150]); hh = np.array([-.001, .0034, .0042, .0034, -.001]); rows = []
+	ext = np.array([[0, 0, 0], up * .007, up * .013])[1:]; cs, ls, rs = (np.concatenate([a, a[-1:] + ext]) for a in (cs, ls, rs)); nn = more(nn)
+	off = np.array([-.0150, -.0140, 0, .0140, .0150]); hh = np.array([-.001, .0034, .0042, .0034, -.001]); rows, lie = [], []; mid = more(col[keep])
 	for o, h in zip(off, hh):
-		side = rs if o < 0 else ls; d = side - cs; d /= np.linalg.norm(d, axis=1, keepdims=True); rows.append(cs + d * abs(o) + nn * h)
+		side, by = (rs, right) if o < 0 else (ls, left); d = side - cs; wide = np.linalg.norm(d, axis=1, keepdims=True); d /= wide; rows.append(cs + d * abs(o) + nn * h)
+		lie.append((mid, more(by[keep]), np.minimum(1, abs(o) / wide[:, 0])))
 	R = np.array(rows); k, c = R.shape[:2]; p = part(R.reshape(-1, 3), quads(k, c), KNIT, CREAM * .985)
 	if (p['N'].reshape(k, c, 3)[2] * nn).sum() < 0: p['T'] = p['T'][:, ::-1]; p['N'] = normals(p['P'], p['T'])
 	arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(cs, axis=0), axis=1))]
-	p['duv'] = np.stack([np.repeat(off, c), np.tile(arc, k)], -1); p['D'] = np.tile(dw, (k, 1)); p['ao'] = np.repeat([.7, 1, 1, 1, .7], c); p['tag'] = np.zeros((len(p['P']), 2), int); p['line'] = np.repeat([0, 1, 1, 1, 0.], c); parts.append(p)
+	p['duv'] = np.stack([np.repeat(off, c), np.tile(arc, k)], -1); p['ao'] = np.repeat([.7, 1, 1, 1, .7], c); p['tag'] = np.zeros((len(p['P']), 2), int); p['line'] = np.repeat([0, 1, 1, 1, 0.], c); lies(p, *(np.concatenate(q) for q in zip(*lie)))
 	# buttons
 	from scipy.interpolate import interp1d
 	for y in np.linspace(cs[0, 1] + .034, cs[-1, 1] - .036, 5):
-		t = np.interp(y, cs[:, 1], np.arange(len(cs))); ctr = interp1d(np.arange(len(cs)), cs, axis=0)(t); nr = interp1d(np.arange(len(cs)), nn, axis=0)(t); w = interp1d(np.arange(len(cs)), dw, axis=0)(t)
+		t = np.interp(y, cs[:, 1], np.arange(len(cs))); ctr = interp1d(np.arange(len(cs)), cs, axis=0)(t); nr = interp1d(np.arange(len(cs)), nn, axis=0)(t); j = int(t)
 		nr /= np.linalg.norm(nr); up = np.array([0, 1., 0]) - nr * nr[1]; up /= np.linalg.norm(up); sd = np.cross(up, nr); a = np.arange(12) / 12 * 6.28318
 		disc = lambda r, h: ctr + nr * (.0042 + h) + r * (np.cos(a)[:, None] * sd + np.sin(a)[:, None] * up)
 		P = np.concatenate([disc(.0088, -.002), disc(.0088, .0014), disc(.0076, .0024), disc(.0055, .0017), [ctr + nr * .0060]])
 		T = np.concatenate([quads(4, 12, close=True), [[36 + j, 36 + (j + 1) % 12, 48] for j in range(12)]]); p = part(P, T, BUTTON, srgb(0x6b4f3c))
-		p['D'] = np.tile(w, (len(P), 1)); p['tag'] = np.zeros((len(P), 2), int); parts.append(p)
-	card = merge(parts)
+		p['tag'] = np.zeros((len(P), 2), int); one = np.ones(len(P), int); lies(p, one * mid[j], one * mid[j + 1], one * (t - j))
+	for p in parts: m = len(p['P']); p.setdefault('src', np.full(m, -1)); p.setdefault('on', np.full((m, 2), -1)); p.setdefault('share', np.zeros(m))
+	card = merge(parts); k = np.nonzero(card['src'] >= 0)[0]; home = np.zeros(n, int); home[card.pop('src')[k]] = k; card['on'] = np.where(card['on'] < 0, -1, home[card['on']])
 	# occlusion in the design pose (arms down), against herself and the clothes below
 	card['ao'] *= .58 + .42 * spread(ao(card['P'], card['N'], [(X, tri(F)), (Bp, body['tris'])], .10, 40), card['P'], card['T'], 6)
 	card['P'] = unskin(card['P'], card['D'], M); card['N'] = turn_normals(card['N'], card['D'], M, True)
@@ -201,7 +212,8 @@ def hem_follows(card, nb, first):
 	"""below the waist the knit lies on the skirt, so it moves with the skirt's joints and never lets it through"""
 	D = card['D']; n = D.shape[1]; D = np.concatenate([D, np.zeros((len(D), nb - n))], 1); P = card['P']
 	th = np.arctan2(P[:, 2] / .10, P[:, 0] / .155) % (2 * np.pi); w = (1 - step(.880, .945, P[:, 1])) * (np.abs(P[:, 0]) < .24)
-	card['D'] = D * (1 - w)[:, None] + skirt_weights(th, np.maximum(P[:, 1], SKIRT_Y[2]), nb, first) * w[:, None]; return card
+	D = D * (1 - w)[:, None] + skirt_weights(th, np.maximum(P[:, 1], SKIRT_Y[2]), nb, first) * w[:, None]
+	on, s = card.pop('on'), card.pop('share')[:, None]; k = on[:, 0] >= 0; D[k] = D[on[k, 0]] * (1 - s[k]) + D[on[k, 1]] * s[k]; card['D'] = D; return card
 
 
 # ---------------------------------------------------------------- skirt

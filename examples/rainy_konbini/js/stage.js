@@ -118,6 +118,24 @@ export class Stage {
 
 	}
 
+	/**
+	 * Builds all shaders now, for the target that they are drawn to, with those of the things that come later. Otherwise the
+	 * picture stops for a moment when a taxi comes, when she buys a can, when the lens blur starts.
+	 */
+	async warm( camera, later = [] ) {
+
+		const r = this.renderer;
+		this._clear( true );
+		this.scene.add( ...later );
+		r.setRenderTarget( this.post.hdr );
+		const ready = [ r.compileAsync( this.scene, camera ), ...this.post.warm() ];
+		r.setRenderTarget( null );
+		this.scene.remove( ...later );
+		this._clear( false );
+		await Promise.all( ready ).catch( () => {} );
+
+	}
+
 	/** The lens blur goes by depth, and clear vinyl leaves none: while it is on, the umbrella also draws into the depth. */
 	_clear( on ) {
 

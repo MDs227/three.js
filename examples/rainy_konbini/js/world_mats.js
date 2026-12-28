@@ -67,6 +67,7 @@ export function makeMaterials( T, A, gi, U ) {
 		line: std( 'out', 'line', { map: A.asphalt, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 }, { mode: 'ground', spec: 0 }, wornPaint ),
 		road: std( 'out', 'road', { map: A.signs, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 3, polygonOffsetUnits: - 3 }, { mode: 'ground', spec: 0 } ),
 		bed: std( 'out', 'bed', { map: A.bed, roughness: 0.92 } ),
+		goods: std( 'out', 'goods', { map: A.products, roughness: 0.34, emissive: 0xffffff, emissiveMap: A.products, emissiveIntensity: 0.11 }, { spec: 0.7 } ), // what comes out of the vending machines; their light shines through it
 		cloth: std( 'out', 'cloth', { map: A.signs, roughness: 0.9, side: THREE.DoubleSide }, { mode: 'cloth', spec: 0.3 } ),
 		decal: std( 'out', 'decal', { map: A.signs, roughness: 0.4, transparent: true, depthWrite: false } )
 	} );

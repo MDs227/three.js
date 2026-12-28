@@ -330,7 +330,7 @@ export class Heroine {
 		const def = ACTIONS[ name ];
 		if ( ! def ) return Promise.resolve( false );
 		const old = this.actions.get( name );
-		if ( old ) { if ( def.hold === Infinity && ! old.out ) { Object.assign( old.opts, opts ); return old.promise; } old.resolve( false ); }
+		if ( old ) { if ( def.hold === Infinity && ! old.out ) { Object.assign( old.opts, opts ); return old.promise; } old.resolve( false ); old.out = Infinity; }
 		const A = { name, def, opts: { ...opts }, t: 0, w: old ? old.w : 0, out: 0, seed: this.rnd() };
 		if ( ! A.opts.hand ) A.opts.hand = def.hand ? def.hand( this ) : this._has || this.uo > 0.02 && this._has ? 'L' : 'R';
 		if ( A.opts.target ) A.opts.target = A.opts.target.clone();
@@ -341,8 +341,8 @@ export class Heroine {
 
 	}
 
-	/** something small in her hand, held by its rim from above; it stays an object of the scene. hold( null ) lets go of it */
-	hold( obj, hand = 'L' ) { this._held = obj ? { obj, hand } : null; }
+	/** something small in her hand, held by its rim from above; it stays an object of the scene. hold( null ) lets go of it. by: the action that took it and puts it away */
+	hold( obj, hand = 'L', by = null ) { this._held = obj ? { obj, hand, by, t: 0, from: obj.position.clone(), turn: null } : null; }
 
 	/** 0 … 1: she holds the open umbrella out over somebody in front of her */
 	shelter( k ) { this.give = k; }
@@ -356,9 +356,12 @@ export class Heroine {
 
 	lookAt( v ) { this.look.target = v ? ( this.look.target || V() ).copy( v ) : null; }
 
+	/** makes what she gets later in the game */
+	prepare() { if ( ! this.bag ) this._makeBag(); }
+
 	carryBag( on ) {
 
-		if ( on && ! this.bag ) this._makeBag();
+		if ( on ) this.prepare();
 		const d = this._down; this._down = null;
 		if ( on && ! this._bag && d && d.at.distanceTo( this.root.position ) < 1 ) { d.lift = true; d.t = 0; d.group.removeFromParent(); this._shift = d; this._bagW = 1; } else this._shift = null; // she reaches down for it
 		if ( ! this._shift && this.bag ) this._bagShape( 0 );
@@ -467,18 +470,44 @@ export class Heroine {
 		this._stale = false;
 		this._prev.copy( p ); this._prevYaw = yaw;
 		this._write( yaw, clamp( num( s.wetness, 0 ), 0, 1 ) );
-		if ( this._held ) {
+		if ( this._held?.by ) this._taken( dt );
+		else if ( this._held ) {
 
-			// a flat tin: its near edge between the thumb and two fingers, nothing in the food
-			const { obj, hand } = this._held, F = this.fingers[ hand ], tip = ( f, o ) => { const b = f.j[ 2 ]; return o.copy( b.off ).multiplyScalar( 0.9 ).applyQuaternion( b.w ).add( b.p ); };
+			const { obj, hand } = this._held;
 			this.root.updateMatrixWorld();
-			obj.position.copy( tip( F[ 1 ], _a ) ).add( tip( F[ 2 ], _a ) ).multiplyScalar( 0.5 ).add( tip( F[ 0 ], _a ) ).multiplyScalar( 0.5 );
-			obj.position.z += 0.037; obj.position.y -= 0.024; obj.position.applyMatrix4( this.root.matrixWorld );
+			obj.position.copy( this._rim( hand, _b.set( 0, 0, 1 ) ) ).applyMatrix4( this.root.matrixWorld );
 			obj.rotation.set( 0, yaw + 2.6, 0 );
 
 		}
 
 		return this._res;
+
+	}
+
+	/** where a flat tin hangs: its near edge between the thumb and two fingers, nothing in the food. d: the way the fingers point */
+	_rim( hand, d ) {
+
+		const F = this.fingers[ hand ], o = this._rimAt || ( this._rimAt = V() ), tip = f => { const b = f.j[ 2 ]; return _a.copy( b.off ).multiplyScalar( 0.9 ).applyQuaternion( b.w ).add( b.p ); };
+		o.copy( tip( F[ 1 ] ) ).add( tip( F[ 2 ] ) ).multiplyScalar( 0.5 ).add( tip( F[ 0 ] ) ).multiplyScalar( 0.5 );
+		o.y -= 0.024;
+		return o.addScaledVector( d, 0.037 );
+
+	}
+
+	/** what she took off a shelf: under her palm, upright, turning with the hand; out of sight when the hand goes down */
+	_taken( dt ) {
+
+		const h = this._held, { obj, by } = h, k = h.hand === 'L' ? 1 : - 1, b = this.B[ 'hand' + h.hand ], left = by.out ? by.out < by.def.out ? smooth( 0.15, 0.6, by.w ) : 0 : 1;
+		if ( left < 0.03 ) { obj.visible = false; this._held = null; return; }
+		this.root.updateMatrixWorld(); obj.visible = true;
+		_b.set( k, 0, 0 ).applyQuaternion( b.w ).setY( 0 ).normalize();
+		const yaw = this.root.rotation.y + Math.atan2( _b.x, _b.z ), rim = by.opts.grip === 'rim';
+		h.turn ??= obj.rotation.y - yaw;
+		if ( rim ) _b.copy( this._rim( h.hand, _b ) ); else _b.set( k * 0.09, - 0.045, 0 ).applyQuaternion( b.w ).add( b.p );
+		_b.applyMatrix4( this.root.matrixWorld ); if ( ! rim ) _b.y -= ( by.opts.grip ?? 0.04 ) * left;
+		obj.position.lerpVectors( h.from, _b, smooth( 0, 0.16, h.t += dt ) );
+		obj.rotation.set( 0, yaw + h.turn, 0 );
+		obj.scale.setScalar( left );
 
 	}
 

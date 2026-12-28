@@ -13,6 +13,7 @@ import { Heroine } from './heroine.js';
 import { Cat } from './cat.js';
 import * as cars from './car.js';
 import { catTin } from './world_interior.js';
+import { productMesh } from './products.js';
 import { makeCard } from './share.js';
 import { damp, lerp } from './util.js';
 
@@ -91,7 +92,7 @@ async function boot() {
 	player = new Player( world );
 	rig = new Rig( world, stage.gi );
 	input = new Input( { el: canvas, ui } );
-	const art = { covers: covers(), ending: endings(), tin: open => catTin( world.materials.out, open ) };
+	const art = { covers: covers(), ending: endings(), tin: open => catTin( world.materials.out, open ), drink: name => productMesh( name, world.materials.out.goods ) };
 	game = new Game( { stage, rig, player, ui, input, sound, girl, cat, clerk, taxi, art } );
 	game.onShare = id => share( id );
 
@@ -100,8 +101,9 @@ async function boot() {
 	resize();
 	game.title();
 	loading( 0.95 ); await frame();
+	girl.prepare();
+	await stage.warm( rig.camera, [ art.drink( 'water' ) ] );
 	tick( 0.02 ); tick( 0.02 );
-	if ( renderer.compileAsync ) await renderer.compileAsync( scene, rig.camera ).catch( () => {} );
 	draw();
 	await frame();
 	loading( 1 );

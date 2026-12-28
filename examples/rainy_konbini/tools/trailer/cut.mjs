@@ -64,7 +64,9 @@ times.forEach( ( [ s, e, d ], i ) => {
 	graph += `[${ i + 2 }:v]format=yuva444p,fade=t=in:st=${ s.toFixed( 3 ) }:d=${ d }:alpha=1${ last ? '' : `,fade=t=out:st=${ ( e - 0.4 ).toFixed( 3 ) }:d=0.4:alpha=1` }[c${ i }];[v${ i }][c${ i }]overlay=shortest=0:eof_action=pass:format=yuv444[v${ i + 1 }];`;
 
 } );
-graph += `[v${ times.length }]fade=t=out:st=${ ( total - 1.6 ).toFixed( 3 ) }:d=1.5,format=yuv420p[v];[1:a]loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,afade=t=in:st=0:d=0.6,afade=t=out:st=${ ( total - 1.7 ).toFixed( 3 ) }:d=1.6[a]`;
+// one gain for the whole track, so that quiet places stay quiet; the limiter only touches the few loudest drops
+const heard = spawnSync( 'ffmpeg', [ '-hide_banner', '-i', wav, '-af', 'loudnorm=print_format=json', '-f', 'null', '-' ] ).stderr.toString(), gain = - 17 - Number( heard.match( /"input_i" : "([-.\d]+)"/ )[ 1 ] );
+graph += `[v${ times.length }]fade=t=out:st=${ ( total - 1.6 ).toFixed( 3 ) }:d=1.5,format=yuv420p[v];[1:a]volume=${ gain.toFixed( 2 ) }dB,aresample=192000,alimiter=limit=0.75:attack=2:release=60:level=false,aresample=48000,afade=t=in:st=0:d=0.6,afade=t=out:st=${ ( total - 1.7 ).toFixed( 3 ) }:d=1.6[a]`;
 args.push( '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-t', total, '-c:v', 'libx264', '-preset', 'slow', '-crf', 18, '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k', out );
 const run = spawnSync( 'ffmpeg', args.map( String ), { stdio: [ 'ignore', 'inherit', 'inherit' ] } );
 if ( run.status ) process.exit( run.status );

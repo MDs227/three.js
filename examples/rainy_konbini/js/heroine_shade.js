@@ -155,6 +155,7 @@ const BODY_VERT = /* glsl */`
 		#endif
 		vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 );
 		gl_Position = projectionMatrix * mvPosition;
+		if ( m == 9 ) { vec4 q = projectionMatrix * vec4( mvPosition.xyz + vec3( 0.0, 0.0, 0.006 ), 1.0 ); gl_Position.z = q.z / q.w * gl_Position.w; } // a button is not lost where the knit bends over the skirt
 		vWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;
 		#include <fog_vertex>
 	}

@@ -8,7 +8,7 @@ import { SPEED } from './player.js';
 import { clamp, damp, ease, lerp, pick, smooth, wrap } from './util.js';
 
 const LIST = [ 'onigiri', 'tea', 'pudding' ];
-const PICKUP = { onigiri: 'wrap', tea: 'bottle', pudding: 'cup', catfood: 'can' };
+const PICKUP = { onigiri: 'wrap', tea: 'bottle', pudding: 'cup', catfood: 'can' }, GRIP = { onigiri: 0.045, tea: 0.115, pudding: 0.035, catfood: 'rim' }; // where she holds it: how far above its foot
 const V = ( x, y, z ) => new THREE.Vector3( x, y, z );
 const _v = V(), _h = V(), _w = V(), _a = V(), _b = V();
 // how far a thing reaches to either side ( metres along x and z ): its tag ends on a part that she does not hide
@@ -68,7 +68,7 @@ export class Game {
 		if ( this.bagOnGround ) { this.bagOnGround.removeFromParent(); this.bagOnGround = null; }
 		this.forceOpen = false;
 		girl.takeUmbrella?.(); girl.carryBag( false ); girl.setExpression( 'neutral' ); girl.lookAt( null );
-		for ( const a of [ 'phone', 'crouch', 'show' ] ) girl.stop( a );
+		for ( const a of [ 'phone', 'crouch', 'show', 'take' ] ) girl.stop( a );
 		girl.hold( null ); girl.shelter( 0 ); girl.umbrella.group.visible = true;
 		player.wet = player.wetSum = 0; player.distance = 0; player.umbrella = 1; player.want = true;
 		player.place( START.x, START.z, Math.PI );
@@ -275,14 +275,16 @@ export class Game {
 		if ( id === 'tea' ) { world.fridge.want = 1; sound.fridge?.( true ); await this.wait( 0.55 ); }
 		else await this.wait( 0.18 );
 		this._alive( n );
-		const done = girl.play( 'reach', { target } );
-		await this.wait( 0.62 ); this._alive( n );
+		// a copy goes along with her hand; it leaves the scene when the hand has gone down
+		const own = mesh.clone(); own.matrixAutoUpdate = true; mesh.getWorldPosition( own.position ); this.stage.scene.add( own );
 		mesh.visible = false;
+		girl.play( 'take', { target, item: own, grip: GRIP[ id ], upright: + ( id === 'tea' ) } ).then( () => own.removeFromParent() );
+		await this.wait( 0.62 ); this._alive( n );
 		sound.pickup( PICKUP[ id ] );
 		this.items.add( id );
 		this.memo();
 		this.ui.toast( ITEMS[ id ].label, { icon: 'bag' } );
-		await Promise.race( [ done, this.wait( 1.2 ) ] ); this._alive( n );
+		await this.wait( 0.72 ); this._alive( n );
 		if ( id === 'tea' ) { world.fridge.want = 0; sound.fridge?.( false ); }
 		if ( ! this.missing.length && ! this.paid ) this.objective( this.short && this.money < this._sum() ? 'money' : 'pay' );
 
@@ -390,9 +392,11 @@ export class Game {
 		if ( ! got ) return;
 		this.memo();
 		const it = list.find( q => q.id === got );
-		girl.play( 'reach', { target: V( p.x, 0.42, 0.72 ) } );
-		await this.wait( 1.1 ); this._alive( n );
-		if ( it?.hot ) { girl.setExpression( 'smile', 0.9 ); this.bark( BARKS.cocoa ); this.stamp( 'hot' ); this.wait( 3 ).then( () => girl.setExpression( 'neutral' ) ); }
+		// out of the tray; something warm stays in her hand for a while
+		const can = this.art.drink( it.look ); can.visible = false; can.position.set( p.x, 0.15, 0.69 ); this.stage.scene.add( can );
+		girl.play( 'take', { target: V( p.x, 0.24, 0.71 ), item: can, grip: it.look.startsWith( 'can' ) ? 0.062 : 0.115, upright: 1, hold: it.hot ? 2.7 : 1.7 } ).then( () => can.removeFromParent() );
+		await this.wait( 1.5 ); this._alive( n );
+		if ( it.hot ) { girl.setExpression( 'smile', 0.9 ); this.bark( BARKS.cocoa ); this.stamp( 'hot' ); this.wait( 3 ).then( () => girl.setExpression( 'neutral' ) ); }
 		if ( ! this.paid && ! this.missing.length && this.money < this._sum() ) this.objective( 'money' );
 
 	}

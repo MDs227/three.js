@@ -115,14 +115,14 @@ export const LOOK = {
 
 export const VENDING = {
 	white: [
-		{ id: 'water', price: 130, label: { ja: '月の水', zh: '月之水', en: 'Moon Water' } },
-		{ id: 'cocoa', price: 130, hot: true, label: { ja: '月のココア', zh: '月之可可', en: 'Moon Cocoa' } },
-		{ id: 'corn', price: 160, hot: true, label: { ja: 'コーンポタージュ', zh: '玉米濃湯', en: 'Corn Potage' } }
+		{ id: 'water', look: 'water', price: 130, label: { ja: '月の水', zh: '月之水', en: 'Moon Water' } },
+		{ id: 'cocoa', look: 'can_cocoa', price: 130, hot: true, label: { ja: '月のココア', zh: '月之可可', en: 'Moon Cocoa' } },
+		{ id: 'corn', look: 'can_corn', price: 160, hot: true, label: { ja: 'コーンポタージュ', zh: '玉米濃湯', en: 'Corn Potage' } }
 	],
 	red: [
-		{ id: 'coldbrew', price: 160, label: { ja: 'よる珈琲', zh: '夜咖啡', en: 'Night Coffee' } },
-		{ id: 'latte', price: 130, hot: true, label: { ja: 'カフェラテ', zh: '拿鐵', en: 'Caffè Latte' } },
-		{ id: 'cocoa', price: 130, hot: true, label: { ja: 'ミルクココア', zh: '牛奶可可', en: 'Milk Cocoa' } }
+		{ id: 'coldbrew', look: 'coldbrew', price: 160, label: { ja: 'よる珈琲', zh: '夜咖啡', en: 'Night Coffee' } },
+		{ id: 'latte', look: 'can_aulait', price: 130, hot: true, label: { ja: 'カフェラテ', zh: '拿鐵', en: 'Caffè Latte' } },
+		{ id: 'cocoa', look: 'can_cocoa', price: 130, hot: true, label: { ja: 'ミルクココア', zh: '牛奶可可', en: 'Milk Cocoa' } }
 	]
 };
 
