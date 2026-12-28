@@ -54,11 +54,34 @@ async function boot() {
 	] );
 	stage = s;
 	const { scene, world, renderer } = stage;
+	// a phone may take the graphics away while another app is open. The browser gives them back a moment later, and the errand goes on
+	let gone = 0;
+	const over = () => { gone = 0; ui.fail( { detail: 'WebGL context lost', retry: () => location.reload() } ); };
 	canvas.addEventListener( 'webglcontextlost', e => {
 
 		e.preventDefault();
+		if ( ! running && ! gone ) return over(); // still loading
 		running = false;
-		ui.fail( { detail: 'WebGL context lost', retry: () => location.reload() } );
+		clearTimeout( gone );
+		gone = setTimeout( over, 8000 );
+
+	} );
+	canvas.addEventListener( 'webglcontextrestored', async () => {
+
+		if ( ! gone ) return;
+		clearTimeout( gone );
+		const mine = gone;
+		await frame(); // the old loop has seen that it is over
+		const seen = girl.root.visible;
+		girl.root.visible = false; // she may stand where the reflections are taken
+		stage.captureEnv();
+		girl.root.visible = seen;
+		await stage.warm( rig.camera, [ game.art.drink( 'water' ) ] );
+		if ( gone !== mine ) return; // lost again meanwhile
+		gone = 0;
+		running = true;
+		last = performance.now();
+		requestAnimationFrame( loop );
 
 	} );
 
