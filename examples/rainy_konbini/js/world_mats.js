@@ -13,6 +13,8 @@ const wornPaint = s => {
 
 };
 
+const BIKE = [ 'paint', 'metal', 'chrome', 'rubber' ]; // what may dissolve before the camera outside
+
 export function makeMaterials( T, A, gi, U ) {
 
 	const all = { out: [], in: [] };
@@ -21,7 +23,7 @@ export function makeMaterials( T, A, gi, U ) {
 		const m = new THREE.MeshStandardMaterial( { vertexColors: true, ...o } );
 		m.name = side + '.' + name;
 		if ( hook ) { m.onBeforeCompile = hook; m.customProgramCacheKey = () => name; }
-		if ( gi ) gi.patch( m, { see: side === 'in', ...light } );
+		if ( gi ) gi.patch( m, { see: side === 'in' || BIKE.includes( name ), ...light } );
 		all[ side ].push( m );
 		return m;
 
@@ -56,6 +58,7 @@ export function makeMaterials( T, A, gi, U ) {
 		curb: tiled( std( 'out', 'curb', { map: T.concrete, roughness: 0.8 }, { mode: 'ground', spec: 0.2 } ), 2 ),
 		line: std( 'out', 'line', { map: A.asphalt, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 2, polygonOffsetUnits: - 2 }, { mode: 'ground', spec: 0 }, wornPaint ),
 		road: std( 'out', 'road', { map: A.signs, roughness: 0.8, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: - 3, polygonOffsetUnits: - 3 }, { mode: 'ground', spec: 0 } ),
+		bed: std( 'out', 'bed', { map: A.bed, roughness: 0.92 } ),
 		cloth: std( 'out', 'cloth', { map: A.signs, roughness: 0.9, side: THREE.DoubleSide }, { mode: 'cloth', spec: 0.3 } ),
 		decal: std( 'out', 'decal', { map: A.signs, roughness: 0.4, transparent: true, depthWrite: false } )
 	} );

@@ -120,7 +120,7 @@ export const giChunk = /* glsl */`
 	}
 `;
 
-// Shelves between her and the camera dissolve in a fine grain: two boxes in xz ( minX, maxX, minZ, maxZ ), up to eye level
+// Shelves between her and the camera dissolve in a fine grain: two boxes in xz ( minX, maxX, minZ, maxZ ), up to eye level; the plinth stays, so one still sees that something stands there
 const seeThrough = /* glsl */`
 	#include <clipping_planes_fragment>
 	if ( uSeeK.x + uSeeK.y > 0.0 ) {
@@ -129,7 +129,7 @@ const seeThrough = /* glsl */`
 		vec4 seeA = vec4( seeP.x - uSee[ 0 ].x, uSee[ 0 ].y - seeP.x, seeP.z - uSee[ 0 ].z, uSee[ 0 ].w - seeP.z );
 		vec4 seeB = vec4( seeP.x - uSee[ 1 ].x, uSee[ 1 ].y - seeP.x, seeP.z - uSee[ 1 ].z, uSee[ 1 ].w - seeP.z );
 		float seeK = max( min( min( seeA.x, seeA.y ), min( seeA.z, seeA.w ) ) > 0.0 ? uSeeK.x : 0.0, min( min( seeB.x, seeB.y ), min( seeB.z, seeB.w ) ) > 0.0 ? uSeeK.y : 0.0 );
-		if ( seeP.y > 0.004 && seeP.y < 2.05 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < seeK ) discard;
+		if ( seeP.y > ( seeP.z < 0.0 ? 0.125 : 0.004 ) && seeP.y < 2.05 && fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) < seeK ) discard;
 
 	}
 `;

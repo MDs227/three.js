@@ -11,7 +11,7 @@ import { buildStreet } from './world_street.js';
 import { buildInterior } from './world_interior.js';
 import { makeGlass } from './glass.js';
 
-const PICTURES = [ 'signs', 'products', 'mags', 'vending', 'facadea', 'facadeb', 'facadec', 'danchi', 'trees', 'asphalt' ];
+const PICTURES = [ 'signs', 'products', 'mags', 'vending', 'facadea', 'facadeb', 'facadec', 'danchi', 'trees', 'asphalt', 'bed' ];
 export const START = { x: 3.4, z: 24.1 }, GOAL = { minX: 1.4, maxX: 6.4, minZ: 23.4, maxZ: 25.2 };
 
 /** quality: 'low' | 'medium' | 'high'. gi: loaded GI or null (then the caller adds a plain light). */

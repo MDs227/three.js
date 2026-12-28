@@ -19,7 +19,8 @@ export class Rig {
 		this.yaw = Math.PI; this.pitch = 0.16; this.zoom = 1; this.dist = 4; this.boom = 4;
 		this.target = new THREE.Vector3(); this.pos = new THREE.Vector3(); this.look = new THREE.Vector3();
 		this.fov = 45; this.inside = 0; this.idle = 9; this.shotNow = null; this.blend = 0; this.from = null;
-		this.shake = 0; this.calm = false; this.time = 0; this.side = 0.32; this.portrait = 0;
+		this.shake = 0; this.calm = false; this.time = 0; this.portrait = 0;
+		this.hand = 1; this.flip = 1; // which side of the picture is hers: 1 = left, - 1 = right; flip follows hand
 		this.lift = 0; // looks down more steeply where shelves are in the way
 		this.view = { up: 0, len: 1 }; // the place it has chosen between the shelves
 		this.swing = 0; // where to turn when there is no room behind her at all
@@ -42,7 +43,7 @@ export class Rig {
 	snap( p, { yaw = p.yaw, pitch = p.inside ? 0.11 : 0.16 } = {} ) {
 
 		this.yaw = yaw; this.pitch = pitch; this.shotNow = null; this.blend = 0; this.from = null; this.idle = 9; this.cutNow = true;
-		this.inside = p.inside ? 1 : 0;
+		this.inside = p.inside ? 1 : 0; this.flip = this.hand;
 		this.target.set( p.x, p.y + this._height(), p.z );
 		this.boom = this._dist();
 		this._place( p, 0 );
@@ -61,6 +62,7 @@ export class Rig {
 		this.pitch = clamp( this.pitch + look.y, - 0.30, 0.95 );
 		if ( look.zoom ) this.zoom = clamp( this.zoom * Math.exp( look.zoom * 0.09 ), 0.5, 1.7 );
 		this.inside = damp( this.inside, p.inside ? 1 : 0, 4, dt );
+		this.flip = damp( this.flip, this.hand, 2.2, dt );
 		// drift behind her when nobody holds the camera: never against her when she runs towards it
 		if ( moving && this.idle > 0.9 && p.speed > 0.6 ) {
 
@@ -73,7 +75,7 @@ export class Rig {
 		// she stands before something: step to her side, or she hides it
 		if ( this.aim && ! moving && p.speed < 0.4 && this.idle > 0.7 ) {
 
-			const x = this.aim.x - p.x, z = this.aim.z - p.z, to = Math.hypot( x, z ) > 0.3 ? Math.atan2( x, z ) : p.yaw, d = wrap( to + 0.40 * ( 1 - 0.5 * this.portrait ) - this.yaw );
+			const x = this.aim.x - p.x, z = this.aim.z - p.z, to = Math.hypot( x, z ) > 0.3 ? Math.atan2( x, z ) : p.yaw, d = wrap( to + 0.40 * this.hand * ( 1 - 0.5 * this.portrait ) - this.yaw );
 			if ( Math.abs( d ) < 1.5 ) this.yaw = wrap( this.yaw + d * ( 1 - Math.exp( - 1.6 * smooth( 0.7, 1.7, this.idle ) * dt ) ) );
 
 		}
@@ -85,7 +87,7 @@ export class Rig {
 
 	}
 
-	_side() { return lerp( this.side, 0.40, this.inside ) * ( 1 - this.portrait ); }
+	_side() { return lerp( 0.32, 0.40, this.inside ) * this.flip * ( 1 - this.portrait ); }
 
 	/** a point beside her at shoulder height, seen from behind at this yaw */
 	_pivot( yaw, out ) { const side = this._side(); return out.set( this.target.x - Math.cos( yaw ) * side, this.target.y, this.target.z + Math.sin( yaw ) * side ); }
@@ -183,7 +185,7 @@ export class Rig {
 
 	}
 
-	/** shelves dissolve while they stand between the camera and her, or around the camera */
+	/** shelves dissolve while they stand between the camera and her, or around the camera; bicycles only right before the camera ( fade = metres ) */
 	_dissolve( dt, cam, at ) {
 
 		const S = this.see;
@@ -207,6 +209,8 @@ export class Rig {
 				hit = t0 < t1;
 
 			}
+
+			if ( hit && r.c.fade !== true ) hit = Math.hypot( Math.max( minX - cam.x, 0, cam.x - maxX ), Math.max( minZ - cam.z, 0, cam.z - maxZ ) ) < r.c.fade;
 
 			r.k = ! dt || this.cutNow ? + hit : damp( r.k, + hit, hit ? 11 : 6, dt );
 			if ( r.k < 0.01 && ! hit ) r.k = 0;

@@ -487,10 +487,10 @@ export class Game {
 	/** the cameras of this scene, relative to the cat's place: both from the side along the shop window, the cat alone, her hand on its head */
 	_catShot( name, blend = 0 ) {
 
-		const s = this.world.catSpot, at = ( x, y, z ) => [ s.x + x, y, s.z + z ];
-		if ( name === 'both' ) this.rig.shot( { pos: at( 2.12, 0.80, - 0.02 ), look: at( 0.06, 0.575, 0.76 - 0.34 * this.rig.portrait ), fov: 43, blend, to: { pos: at( 2.03, 0.78, - 0.04 ), fov: 42.5 }, time: 24, ease: 'out' } ); // the left third stays free for the words
-		else if ( name === 'her' ) this.rig.shot( { pos: at( 0.78, 0.50, - 0.16 ), look: at( 0.06, 0.845, 0.74 - 0.12 * this.rig.portrait ), fov: 30, blend, to: { pos: at( 0.74, 0.50, - 0.13 ), fov: 28.5 }, time: 8, ease: 'out' } ); // her face, from where the cat sits
-		else if ( name === 'give' ) this.rig.shot( { pos: at( 0.84, 0.40, 0.44 ), look: at( 0.00, 0.150, 0.13 ), fov: 32, blend, to: { pos: at( 0.76, 0.37, 0.44 ), look: at( 0.02, 0.120, 0.11 ), fov: 30 }, time: 3.2, ease: 'inout' } );
+		const s = this.world.catSpot, at = ( x, y, z ) => [ s.x + x, y, s.z + z ], tall = this.rig.portrait, wide = 1 - tall;
+		if ( name === 'both' ) this.rig.shot( { pos: at( 2.12, 0.80, - 0.02 ), look: at( 0.06, 0.575, 0.76 - 0.34 * tall ), fov: 43, blend, to: { pos: at( 2.03, 0.78, - 0.04 ), fov: 42.5 }, time: 24, ease: 'out' } ); // the left third stays free for the words
+		else if ( name === 'her' ) this.rig.shot( { pos: at( 0.78, 0.50, - 0.16 ), look: at( 0.06 + 0.13 * wide, 0.845, 0.74 + 0.105 * wide - 0.12 * tall ), fov: 31, blend, to: { pos: at( 0.74, 0.50, - 0.13 ), fov: 29.5 }, time: 8, ease: 'out' } ); // her face, from where the cat sits; the words have the left
+		else if ( name === 'give' ) this.rig.shot( { pos: at( 0.90, 0.37, 0.00 ), look: at( 0.03, 0.160, 0.150 ), fov: 34, blend, to: { pos: at( 0.82, 0.34, 0.01 ), look: at( 0.035, 0.135, 0.145 ), fov: 33 }, time: 3.2, ease: 'inout' } );
 		else if ( name === 'cat' ) this.rig.shot( { pos: at( 0.66, 0.50, 0.62 ), look: at( - 0.01, 0.21, 0.02 ), fov: 30.5, blend, to: { pos: at( 0.62, 0.48, 0.58 ), fov: 29 }, time: 5, ease: 'out' } );
 		else if ( name === 'eat' ) this.rig.shot( { pos: at( 0.74, 0.42, 0.50 ), look: at( 0.03, 0.105, 0.09 ), fov: 28, blend, to: { pos: at( 0.71, 0.40, 0.48 ), fov: 27 }, time: 5, ease: 'out' } );
 		else if ( name === 'up' ) this.rig.shot( { pos: at( 3.0, 1.18, 0.16 ), look: at( 0.10, 0.92, 0.50 ), fov: 42, blend, time: 6 } ); // she gets up
@@ -523,7 +523,7 @@ export class Game {
 
 	async _feed( n ) {
 
-		const { girl, sound, art, stage } = this, s = this.world.catSpot, at = V( s.x + 0.045, 0.018, s.z + 0.184 );
+		const { girl, sound, art, stage } = this, s = this.world.catSpot, at = V( s.x + 0.045, 0.0125, s.z + 0.190 );
 		// she opens it over her knee
 		const tin = this.tin = art.tin( true ); stage.scene.add( tin );
 		girl.hold( tin ); girl.play( 'show' );
@@ -532,7 +532,7 @@ export class Game {
 		await this.wait( 1.0 ); this._alive( n );
 		// close to the ground: her hand puts it down in front of the cat
 		this._catShot( 'give' );
-		girl.play( 'reach', { target: V( at.x, 0.062, at.z ), hold: 0.42 } ); girl.stop( 'show' );
+		girl.play( 'reach', { target: V( at.x, 0.066, at.z + 0.034 ), hold: 0.42 } ); girl.stop( 'show' );
 		await this.wait( 0.72 ); this._alive( n );
 		girl.hold( null );
 		const from = tin.position.clone();
@@ -617,8 +617,8 @@ export class Game {
 		sound.umbrella( true );
 		await this.wait( 1.45 ); this._alive( n );
 		girl.umbrella.group.visible = true;
-		rig.shot( { pos: at( 2.80, 0.62, 0.00 ), look: at( 0.06, 0.800, 0.62 - 0.22 * rig.portrait ), fov: 45, to: { pos: at( 2.58, 0.62, - 0.02 ), fov: 43 }, time: 6, ease: 'out' } );
-		this.dof = { focus: 2.75, strength: 0.9 };
+		rig.shot( { pos: at( 2.08, 0.62, - 0.10 ), look: at( 0.06, 0.775, 0.52 - 0.18 * rig.portrait ), fov: 58, to: { pos: at( 1.98, 0.62, - 0.10 ), fov: 57 }, time: 6, ease: 'out' } );
+		this.dof = { focus: 2.0, strength: 0.9 };
 		await this.wait( 3.4 ); this._alive( n );
 		await this._end( n );
 
@@ -708,7 +708,7 @@ export class Game {
 		for ( let i = 0; i < this.waits.length; ) if ( this.waits[ i ].at <= this.clock ) this.waits.splice( i, 1 )[ 0 ].done(); else i ++;
 		if ( this.mode === 'play' && ! ui.blocking && ! this.free ) this.time += dt;
 
-		rig.shift = this.mode === 'title' ? lerp( this.height < 560 && this.width > this.height ? 0.42 : 0.05, this.reelShift || 0.4, rig.portrait ) : this.mode === 'play' ? 0.12 * rig.inside * ( 1 - rig.portrait ) : 0; // room for the lettering; indoors she stands left of the middle
+		rig.shift = this.mode === 'title' ? lerp( this.height < 560 && this.width > this.height ? 0.42 : 0.05, this.reelShift || 0.4, rig.portrait ) : this.mode === 'play' ? rig.flip * lerp( - 0.11, - 0.03, rig.inside ) * ( 1 - rig.portrait ) : 0; // room for the lettering; indoors she stands left of the middle
 
 		// ---- her
 		const wish = { x: 0, z: 0 }, look = input.consumeLook();
@@ -874,7 +874,7 @@ export class Game {
 		}
 
 		this.near = best;
-		this.rig.aim = best ? best.anchor || best.position : null;
+		this.rig.aim = best ? best.anchor || best.position : null; this.rig.hand = best && best.hand || 1;
 		if ( best ) {
 
 			// the string ends on the thing itself; only the card stands next to her, never on her back

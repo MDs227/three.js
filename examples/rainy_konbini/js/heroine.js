@@ -469,9 +469,11 @@ export class Heroine {
 		this._write( yaw, clamp( num( s.wetness, 0 ), 0, 1 ) );
 		if ( this._held ) {
 
-			const { obj, hand } = this._held, b = this.B[ 'hand' + hand ], k = hand === 'L' ? 1 : - 1;
+			// a flat tin: its near edge between the thumb and two fingers, nothing in the food
+			const { obj, hand } = this._held, F = this.fingers[ hand ], tip = ( f, o ) => { const b = f.j[ 2 ]; return o.copy( b.off ).multiplyScalar( 0.9 ).applyQuaternion( b.w ).add( b.p ); };
 			this.root.updateMatrixWorld();
-			obj.position.set( k * 0.108, - 0.036, 0.004 ).applyQuaternion( b.w ).add( b.p ).applyMatrix4( this.root.matrixWorld ); obj.position.y -= 0.022;
+			obj.position.copy( tip( F[ 1 ], _a ) ).add( tip( F[ 2 ], _a ) ).multiplyScalar( 0.5 ).add( tip( F[ 0 ], _a ) ).multiplyScalar( 0.5 );
+			obj.position.z += 0.037; obj.position.y -= 0.024; obj.position.applyMatrix4( this.root.matrixWorld );
 			obj.rotation.set( 0, yaw + 2.6, 0 );
 
 		}

@@ -8,6 +8,29 @@ import { addBike } from './world_bikes.js';
 export const FRONT = { x0: - 4.55, x1: 7.9, door: [ 2.35, 4.65 ], top: 2.86, mullions: [ - 4.52, - 2.9, - 1.15, 0.6, 2.32, 4.68, 6.26, 7.87 ] };
 const FRAME = 0x23272d;
 
+/** Something thin that lies on the ground: the top follows a height function ( u, v = 0 … 1, v towards the viewer ), the rim is `rim` thick. rect: its part of the texture */
+function slab( w, d, height, rim, [ u0, v0, u1, v1 ], n = 18 ) {
+
+	const pos = [], uv = [], index = [], warp = t => 0.5 - 0.5 * Math.cos( Math.PI * t ); // finer towards the rim
+	const put = ( a, b, dy = 0 ) => { pos.push( ( a - 0.5 ) * w, height( a, b ) + dy, ( b - 0.5 ) * d ); uv.push( u0 + ( 0.004 + 0.992 * a ) * ( u1 - u0 ), v1 - ( 0.004 + 0.992 * b ) * ( v1 - v0 ) ); return pos.length / 3 - 1; };
+	for ( let j = 0; j <= n; j ++ ) for ( let i = 0; i <= n; i ++ ) put( warp( i / n ), warp( j / n ) );
+	for ( let j = 0; j < n; j ++ ) for ( let i = 0; i < n; i ++ ) { const a = j * ( n + 1 ) + i, b = a + n + 1; index.push( a, b, a + 1, a + 1, b, b + 1 ); }
+	for ( const side of [ t => [ t, 1 ], t => [ 1, 1 - t ], t => [ 1 - t, 0 ], t => [ 0, t ] ] ) for ( let i = 0; i < n; i ++ ) {
+
+		const p = side( warp( i / n ) ), q = side( warp( ( i + 1 ) / n ) ), a = put( ...p ), b = put( ...p, - rim ), c = put( ...q ), e = put( ...q, - rim );
+		index.push( a, b, c, c, b, e );
+
+	}
+
+	const g = new THREE.BufferGeometry();
+	g.setAttribute( 'position', new THREE.Float32BufferAttribute( pos, 3 ) );
+	g.setAttribute( 'uv', new THREE.Float32BufferAttribute( uv, 2 ) );
+	g.setIndex( index );
+	g.computeVertexNormals();
+	return g;
+
+}
+
 export function buildExterior( ctx ) {
 
 	const { X, L, root, collide } = ctx;
@@ -244,8 +267,14 @@ export function buildExterior( ctx ) {
 	collide( - 7.65, - 4.76, 0, 0.82, 2 );
 
 	// where the cat shelters: a flattened carton and an old towel
-	f.box( X.matte, 0x8d6f4c, 0.62, 0.012, 0.46, - 4.28, 0.012, 0.42, 0.12 );
-	f.rbox( X.matte, 0x7d8b95, 0.4, 0.03, 0.3, - 4.27, 0.03, 0.42, 0.014, - 0.1 );
+	const curl = ( a, b ) => Math.pow( Math.max( 0, a ) * Math.max( 0, b ), 1.6 );
+	f.geo( X.bed, 0xffffff, slab( 0.6, 0.52, ( u, v ) => 0.012 + 0.030 * curl( u * 3 - 2, v * 3 - 2 ) + 0.016 * curl( 1 - u * 4, v * 3 - 2 ) + 0.0015 * Math.sin( u * 9 + v * 2 ), 0.005, [ 0, 0, 0.5, 1 ] ), M( - 4.18, 0, 0.42, 0, Math.PI / 2 + 0.05, 0 ) );
+	f.geo( X.bed, 0xffffff, slab( 0.3, 0.36, ( u, v ) => {
+
+		const edge = Math.min( 1, Math.min( u, 1 - u ) * 11 ) * Math.min( 1, Math.min( v, 1 - v ) * 13 ), hollow = Math.exp( - ( ( u - 0.5 ) ** 2 + ( v - 0.55 ) ** 2 ) * 14 );
+		return 0.0125 + Math.sqrt( edge ) * ( 0.031 + 0.0035 * Math.sin( u * 13 + v * 7 ) * Math.sin( v * 9 - u * 4 + 1 ) - 0.004 * hollow );
+
+	}, 0.002, [ 0.5, 0, 1, 1 ] ), M( - 4.27, 0, 0.375, 0, - 0.06, 0 ) );
 	ctx.catSpot = V( - 4.27, 0.045, 0.42 );
 
 	// waste station
@@ -323,7 +352,7 @@ export function buildExterior( ctx ) {
 	bike( - 2.5, 2.0, 0.07, 0x6f7f8c, 0 );
 	bike( - 1.42, 2.08, - 0.1, 0x8a2f2d, 1 );
 	bike( - 0.32, 1.98, 0.13, 0xcfcabd, 2 );
-	for ( const x of [ - 2.5, - 1.42, - 0.32 ] ) collide( x - 0.3, x + 0.3, 1.12, 2.98, 1.1 );
+	for ( const x of [ - 2.5, - 1.42, - 0.32 ] ) { collide( x - 0.3, x + 0.3, 1.12, 2.98, 1.1 ); ctx.colliders[ ctx.colliders.length - 1 ].fade = 1.4; } // they dissolve right before the camera
 	bike( 8.5, - 3.4, 0.04, 0x39424d, 3 );
 	collide( 8.2, 8.8, - 4.3, - 2.5, 1.1 );
 
@@ -392,7 +421,7 @@ export function buildExterior( ctx ) {
 
 	} );
 
-	ctx.interactables.push( { id: 'bikes', position: V( - 1.42, 0.9, 3.2 ), radius: 0.95 }, { id: 'umbrella_stand', position: V( 1.62, 0.6, 0.95 ), radius: 0.95 }, { id: 'cat', position: V( - 4.27, 0.3, 0.95 ), radius: 1.15 } );
+	ctx.interactables.push( { id: 'bikes', position: V( - 1.42, 0.9, 3.2 ), radius: 0.95 }, { id: 'umbrella_stand', position: V( 1.62, 0.6, 0.95 ), radius: 0.95 }, { id: 'cat', position: V( - 4.27, 0.3, 0.95 ), radius: 1.15, hand: - 1 } );
 	void R;
 
 }

@@ -1,6 +1,6 @@
 """Crops the generated picture sheets into the textures the game loads.
 
-  python tools/build_textures.py <folder with facadeA/B/C, danchi, trees, vending, mags, asphalt .png>  →  assets/*.webp
+  python tools/build_textures.py <folder with facadeA/B/C, danchi, trees, vending, mags, asphalt, card, towel .png>  →  assets/*.webp
 
 Needs pillow, numpy and scipy.
 """
@@ -66,3 +66,16 @@ save(ImageEnhance.Sharpness(o).enhance(1.3), 'vending', None, 86)
 
 save(load('mags').convert('RGB'), 'mags', (900, 1208), 80)
 save(load('asphalt').convert('L'), 'asphalt', (1024, 1024), 78)
+
+# where the cat sleeps. Left half: a mandarin carton cut so that the word stands near the front edge, the towel hides the rest.
+# Right half: the towel
+c = np.asarray(load('card').convert('RGB')).astype(np.float32)
+rows = list(range(0, 198)) + list(range(198, 80, -1)) + list(range(80, 365))
+top, low = c[rows], c[690:768].copy()
+k = np.linspace(0, 1, 40)[:, None, None]
+low[:40] = c[139:99:-1] * (1 - k) + low[:40] * k        # plain board fades into the damp edge
+c = np.concatenate([top, low]).clip(0, 255).astype(np.uint8)
+bed = Image.new('RGB', (1024, 512))
+bed.paste(Image.fromarray(c).crop((3, 3, 765, c.shape[0] - 3)).resize((512, 512), Image.LANCZOS), (0, 0))
+bed.paste(load('towel').convert('RGB').crop((8, 8, 632, 752)).resize((512, 512), Image.LANCZOS), (512, 0))
+save(bed, 'bed', None, 80)
