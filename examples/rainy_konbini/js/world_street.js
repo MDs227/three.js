@@ -29,7 +29,7 @@ export function buildStreet( ctx ) {
 
 	// kerb stones with joints
 	const s = ctx.kit( 'street' );
-	const kerb = ( x0, x1, z0, z1, h = 0.14 ) => { g.bx( X.curb, 0xa9aaa7, x0, x1, 0, h, z0, z1 ); for ( let x = Math.ceil( x0 ); x < Math.min( x1, 30 ); x += 1 ) if ( x > - 30 ) s.bx( X.matte, 0x2b2d2f, x - 0.004, x + 0.004, 0, h + 0.001, z0 - 0.001, z1 + 0.001 ); };
+	const kerb = ( x0, x1, z0, z1, h = 0.14 ) => { g.bx( X.curb, 0xa9aaa7, x0, x1, 0, h, z0, z1 ); for ( let x = Math.ceil( x0 ); x < Math.min( x1, 30 ); x += 1 ) if ( x > - 30 ) g.bx( X.matte, 0x2b2d2f, x - 0.004, x + 0.004, 0, h + 0.001, z0 - 0.001, z1 + 0.001 ); };
 	kerb( - 80, - 19.6, 11.85, 12.02 ); kerb( 11.4, 80, 11.85, 12.02 );
 	g.bx( X.curb, 0x9b9d9b, - 19.6, 11.4, 0, 0.03, 11.98, 12.06 ); // dropped kerb along the lot
 	kerb( - 80, 0.8, 21.98, 22.15 ); kerb( 5.2, 80, 21.98, 22.15 );
@@ -46,12 +46,13 @@ export function buildStreet( ctx ) {
 	g.sign( X.road, 'rd_tomare', 9.4, 0.005, 19.3, 0, { rx: - Math.PI / 2, rz: Math.PI / 2 } );
 	for ( const [ x, z ] of [ [ - 9.6, 15.2 ], [ 12.6, 18.7 ], [ 6.4, 6.4 ], [ - 22, 18.4 ], [ - 1.6, 7.4 ] ] ) g.sign( X.road, 'rd_manhole', x, 0.006, z, 0, { rx: - Math.PI / 2, rz: x } );
 
-	// gratings: slots drawn as geometry. Rough bars: smooth ones mirror the shop and look like a dashed white line
+	// gratings: slots drawn as geometry. Rough bars: smooth ones mirror the shop and look like a dashed white line.
+	// On the ground's list like the kerbs, or the pavement, which lies higher, would mirror them
 	const grate = ( x, z, w, d ) => {
 
 		g.flat( X.rubber, 0x0b0c0e, x - w / 2, x + w / 2, z - d / 2, z + d / 2, 0.005 );
 		const n = Math.round( w / 0.07 );
-		for ( let i = 0; i <= n; i ++ ) s.bx( X.rubber, 0x3a4046, x - w / 2 + i * w / n - 0.009, x - w / 2 + i * w / n + 0.009, 0, 0.012, z - d / 2, z + d / 2 );
+		for ( let i = 0; i <= n; i ++ ) g.bx( X.rubber, 0x3a4046, x - w / 2 + i * w / n - 0.009, x - w / 2 + i * w / n + 0.009, 0, 0.012, z - d / 2, z + d / 2 );
 
 	};
 
