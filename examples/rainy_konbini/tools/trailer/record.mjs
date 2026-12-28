@@ -5,7 +5,7 @@
 // out: f_00001.jpg ..., track.json ( sound calls and listener per frame ). --probe keeps every 12th picture only.
 // --scale 2 draws with twice as many pixels each way, as on a fine screen, and saves them scaled down.
 // --only leaves shots out, but keeps the numbers that the pictures have in the whole film: a long recording can be done in parts
-// ( opening,shoes,phone / run / ... / cat,give,home: these three follow from each other ). Its sounds go to track_<first shot>.json.
+// ( opening,shoes,phone / run / ... / cat,give,home: these three follow from each other ). Its sounds go to track_<first shot>.json; join.mjs makes one track of them.
 // Then: tools/trailer/mix.mjs renders the sound, tools/trailer/cut.mjs puts both together.
 
 import { createRequire } from 'node:module';
@@ -31,7 +31,7 @@ const SHOTS = [
 		T.cam( k => [ - 6.99, 1.33, - 6.78 + 0.05 * k ], () => [ - 6.51, 1.225, - 5.58 ], 36 );
 		const at = on.getWorldPosition( T.v( 0, 0, 0 ) ); g.girl.lookAt( at );
 		T.later( 0.62, () => { const own = T.own = on.clone(); own.matrixAutoUpdate = true; own.position.copy( at ); g.stage.scene.add( own ); on.visible = false; g.girl.lookAt( null ); g.girl.play( 'take', { target: T.v( at.x, at.y + 0.03, at.z ), item: own, grip: 0.045, hold: 4 } ); g.girl.setExpression( 'smile', 0.7 ); } ); T.later( 1.24, () => g.sound.pickup( 'wrap' ) ); }, 0.5 ],
-	[ 'till', 2.7, () => { T.fresh(); const p = game.player; p.want = false; p.umbrella = 0; p.place( 4.3, - 5.3, Math.PI / 2 ); game._counterShot( true ); game.rig.cutNow = true; T.later( 0.55, () => { game.clerk.play( 'tap' ); game.sound.beep(); } ); T.later( 1.05, () => { game.clerk.play( 'tap' ); game.sound.beep(); } ); T.later( 1.7, () => { game.clerk.play( 'bow' ); game.sound.cash(); } ); }, 0.45 ],
+	[ 'till', 2.7, () => { T.fresh(); const p = game.player; p.want = false; p.umbrella = 0; p.place( 4.3, - 5.3, Math.PI / 2 ); game._counterShot( true ); game.rig.from = null; game.rig.cutNow = true; T.later( 0.55, () => { game.clerk.play( 'tap' ); game.sound.beep(); } ); T.later( 1.05, () => { game.clerk.play( 'tap' ); game.sound.beep(); } ); T.later( 1.7, () => { game.clerk.play( 'bow' ); game.sound.cash(); } ); }, 0.45 ],
 	[ 'cat', 5.8, async () => { T.fresh(); const g = game, p = g.player; for ( const i of [ 'tea', 'pudding', 'onigiri' ] ) g.items.add( i ); g.paid = true; g.entered = true; p.want = false; p.umbrella = 0; g.mode = 'play'; g.busy = 0; p.place( - 3.95, 1.16, Math.PI );
 		g.petted = false; g.met = false; g.left = false; const picks = [ 'pet' ]; g.say = async ( who, text, list ) => { await g.wait( list ? 0.05 : 0.9 ); if ( ! list ) return; if ( picks.length ) return picks.shift(); return new Promise( () => {} ); };
 		g.near = { id: 'cat' }; g._use( 'cat' ).catch( () => {} ); }, 1.75 ],
