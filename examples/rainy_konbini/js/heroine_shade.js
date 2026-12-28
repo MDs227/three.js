@@ -450,13 +450,33 @@ function material( name, S, vertexShader, fragmentShader, uniforms, opts = {} ) 
 
 }
 
+/**
+ * A software renderer ( pictures and films of this game are made with one ) gets the depth of triangles
+ * thinner than a pixel wrong: dots of the sweater shine through the hair in front of it.
+ * There, no point may lie nearer than the first corner of its triangle.
+ */
+function steady( m ) {
+
+	m.onBeforeCompile = ( shader, renderer ) => {
+
+		const gl = renderer.getContext(), info = gl.getExtension( 'WEBGL_debug_renderer_info' );
+		if ( ! /swiftshader|llvmpipe|basic render/i.test( gl.getParameter( info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER ) ) ) return;
+		shader.vertexShader = shader.vertexShader.replace( 'void main() {', 'flat varying float vNear;\nvoid main() {' ).replace( 'gl_Position = projectionMatrix * mvPosition;', 'gl_Position = projectionMatrix * mvPosition;\nvec4 nearest = projectionMatrix * ( mvPosition + vec4( 0.0, 0.0, 0.01, 0.0 ) ); vNear = nearest.z / nearest.w * 0.5 + 0.5;' );
+		shader.fragmentShader = shader.fragmentShader.replace( 'void main() {', 'flat varying float vNear;\nvoid main() {\n\tgl_FragDepth = max( gl_FragCoord.z, vNear );' );
+
+	};
+
+	return m;
+
+}
+
 const role = ( clerk, defines = {} ) => ( { defines: clerk ? { ...defines, CLERK: '' } : defines } ); // the clerk has her own patterns and colours
 
-export const bodyMaterial = ( S, map, detail, tag = null ) => material( 'heroineBody', S, BODY_VERT, BODY_FRAG, { map: { value: map }, detail: { value: detail }, ...( tag && { tag: { value: tag } } ) }, { side: THREE.DoubleSide, ...role( tag ) } );
+export const bodyMaterial = ( S, map, detail, tag = null ) => steady( material( 'heroineBody', S, BODY_VERT, BODY_FRAG, { map: { value: map }, detail: { value: detail }, ...( tag && { tag: { value: tag } } ) }, { side: THREE.DoubleSide, ...role( tag ) } ) );
 export const hairMaterial = ( S, map, clerk ) => material( 'heroineHair', S, HAIR_VERT, HAIR_FRAG, { map: { value: map }, uRoot: { value: new THREE.Color( clerk ? 0x2e1c15 : 0x2c2a2a ) }, uTip: { value: new THREE.Color( clerk ? 0x543527 : 0x3a3736 ) } }, { side: THREE.DoubleSide, ...role( clerk ) } );
-export const faceMaterial = ( S, map ) => material( 'heroineFace', S, FACE_VERT, FACE_FRAG, { map: { value: map }, uBlush: { value: 0 } } );
+export const faceMaterial = ( S, map ) => steady( material( 'heroineFace', S, FACE_VERT, FACE_FRAG, { map: { value: map }, uBlush: { value: 0 } } ) );
 export const overMaterial = ( S, map, clerk ) => material( 'heroineEyes', S, FACE_VERT, FACE_FRAG, { map: { value: map }, uBlush: { value: 0 } }, { ...role( clerk, { OVERLAY: '' } ), transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } );
-export const lineMaterial = ( S, kind, clerk ) => material( 'heroineLine', S, LINE_VERT, LINE_FRAG, {}, { ...role( clerk, { LINE: kind } ), side: THREE.BackSide } );
+export const lineMaterial = ( S, kind, clerk ) => steady( material( 'heroineLine', S, LINE_VERT, LINE_FRAG, {}, { ...role( clerk, { LINE: kind } ), side: THREE.BackSide } ) );
 
 // ---------------------------------------------------------------- umbrella vinyl
 

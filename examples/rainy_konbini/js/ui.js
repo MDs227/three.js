@@ -841,17 +841,19 @@ export class UI {
 			e.classList.toggle( 'off', !! p.disabled );
 			st.w = e.offsetWidth;
 			st.hh = e.offsetHeight;
+			st.memo = this.$memo.hidden ? 0 : this.$memo.offsetTop + this._memo.paper.offsetHeight + 6;
 			e.classList.add( 'in' );
+			if ( this.root.dataset.device === 'touch' ) this._dropKeys?.(); // whoever got here knows how to walk, and a phone has no room for both
 
 		}
 
 		// hangs on a string above the thing (or under it), and never leaves the screen. The card may stand aside: the string still ends on the thing
 		const W = innerWidth, H = innerHeight, m = 12, drop = 26;
 		const x = Number.isFinite( p.x ) ? p.x : W / 2, y = Number.isFinite( p.y ) ? p.y : H * 0.6;
-		const mr = this.$memo.hidden ? m : this._small ? 52 : 42; // the tab of the memo stays clear
+		const top = Math.round( clamp( p.under ? y + drop : y - st.hh - drop, m, Math.max( m, H - m - st.hh ) ) );
+		const mr = top > st.memo ? m : this._small ? 52 : 42; // the tab of the memo stays clear
 		const want = p.side > 0 ? Math.max( x - st.w / 2, p.edge ) : p.side < 0 ? Math.min( x - st.w / 2, p.edge - st.w ) : x - st.w / 2;
 		const left = Math.round( clamp( want, m, Math.max( m, W - mr - st.w ) ) );
-		const top = Math.round( clamp( p.under ? y + drop : y - st.hh - drop, m, Math.max( m, H - m - st.hh ) ) );
 		const at = Math.round( clamp( x - left, 8, st.w - 8 ) );
 		const dx = ( x - left - at ) * ( p.under ? - 1 : 1 ), dy = p.under ? top - y : y - top - st.hh;
 		const memo = this._memo;
@@ -1008,8 +1010,8 @@ export class UI {
 		show( true );
 		this._keysEl = e;
 
-		// eighteen seconds of walking: time spent in a menu or a film does not count
-		let left = 18000, gone = 0;
+		// eighteen seconds of walking ( nine on a phone, which has two things to say ): time spent in a menu or a film does not count
+		let left = this.root.dataset.device === 'touch' ? 9000 : 18000, gone = 0;
 		const timer = setInterval( () => {
 
 			if ( this._hudOn && ! this.blocking ) left -= 250;
