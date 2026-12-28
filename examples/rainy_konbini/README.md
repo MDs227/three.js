@@ -20,7 +20,7 @@ npx http-server -c-1 .
 # 打開 http://localhost:8080/examples/rainy_konbini/
 ```
 
-需要支援 WebGL 2 的瀏覽器：Chrome／Edge 94、Safari（iOS）15.4、Firefox 98 以後的版本（依使用到的瀏覽器功能推算；實際跑過的只有 Chromium）。不支援、或素材載入失敗時，會顯示說明畫面，而不是一片黑。
+需要支援 WebGL 2 的瀏覽器：打包版是 Chrome／Edge 94、Safari（iOS）15.4、Firefox 98 以後，從原始碼跑則要 Safari 16.4、Firefox 108 以後（依使用到的瀏覽器功能推算；實際跑過的只有 Chromium）。不支援、或素材載入失敗時，會顯示說明畫面，而不是一片黑。
 
 ### 操作
 

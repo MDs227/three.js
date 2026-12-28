@@ -1160,7 +1160,7 @@ function makePhone( light ) {
 	const c = document.createElement( 'canvas' ), g = c.getContext( '2d' ); c.width = 128; c.height = 268;
 	const f = g.createLinearGradient( 0, 0, 0, 268 ); f.addColorStop( 0, '#4d7196' ); f.addColorStop( 1, '#253b58' ); g.fillStyle = f; g.fillRect( 0, 0, 128, 268 );
 	g.fillStyle = '#eef6ff'; g.textAlign = 'center'; g.font = '300 34px sans-serif'; g.fillText( '23:41', 64, 62 );
-	const bubble = ( x, y, w, h, fill ) => { g.fillStyle = fill; g.beginPath(); g.roundRect( x, y, w, h, 8 ); g.fill(); };
+	const bubble = ( x, y, w, h, fill ) => { g.fillStyle = fill; g.beginPath(); if ( g.roundRect ) g.roundRect( x, y, w, h, 8 ); else g.rect( x, y, w, h ); g.fill(); }; // iOS learnt it with 16
 	bubble( 9, 92, 84, 24, 'rgba(235,244,255,.86)' ); bubble( 9, 122, 98, 24, 'rgba(235,244,255,.86)' ); bubble( 9, 152, 62, 24, 'rgba(235,244,255,.86)' );
 	g.fillStyle = '#31475f'; for ( const [ y, w ] of [ [ 102, 62 ], [ 132, 76 ], [ 162, 42 ] ] ) g.fillRect( 18, y, w, 4 );
 	const map = new THREE.CanvasTexture( c ); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
