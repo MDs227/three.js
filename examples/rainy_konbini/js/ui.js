@@ -484,9 +484,9 @@ export class UI {
 			{ id: 'stamps', text: 'menu.stamps', run: () => this._ti.cb.onStamps ? this._ti.cb.onStamps() : this.stamps() },
 			{ id: 'settings', text: 'menu.settings', run: () => this._ti.cb.onSettings ? this._ti.cb.onSettings() : this.settingsPanel() }
 		], '.ti-menu' );
-		const load = side.querySelector( '.ti-load' ) || h( 'div.ti-load', null, h( 'i' ) );
+		const load = this.$title.querySelector( '.ti-load' ) || this.$title.appendChild( h( 'div.ti-load', null, h( 'i' ) ) );
 		const label = load.appendChild( tx( 'load.label' ) );
-		side.replaceChildren( en, tag, menu, load );
+		side.replaceChildren( en, tag, menu );
 		load.setAttribute( 'role', 'progressbar' );
 		this.$title.append( this._langRow() );
 		this._ti = { side, menu, load, label, bar: load.querySelector( 'i' ), start: menu.firstChild, cb: {}, ready: false, p: 0 };
