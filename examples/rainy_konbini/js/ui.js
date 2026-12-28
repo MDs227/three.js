@@ -618,16 +618,12 @@ export class UI {
 		const total = h( 'b.dot.num' );
 		const stains = STAINS.map( ( [ x, y, r ] ) => {
 
-			const c = document.createElementNS( 'http://www.w3.org/2000/svg', 'circle' );
-			c.setAttribute( 'cx', x ); c.setAttribute( 'cy', y ); c.setAttribute( 'r', r );
-			return c;
+			const i = h( 'i' );
+			i.style.left = x + '%'; i.style.top = y / 1.4 + '%'; i.style.width = 2 * r + '%';
+			return i;
 
 		} );
-		const wet = document.createElementNS( 'http://www.w3.org/2000/svg', 'svg' );
-		wet.setAttribute( 'class', 'memo-wet' );
-		wet.setAttribute( 'viewBox', '0 0 100 140' );
-		wet.setAttribute( 'preserveAspectRatio', 'none' );
-		wet.append( ...stains );
+		const wet = h( 'div.memo-wet', null, ...stains );
 		const paper = h( 'div.memo-paper', null,
 			h( 'button.memo-tab', { 'aria-expanded': 'false', tabindex: - 1 }, tx( 'hud.memo', { one: true } ), ticks ),
 			h( 'div.memo-body', null, h( 'h2', null, tx( 'hud.errand' ) ), list,
@@ -807,7 +803,7 @@ export class UI {
 
 			const k = clamp( v * ( m.stains.length + 2 ) - i, 0, 1 );
 			c.style.opacity = k;
-			c.style.transform = `scale(${ 0.5 + k * 0.5 })`;
+			c.style.transform = `translate(-50%, -50%) rotate(${ i * 67 }deg) scale(${ 0.5 + k * 0.5 })`;
 
 		} );
 		m.paper.classList.toggle( 'soaked', v > 0.75 );
