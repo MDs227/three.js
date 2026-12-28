@@ -10,7 +10,13 @@ import { clamp, damp, ease, lerp, pick, smooth, wrap } from './util.js';
 const LIST = [ 'onigiri', 'tea', 'pudding' ];
 const PICKUP = { onigiri: 'wrap', tea: 'bottle', pudding: 'cup', catfood: 'can' };
 const V = ( x, y, z ) => new THREE.Vector3( x, y, z );
-const _v = V(), _h = V(), _w = V(), _a = V();
+const _v = V(), _h = V(), _w = V(), _a = V(), _b = V();
+// how far a thing reaches to either side ( metres along x and z ): its tag ends on a part that she does not hide
+const SPAN = {
+	vending_white: [ 0.34, 0 ], vending_red: [ 0.34, 0 ], umbrella_stand: [ 0.14, 0 ], bikes: [ 0.6, 0 ], toilet: [ 0.3, 0 ], tea: [ 0.2, 0 ],
+	onigiri: [ 0, 0.2 ], pudding: [ 0, 0.2 ], catfood: [ 0, 0.14 ], coffee: [ 0, 0.14 ], register: [ 0, 0.3 ], hotsnack: [ 0, 0.36 ], oden: [ 0, 0.42 ], atm: [ 0, 0.14 ], copier: [ 0, 0.26 ]
+};
+const UNDER = new Set( [ 'register', 'coffee', 'hotsnack', 'oden', 'atm' ] ); // the card hangs below these, on the plain front: it hides neither the food nor the clerk
 const AWAY = { x: 3.4, z: 23.0 };
 
 export class Game {
@@ -494,17 +500,16 @@ export class Game {
 		else if ( name === 'cat' ) this.rig.shot( { pos: at( 0.66, 0.50, 0.62 ), look: at( - 0.01, 0.21, 0.02 ), fov: 30.5, blend, to: { pos: at( 0.62, 0.48, 0.58 ), fov: 29 }, time: 5, ease: 'out' } );
 		else if ( name === 'eat' ) this.rig.shot( { pos: at( 0.74, 0.42, 0.50 ), look: at( 0.03, 0.105, 0.09 ), fov: 28, blend, to: { pos: at( 0.71, 0.40, 0.48 ), fov: 27 }, time: 5, ease: 'out' } );
 		else if ( name === 'up' ) this.rig.shot( { pos: at( 3.0, 1.18, 0.16 ), look: at( 0.10, 0.92, 0.50 ), fov: 42, blend, time: 6 } ); // she gets up
-		else this.rig.shot( { pos: at( 0.96, 0.62, 0.10 ), look: at( 0.02, 0.300, 0.055 ), fov: 22.5, blend, to: { pos: at( 0.92, 0.60, 0.11 ), fov: 21.5 }, time: 6, ease: 'out' } );
-		this.dof = { focus: { both: 2.15, up: 3.0, cat: 0.92, her: 1.05, give: 0.90 }[ name ] || 0.98, strength: 1.15 };
+		else this.rig.shot( { pos: at( 0.64, 0.45, 0.27 ), look: at( 0, 0.298, 0.005 - 0.045 * wide ), fov: 25, blend, to: { pos: at( 0.61, 0.44, 0.26 ), fov: 24 }, time: 6, ease: 'out' } ); // the hand on its head, its face towards us
+		this.dof = { focus: { both: 2.15, up: 3.0, cat: 0.92, her: 1.05, give: 0.90, hand: 0.70 }[ name ] || 0.98, strength: 1.15 };
 
 	}
 
 	async _pet( n ) {
 
 		const { girl, cat, sound } = this;
-		const crown = cat.getCrownPosition ? cat.getCrownPosition( V() ) : this._catHead( V() );
 		girl.setExpression( 'smile', 0.9 );
-		girl.play( 'reach', { target: crown, hold: 4.2 } );
+		girl.play( 'pet', { follow: v => cat.getCrownPosition ? cat.getCrownPosition( v ) : this._catHead( v ) } );
 		await this.wait( 0.55 ); this._alive( n );
 		this.catState = 'petted';
 		sound.purr( true );
@@ -877,11 +882,11 @@ export class Game {
 		this.rig.aim = best ? best.id === 'cat' ? world.catSpot : best.position : null; this.rig.hand = best && best.hand || 1; this.rig.turn = best && best.turn || 0;
 		if ( best ) {
 
-			// the string ends on the thing itself; only the card stands next to her, never on her back
-			const p = this._screen( this._anchor( best ) ), her = this._screen( _v.set( player.x, player.y + 1.0, player.z ) ), c = rig.camera;
-			const half = 0.36 * this.height * 0.5 / ( Math.tan( c.fov * Math.PI / 360 ) * Math.max( 0.6, c.position.distanceTo( _v ) ) );
-			const cardX = Math.abs( p.x - her.x ) < half + 6 ? her.x + half + 6 : p.x;
-			ui.prompt( { label: offer.label, sub: offer.sub, price: offer.price, act: offer.act, x: p.x, y: p.y, cardX } );
+			// the string ends on the thing itself, where she does not hide it; the card stands beside her, never on her back
+			const her = this._screen( _v.set( player.x, player.y + 1.0, player.z ) ), c = rig.camera;
+			const m = this.height * 0.5 / ( Math.tan( c.fov * Math.PI / 360 ) * Math.max( 0.6, c.position.distanceTo( _v ) ) ); // px per metre where she stands
+			const p = this._beside( this._anchor( best ), SPAN[ best.id ], her.x, 0.36 * m ), side = p.x < her.x ? - 1 : 1;
+			ui.prompt( { label: offer.label, sub: offer.sub, price: offer.price, act: offer.act, x: p.x, y: p.y, side, edge: her.x + side * ( 0.35 * m + 6 ), under: UNDER.has( best.id ) } );
 
 		} else ui.prompt( null );
 
@@ -911,17 +916,38 @@ export class Game {
 
 	}
 
+	/** a point of a thing on the screen: its middle or, where she stands before it, as far along as it takes to come clear of her */
+	_beside( at, span, x, half ) {
+
+		const p = this._screen( at );
+		if ( ! span || Math.abs( p.x - x ) >= half ) return p;
+		let end = p, k = 0, cost = Infinity;
+		for ( const s of [ 1, - 1 ] ) {
+
+			const q = this._screen( _b.set( at.x + s * span[ 0 ], at.y, at.z + s * span[ 1 ] ) ), d = q.x - p.x, side = Math.sign( d ) || 1;
+			const need = ( x + side * half - p.x ) / ( d || 1 ), price = need + ( need > 1 ? 1 : 0 ) + ( side < 0 ? 0.25 : 0 ); // rather to her right: she carries little there that matters
+			if ( price < cost ) { cost = price; end = q; k = Math.min( 1, need ); }
+
+		}
+
+		p.x = lerp( p.x, end.x, k ); p.y = lerp( p.y, end.y, k );
+		return p;
+
+	}
+
 	/** the spot on a thing that its tag points at */
 	_anchor( it ) {
 
 		const id = it.id, mesh = this.world.items[ id ];
 		if ( mesh ) { mesh.getWorldPosition( _a ); _a.y += id === 'tea' ? 0.12 : 0.04; return _a; }
-		if ( id === 'cat' && this.cat ) return this._catHead( _a );
+		if ( id === 'cat' && this.cat ) { this._catHead( _a ); _a.y += 0.13; return _a; } // above the ears: her face stays free
 		if ( id === 'vending_white' || id === 'vending_red' ) return _a.set( it.position.x, 1.25, 0.78 ); // front of the machine
-		if ( id === 'register' ) return _a.set( 4.70, 0.80, - 5.08 ); // the edge of the counter below the coin tray: any higher and the card hangs before the clerk's face
-		if ( id === 'coffee' ) return _a.set( 4.70, 0.80, - 4.46 );
+		if ( id === 'register' ) return _a.set( 4.78, 0.955, - 5.08 ); // the edge of the counter, below the coin tray
+		if ( id === 'coffee' ) return _a.set( 4.78, 0.955, - 4.46 );
+		if ( id === 'hotsnack' ) return _a.set( 4.78, 0.955, - 6.84 );
+		if ( id === 'oden' ) return _a.set( 4.78, 0.955, - 8.62 );
 		if ( id === 'magazine' ) return _a.set( clamp( this.player.x - 0.5, - 3.1, - 0.9 ), 0.95, it.position.z ); // the rack is long: point beside her, not through her
-		if ( id === 'atm' ) return _a.set( 7.29, 1.33, it.position.z + 0.06 ); // its screen
+		if ( id === 'atm' ) return _a.set( 7.22, 1.05, it.position.z + 0.06 ); // its keys
 		return it.position;
 
 	}

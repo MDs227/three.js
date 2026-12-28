@@ -80,7 +80,7 @@ export function buildInterior( ctx ) {
 	hang( 'sg_register', 4.55, - 5.3, Math.PI / 2, 2.42 ); hang( 'sg_register', 4.55, - 7.75, Math.PI / 2, 2.42 );
 
 	// paper posters on threads over the shelves
-	const banner = ( key, x, z, y = 2.33, s = 0.88 ) => {
+	const banner = ( key, x, z, y = 2.4, s = 0.88 ) => { // clear of the shelves that dissolve ( up to 2.05 m )
 
 		const { w, h } = signInfo( key );
 		k.box( X.paint, 0xf1efe8, w * s, h * s, 0.002, x, y, z );

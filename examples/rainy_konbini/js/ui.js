@@ -810,7 +810,7 @@ export class UI {
 
 	}
 
-	/** What the hand can reach. x, y: CSS px of the thing on screen. Called every frame, so it only touches the DOM on change. */
+	/** What the hand can reach. x, y: CSS px of the thing on screen; the card keeps to the side ( 1 right, - 1 left ) of the edge. Called every frame, so it only touches the DOM on change. */
 	prompt( p ) {
 
 		const e = this.$prompt, st = this._prompt ||= { key: null, w: 0, hh: 0 };
@@ -845,25 +845,26 @@ export class UI {
 
 		}
 
-		// hangs on a string above the thing, and never leaves the screen. The card may stand aside (cardX): the string still ends on the thing
+		// hangs on a string above the thing (or under it), and never leaves the screen. The card may stand aside: the string still ends on the thing
 		const W = innerWidth, H = innerHeight, m = 12, drop = 26;
 		const x = Number.isFinite( p.x ) ? p.x : W / 2, y = Number.isFinite( p.y ) ? p.y : H * 0.6;
-		const cx = Number.isFinite( p.cardX ) ? p.cardX : x;
 		const mr = this.$memo.hidden ? m : this._small ? 52 : 42; // the tab of the memo stays clear
-		const left = Math.round( clamp( cx - st.w / 2, m, Math.max( m, W - mr - st.w ) ) );
-		const top = Math.round( clamp( y - st.hh - drop, m, Math.max( m, H - m - st.hh ) ) );
+		const want = p.side > 0 ? Math.max( x - st.w / 2, p.edge ) : p.side < 0 ? Math.min( x - st.w / 2, p.edge - st.w ) : x - st.w / 2;
+		const left = Math.round( clamp( want, m, Math.max( m, W - mr - st.w ) ) );
+		const top = Math.round( clamp( p.under ? y + drop : y - st.hh - drop, m, Math.max( m, H - m - st.hh ) ) );
 		const at = Math.round( clamp( x - left, 8, st.w - 8 ) );
-		const dx = x - left - at, dy = y - top - st.hh;
+		const dx = ( x - left - at ) * ( p.under ? - 1 : 1 ), dy = p.under ? top - y : y - top - st.hh;
 		const memo = this._memo;
 		if ( memo.open && memo.auto && left + st.w > W - memo.paper.offsetWidth - 20 && top < this.$memo.offsetTop + memo.paper.offsetHeight + 6 ) this._openMemo( false );
 		const len = Math.round( Math.hypot( dx, dy ) ), ang = Math.round( Math.atan2( - dx, dy ) * 573 ) / 10;
-		const sig = [ left, top, at, len, ang ].join();
+		const sig = [ left, top, at, len, ang, p.under ].join();
 		if ( sig === st.sig ) return;
 		st.sig = sig;
 		e.style.transform = `translate3d(${ left }px,${ top }px,0)`;
 		e.style.setProperty( '--at', at + 'px' );
 		e.style.setProperty( '--len', len + 'px' );
 		e.style.setProperty( '--ang', ang + 'deg' );
+		e.classList.toggle( 'under', !! p.under );
 		e.classList.toggle( 'loose', dy < 6 ); // the card covers the thing: no string to show
 
 	}

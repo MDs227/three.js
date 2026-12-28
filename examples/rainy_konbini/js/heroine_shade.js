@@ -48,7 +48,8 @@ const LIGHT = /* glsl */`
 		float turn = mix( 0.36, mix( 0.08, 0.42, smoothstep( - 0.95, 0.10, k ) ), part * 1.4 ); // the light still reaches round the edges, not the middle of the back
 		vec3 c = mix( albedo * shade * ( amb + KEY_COLOR * turn ), albedo * ( amb + KEY_COLOR * ( 0.90 + 0.16 * t ) ), lit ) * nightGain();
 		float fres = 1.0 - saturate( dot( N, V ) ), thin = 1.0 - 0.85 * smoothstep( 0.10, 0.40, fwidth( fres ) ); // a rim thinner than a pixel would sparkle
-		c += past( N, V ) * mix( vec3( 1.0 ), albedo, 0.5 ) * smoothstep( 0.44, 0.74, fres ) * rimK * thin * ( 0.4 + 0.6 * ao );
+		float hi = max( albedo.r, max( albedo.g, albedo.b ) ) + 1e-4, dyed = smoothstep( 0.30, 0.65, 1.0 - min( albedo.r, min( albedo.g, albedo.b ) ) / hi ); // dyed cloth keeps its hue in that light: navy does not turn beige
+		c += past( N, V ) * mix( mix( vec3( 1.0 ), albedo, 0.5 ), albedo / hi * 0.42, dyed * 0.9 ) * smoothstep( 0.44, 0.74, fres ) * rimK * thin * ( 0.4 + 0.6 * ao );
 		if ( spec > 0.001 ) {
 			float s = pow( saturate( dot( N, normalize( V + uKeyDir ) ) ), gloss ), r = pow( saturate( dot( N, normalize( V + uRimDir ) ) ), gloss * 0.6 );
 			c += ( ( KEY_COLOR + amb * 0.6 ) * smoothstep( 0.30, 0.70, s ) + RIM_COLOR * smoothstep( 0.30, 0.80, r ) * 0.6 ) * spec * ao;

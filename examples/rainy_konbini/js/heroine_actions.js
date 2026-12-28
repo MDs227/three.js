@@ -44,6 +44,8 @@ function assist( H, O, s, t, w, A ) {
 
 const free = ( H, s ) => ! ( s === 'R' && H._has ) && ! ( s === 'L' && H._bagW > 0.5 );
 
+export const PET = { back: 0.074, up: 0.017, dip: 0.17, roll: 0.12 }; // the wrist from the crown, how far the fingers point down, how far the palm turns in
+
 export const ACTIONS = {
 
 	reach: { in: 0.52, hold: 0.30, out: 0.50, pose( H, O, w, A ) {
@@ -54,6 +56,19 @@ export const ACTIONS = {
 		const low = smooth( 0.9, 0.4, t.y ), p = V().copy( t ).addScaledVector( _u, - 0.098 ); p.y += 0.012 + 0.05 * Math.sin( Math.PI * w ) * ( A.out ? 1 : 0.6 );
 		arm( O, s, w, p, _u.clone(), V( - k * 0.62 * ( 1 - low ), - 0.75, 0.05 ), V( k * 0.45, - 0.85, - 0.2 ) );
 		hand( O, s, A.t > 0.46 ? 'grab' : 'open', A.t > 0.46 && ! A.out ? smooth( 0.44, 0.66, A.t ) : w ); gaze( O, t, w * 0.9 );
+
+	} },
+
+	/** a flat hand on a small round head: the palm on the crown, the fingers along it, slow strokes. follow( v ): where the crown is now */
+	pet: { in: 0.66, hold: 3.6, out: 0.55, pose( H, O, w, A ) {
+
+		const s = A.opts.hand, k = side( s ), t = local( H, A.opts.follow ? A.opts.follow( A._f || ( A._f = V() ) ) : A.opts.target, V( k * 0.05, 0.3, 0.5 ), A );
+		assist( H, O, s, t, w, A );
+		_u.copy( t ).sub( H.B[ 'upperArm' + s ].p ).setY( 0 ).normalize();
+		const go = Math.sin( ( A.t - 0.8 ) * 2.7 ) * smooth( 0.8, 1.3, A.t ) * w, p = V().copy( t ).addScaledVector( _u, - PET.back + 0.013 * go );
+		p.y += PET.up - 0.004 * go + 0.06 * ( 1 - w );
+		arm( O, s, w, p, V( _u.x, - PET.dip - 0.12 * go, _u.z ).normalize(), V( - k * PET.roll, - 1, 0 ), V( k * 0.55, - 0.6, - 0.35 ) );
+		hand( O, s, 'pet', w ); gaze( O, t, w * 0.9 );
 
 	} },
 
@@ -173,6 +188,7 @@ export const HANDS = {
 	hook: { curl: [ N, [ 58, 82, 48 ], [ 62, 84, 50 ], [ 64, 86, 50 ], [ 64, 86, 50 ] ], spread: 0, thumb: [ [ 34, 18, 0 ], [ 12, 26, 0 ], [ 4, 26, 0 ] ] },
 	open: { curl: [ N, [ 4, 8, 5 ], [ 5, 9, 5 ], [ 7, 10, 6 ], [ 8, 12, 7 ] ], spread: 5, thumb: [ [ 10, - 4, 0 ], [ 2, 4, 0 ], [ 0, 6, 0 ] ] },
 	grab: { curl: [ N, [ 34, 40, 24 ], [ 38, 42, 26 ], [ 42, 44, 26 ], [ 44, 46, 28 ] ], spread: 1, thumb: [ [ 40, 12, 0 ], [ 10, 16, 0 ], [ 4, 18, 0 ] ] },
+	pet: { curl: [ N, [ 8, 20, 15 ], [ 9, 22, 16 ], [ 12, 24, 17 ], [ 16, 27, 18 ] ], spread: 2.5, thumb: [ [ 20, 0, 0 ], [ 6, 8, 0 ], [ 2, 10, 0 ] ] },
 	point: { curl: [ N, [ 3, 5, 3 ], [ 66, 92, 52 ], [ 70, 94, 54 ], [ 70, 94, 54 ] ], spread: 0, thumb: [ [ 36, 20, 0 ], [ 14, 28, 0 ], [ 4, 26, 0 ] ] },
 	cup: { curl: [ N, [ 12, 16, 10 ], [ 14, 18, 11 ], [ 17, 20, 12 ], [ 20, 22, 13 ] ], spread: 1.5, thumb: [ [ 14, 4, 0 ], [ 4, 8, 0 ], [ 0, 8, 0 ] ] },
 	phone: { curl: [ N, [ 26, 34, 24 ], [ 30, 38, 26 ], [ 34, 42, 28 ], [ 38, 44, 30 ] ], spread: 1, thumb: [ [ 26, 22, 0 ], [ 8, 14, 0 ], [ 2, 16, 0 ] ] }

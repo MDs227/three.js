@@ -61,6 +61,7 @@ export function buildExterior( ctx ) {
 	// ---------------------------------------------------------------- glazing
 	const [ d0, d1 ] = FRONT.door;
 	for ( const x of FRONT.mullions ) k.bx( X.metal, FRAME, x - 0.028, x + 0.028, 0, 2.9, - 0.1, 0.015 );
+	k.bx( X.metal, FRAME, FRONT.x0 - 0.001, FRONT.x0 + 0.028, 0, 2.9, - 0.132, - 0.1 ); // over the end of the tiled wall, which shows from inside
 	k.bx( X.metal, FRAME, FRONT.x0, 7.9, FRONT.top, 3.0, - 0.1, 0.02 );
 	for ( const [ a, b ] of [ [ FRONT.x0, d0 ], [ d1, 7.9 ] ] ) {
 
@@ -260,7 +261,7 @@ export function buildExterior( ctx ) {
 
 		f.rbox( X.metal, 0x8d9296, 0.05, 0.07, 0.012, x, 0.65, 0.514, 0.004 );
 		for ( const o of [ - 0.085, 0.085 ] ) { f.cyl( X.metal, 0x7d8286, 0.066, 0.066, 0.008, 22, x + o, 0.775, 0.516, Math.PI / 2 ); f.cyl( X.rubber, 0x08090b, 0.058, 0.058, 0.012, 22, x + o, 0.775, 0.516, Math.PI / 2 ); }
-		f.sign( X.print, 'lb_recycle', x, 0.44, 0.507, 0, { w: 0.27, h: 0.27 * signInfo( 'lb_recycle' ).h / signInfo( 'lb_recycle' ).w } );
+		f.sign( X.print, i ? 'lb_pet' : 'lb_can', x, 0.47, 0.507, 0, { s: 0.74 } );
 
 	}
 
