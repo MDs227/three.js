@@ -57,20 +57,23 @@ const BLUR_DISC = /* glsl */`
 	uniform sampler2D tSrc; uniform vec2 uDisc; uniform float uAspect; varying vec2 vUv; // disc: radius in heights, soft edge in radii
 	void main() {
 		vec4 s0 = texture2D( tSrc, vUv ), bg = vec4( 0.0 ), fg = vec4( 0.0 );
+		// nine neighbours take different samples of the same disc, BLUR_OUT adds them up: a lamp becomes a disc, not a cluster of dots
+		vec2 cell = mod( floor( gl_FragCoord.xy ), 3.0 ); float p = cell.x + cell.y * 3.0;
 		for ( int i = 0; i < 72; i ++ ) {
-			float r = sqrt( ( float( i ) + 0.5 ) / 72.0 ), a = float( i ) * 2.399963;
+			float r = sqrt( ( float( i ) + ( p + 0.5 ) / 9.0 ) / 72.0 ), a = float( i ) * 2.399963 + p * 1.396263;
 			vec4 s = texture2D( tSrc, vUv + vec2( cos( a ) / uAspect, sin( a ) ) * r * uDisc.x );
-			bg += vec4( s.rgb, 1.0 ) * clamp( ( max( min( s0.a, s.a ), 0.0 ) - r ) / uDisc.y + 1.0, 0.0, 1.0 );
+			// a sharp point next to the blur borrows its colour, so the wider filter finds no black there
+			bg += vec4( s.rgb, smoothstep( 0.0, uDisc.y, abs( s.a ) ) ) * clamp( ( max( min( max( s0.a, uDisc.y ), s.a ), 0.0 ) - r ) / uDisc.y + 1.0, 0.0, 1.0 );
 			fg += vec4( s.rgb, 1.0 ) * clamp( ( - s.a - r ) / uDisc.y + 1.0, 0.0, 1.0 ) * step( uDisc.y * 0.5, - s.a );
 		}
-		bg.rgb /= bg.a + ( bg.a == 0.0 ? 1.0 : 0.0 ); fg.rgb /= fg.a + ( fg.a == 0.0 ? 1.0 : 0.0 );
+		bg.rgb /= max( bg.a, 1e-4 ); fg.rgb /= fg.a + ( fg.a == 0.0 ? 1.0 : 0.0 );
 		float k = clamp( fg.a * 3.1416 / 72.0, 0.0, 1.0 );
 		gl_FragColor = vec4( mix( bg.rgb, fg.rgb, k ), k );
 	}`;
 
 const BLUR_OUT = /* glsl */`
-	uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv;
-	void main() { vec4 o = uTexel.xyxy * vec4( -0.75, -0.75, 0.75, 0.75 ); gl_FragColor = ( texture2D( tSrc, vUv + o.xy ) + texture2D( tSrc, vUv + o.zy ) + texture2D( tSrc, vUv + o.xw ) + texture2D( tSrc, vUv + o.zw ) ) * 0.25; }`;
+	uniform sampler2D tSrc; uniform vec2 uTexel; varying vec2 vUv; // nine soft taps weigh every one of the nine sample sets the same
+	void main() { vec4 c = vec4( 0.0 ); for ( int i = 0; i < 9; i ++ ) c += texture2D( tSrc, vUv + uTexel * 1.33333 * ( vec2( mod( float( i ), 3.0 ), floor( float( i ) / 3.0 ) ) - 1.0 ) ); gl_FragColor = c / 9.0; }`;
 
 const COMPOSITE = /* glsl */`
 	uniform sampler2D tScene, tGlow, tWide, tDepth, tNoise;

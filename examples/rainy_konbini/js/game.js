@@ -1,6 +1,6 @@
 // The night: what happens, in which order, and what she can do about it.
 import * as THREE from 'three';
-import { WHO, ITEMS, START_MONEY, PHONE, OBJECTIVES, CLERK, CAT, BARKS, LOOK, VENDING, MAGAZINE, ENDINGS, STAMPS, PROMPT } from './script.js';
+import { WHO, ITEMS, START_MONEY, PHONE, OBJECTIVES, PLACES, CLERK, CAT, BARKS, LOOK, VENDING, MAGAZINE, ENDINGS, STAMPS, PROMPT } from './script.js';
 import { fill } from './i18n.js';
 import { settings, progress, addStamp } from './store.js';
 import { START, GOAL } from './world.js';
@@ -169,6 +169,7 @@ export class Game {
 		this.objective( 'go' );
 		this.memo();
 		ui.showMemo(); // she looks at the list as control begins
+		ui.controls();
 		sound.music( 'street' );
 		await ui.fade( 0, skip ? 0 : 500 );
 
@@ -638,7 +639,7 @@ export class Game {
 		this.mode = 'end';
 		girl.stop( 'crouch' ); girl.shelter( 0 );
 		this.stamp( 'errand' );
-		if ( player.wetSum < 0.08 && id !== 'umbrella' ) this.stamp( 'dry' );
+		if ( player.wetSum < 0.08 && id !== 'umbrella' && id !== 'together' ) this.stamp( 'dry' ); // both of those say she got wet
 		const best = progress.best || ( progress.best = {} );
 		if ( ! best.time || this.time < best.time ) best.time = Math.round( this.time );
 		progress.lastEnding = id;
@@ -690,7 +691,9 @@ export class Game {
 		player.place( AWAY.x, AWAY.z, Math.PI );
 		rig.snap( player );
 		this.stage.rainLevel = 0.7;
-		ui.objective( null ); this.goal = null;
+		this.goal = 'free';
+		ui.objective( OBJECTIVES.free, { leave: true } );
+		ui.controls();
 		sound.music( 'street' );
 
 	}
@@ -882,24 +885,26 @@ export class Game {
 
 		} else ui.prompt( null );
 
-		// the way
-		let to = null;
+		// the way, and the name of what is there
+		let to = null, name = null;
 		if ( this.mode === 'play' && ! this.busy && settings.hints && ! this.free ) {
 
-			if ( this.goal === 'go' ) to = _v.set( 3.5, 1.4, 0.4 );
-			else if ( this.goal === 'shop' ) to = this._itemPos( this.missing );
-			else if ( this.goal === 'money' ) to = player.inside ? this._pos( 'atm' ) : _v.set( 3.5, 1.4, 0.4 );
-			else if ( this.goal === 'pay' ) to = player.inside ? this._pos( 'register' ) : _v.set( 3.5, 1.4, 0.4 );
-			else if ( this.goal === 'out' ) to = _v.set( 3.5, 1.4, 0.2 );
-			else if ( this.goal === 'cat' ) to = _v.copy( world.catSpot ).setY( 0.6 );
-			else if ( this.goal === 'home' || this.goal === 'run' ) to = _v.set( 3.6, 1.2, 24 );
+			const door = () => { name = PLACES.mart; return _v.set( 3.5, 1.4, 0.4 ); };
+			const inShop = ( id, label ) => { if ( ! player.inside ) return door(); name = label; return this._pos( id ); };
+			if ( this.goal === 'go' ) to = door();
+			else if ( this.goal === 'shop' ) { to = this._itemPos( this.missing ); name = player.inside && this.wanted ? ITEMS[ this.wanted ].label : PLACES.mart; }
+			else if ( this.goal === 'money' ) to = inShop( 'atm', PLACES.atm );
+			else if ( this.goal === 'pay' ) to = inShop( 'register', PLACES.register );
+			else if ( this.goal === 'out' ) { to = _v.set( 3.5, 1.4, 0.2 ); name = PLACES.exit; }
+			else if ( this.goal === 'cat' ) { to = _v.copy( world.catSpot ).setY( 0.6 ); name = PLACES.vending; }
+			else if ( this.goal === 'home' || this.goal === 'run' ) { to = _v.set( 3.6, 1.2, 24 ); name = PLACES.home; }
 
 		}
 
 		if ( to && ! best ) {
 
 			const p = this._screen( to ), d = Math.hypot( to.x - player.x, to.z - player.z );
-			ui.marker( d < 1.6 ? null : { x: p.x, y: p.y, on: p.on, angle: p.angle, dist: d } );
+			ui.marker( d < 1.6 ? null : { x: p.x, y: p.y, on: p.on, angle: p.angle, dist: d, name } );
 
 		} else ui.marker( null );
 		void rig;
@@ -927,7 +932,7 @@ export class Game {
 
 		let best = null, bd = 1e9;
 		if ( ! this.player.inside ) return _v.set( 3.5, 1.4, 0.4 );
-		for ( const id of ids ) { const p = this.world.interactables.find( i => i.id === id ).position, d = Math.hypot( p.x - this.player.x, p.z - this.player.z ); if ( d < bd ) { bd = d; best = p; } }
+		for ( const id of ids ) { const p = this.world.interactables.find( i => i.id === id ).position, d = Math.hypot( p.x - this.player.x, p.z - this.player.z ); if ( d < bd ) { bd = d; best = p; this.wanted = id; } }
 		return best ? _v.copy( best ).setY( 1.3 ) : null;
 
 	}

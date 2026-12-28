@@ -488,8 +488,26 @@ export class UI {
 		const label = load.appendChild( tx( 'load.label' ) );
 		side.replaceChildren( en, tag, menu, load );
 		load.setAttribute( 'role', 'progressbar' );
+		this.$title.append( this._langRow() );
 		this._ti = { side, menu, load, label, bar: load.querySelector( 'i' ), start: menu.firstChild, cb: {}, ready: false, p: 0 };
 		return this._ti;
+
+	}
+
+	// the four languages in their own words: somebody who cannot read 設定 still finds his own
+	_langRow() {
+
+		const keys = [ 'jz', 'ja', 'zh', 'en' ].map( v => h( 'button', { 'data-v': v, onclick: () => {
+
+			if ( settings.lang === v ) return;
+			setSetting( 'lang', v );
+			this._snd( 'tick' );
+
+		} }, tx( 'set.lang.' + v, { one: true } ) ) );
+		const mark = () => keys.forEach( b => b.setAttribute( 'aria-pressed', b.dataset.v === settings.lang ) );
+		onSetting( key => key === 'lang' && mark() );
+		mark();
+		return h( 'div.ti-lang', { role: 'group', 'aria-label': 'Language' }, keys );
 
 	}
 
@@ -597,6 +615,7 @@ export class UI {
 		const ticks = h( 'span.memo-ticks' );
 		const list = h( 'ul' );
 		const money = h( 'b.dot.num' );
+		const total = h( 'b.dot.num' );
 		const stains = STAINS.map( ( [ x, y, r ] ) => {
 
 			const c = document.createElementNS( 'http://www.w3.org/2000/svg', 'circle' );
@@ -611,10 +630,11 @@ export class UI {
 		wet.append( ...stains );
 		const paper = h( 'div.memo-paper', null,
 			h( 'button.memo-tab', { 'aria-expanded': 'false', tabindex: - 1 }, tx( 'hud.memo', { one: true } ), ticks ),
-			h( 'div.memo-body', null, h( 'h2', null, tx( 'hud.errand' ) ), list, h( 'p.memo-money', null, tx( 'hud.money' ), money ) ),
+			h( 'div.memo-body', null, h( 'h2', null, tx( 'hud.errand' ) ), list,
+				h( 'p.memo-money.total', null, tx( 'hud.total' ), total ), h( 'p.memo-money', null, tx( 'hud.money' ), money ) ),
 			wet );
 		this.$memo = h( 'aside.memo', { hidden: true }, paper );
-		this._memo = { paper, ticks, list, money, stains, wet: 0, cash: null, items: [], open: false, tab: paper.firstChild };
+		this._memo = { paper, ticks, list, money, total, stains, wet: 0, cash: null, items: [], open: false, tab: paper.firstChild };
 		this._memo.tab.addEventListener( 'click', () => this.toggleMemo() );
 
 		this.$hud.append( this.$obj, this.$pause, this.$memo );
@@ -637,11 +657,11 @@ export class UI {
 		this.$hints.classList.toggle( 'in', on );
 		this.root.toggleAttribute( 'data-hud', on );
 		if ( on && this._memoLater ) this.showMemo();
-		if ( on && settings.hints && ! this._hinted ) this._controls();
 
 	}
 
-	objective( text ) {
+	/** leave: also say how to get out, in the words of the device in use */
+	objective( text, { leave = false } = {} ) {
 
 		const key = text ? JSON.stringify( text ) : '';
 		if ( key === this._objKey ) return;
@@ -649,6 +669,7 @@ export class UI {
 		this.$obj.replaceChildren();
 		if ( ! text ) return;
 		this.$obj.append( tx( text ) );
+		if ( leave ) this.$obj.append( h( 'div.leave', null, [ 'kb', 'pad', 'touch' ].map( d => tx( 'leave.' + d, { cls: d } ) ) ) );
 		this.$obj.classList.remove( 'on' );
 		reflow( this.$obj );
 		this.$obj.classList.add( 'on' );
@@ -695,16 +716,30 @@ export class UI {
 		m.ticks.replaceChildren( ...must.map( it => h( 'i' + ( it.done ? '.done' : '' ) ) ) );
 		m.tab.setAttribute( 'aria-label', `${ plain( 'hud.memo' ) } ${ must.filter( it => it.done ).length } / ${ must.length }` );
 		m.items = data.items.map( it => ( { ...it } ) );
+		// what the list comes to, with the extras already in her hand
+		m.total.textContent = yen( data.items.reduce( ( s, it ) => s + ( ! it.optional || it.done ? it.price || 0 : 0 ), 0 ) );
 		this._cash( data.money );
 		this.showMemo();
 
 	}
 
-	/** Open the memo by itself for a moment; with the hud away, as soon as it is back. */
+	/** Open the memo by itself for a moment; with the hud away, as soon as it is back. On a phone it only peeks. */
 	showMemo() {
 
 		this._memoLater = ! this._hudOn;
-		if ( this._hudOn && ! this.$memo.hidden ) this._openMemo( true, 6000 );
+		if ( ! this._hudOn || this.$memo.hidden ) return;
+		if ( ! this._small ) return this._openMemo( true, 6000 );
+		if ( this._memo.open ) return;
+		this.$memo.classList.remove( 'nudge' );
+		reflow( this.$memo );
+		this.$memo.classList.add( 'nudge' );
+
+	}
+
+	// a phone: an open slip would lie over the shop and the people in it
+	get _small() {
+
+		return this.device === 'touch' && matchMedia( '(max-width: 599px), (max-height: 499px)' ).matches;
 
 	}
 
@@ -746,6 +781,7 @@ export class UI {
 		m.open = open;
 		m.auto = open && ms === 6000; // came out by itself: it gives way to a tag
 		if ( open ) this._clearMemo();
+		this.$memo.classList.remove( 'nudge' );
 		this.$memo.classList.toggle( 'open', open );
 		m.tab.setAttribute( 'aria-expanded', open );
 		if ( open && ms ) m.timer = setTimeout( () => this._openMemo( false ), ms );
@@ -817,7 +853,7 @@ export class UI {
 		const W = innerWidth, H = innerHeight, m = 12, drop = 26;
 		const x = Number.isFinite( p.x ) ? p.x : W / 2, y = Number.isFinite( p.y ) ? p.y : H * 0.6;
 		const cx = Number.isFinite( p.cardX ) ? p.cardX : x;
-		const mr = this.$memo.hidden ? m : 42; // the tab of the memo stays clear
+		const mr = this.$memo.hidden ? m : this._small ? 52 : 42; // the tab of the memo stays clear
 		const left = Math.round( clamp( cx - st.w / 2, m, Math.max( m, W - mr - st.w ) ) );
 		const top = Math.round( clamp( y - st.hh - drop, m, Math.max( m, H - m - st.hh ) ) );
 		const at = Math.round( clamp( x - left, 8, st.w - 8 ) );
@@ -844,7 +880,7 @@ export class UI {
 
 	}
 
-	/** A hint of direction. on: the target is on screen (dot at x, y). Otherwise a chevron at the edge; angle in radians, 0 = right, clockwise. */
+	/** A hint of direction. on: the target is on screen (dot at x, y). Otherwise a chevron at the edge; angle in radians, 0 = right, clockwise. name: what is there. */
 	marker( m ) {
 
 		const e = this.$marker, st = this._marker ||= { sig: '' };
@@ -877,14 +913,56 @@ export class UI {
 		y = Math.round( clamp( y, pad + ( m.on ? 0 : 56 ), H - pad ) );
 		const far = Number.isFinite( m.dist ) ? Math.round( m.dist ) + 'm' : '';
 		const deg = m.on ? 0 : Math.round( a * 57.3 );
-		const sig = [ x, y, !! m.on, deg, far ].join();
+		const sub = this.$sub.classList.contains( 'in' );
+		const sig = [ x, y, !! m.on, deg, far, m.name && m.name.en, settings.lang, sub, this._memo.open, W ].join();
 		if ( sig === st.sig ) return;
 		st.sig = sig;
+
+		const plate = e.lastChild;
+		if ( ! plate.firstChild ) plate.append( h( 'span' ), h( 'span.far' ) );
+		if ( m.name !== st.name ) plate.firstChild.replaceChildren( ...( ( st.name = m.name ) ? [ tx( m.name ) ] : [] ) );
+		if ( far !== st.far ) plate.lastChild.textContent = st.far = far;
+
+		// the plate stands right of the mark, or left of it, and both keep off whatever else is written on the screen.
+		// Neither may hide under the slip of the memo
+		const w = plate.offsetWidth, hh = plate.offsetHeight, gap = 15;
+		// ( where the slip comes to rest, not where it is while it slides )
+		const memo = this._memo, top = this.$memo.offsetTop;
+		let beside = ! this.$memo.hidden && y + hh / 2 > top - 4 && y - hh / 2 < top + memo.paper.offsetHeight + 4;
+		let edge = beside ? W - ( memo.open ? memo.paper.offsetWidth + 20 : memo.tab.offsetWidth ) : W;
+		if ( beside && edge < w + 50 ) { // no room next to an open slip on a phone: under it
+
+			y = Math.round( top + memo.paper.offsetHeight + 12 + hh / 2 );
+			beside = false;
+			edge = W;
+
+		}
+
+		if ( beside ) x = Math.round( Math.min( x, edge - 14 ) );
+		const flip = x + gap + w > edge - 5;
+		const x0 = flip ? x - gap - w : x - 10, x1 = flip ? x + 10 : x + gap + w;
+		const taken = [ this.$obj.firstChild && this.$obj, this.device === 'touch' && this.$pause,
+			this._keysEl?.querySelector( `ul.${ this.device }` ), this.device === 'touch' && this.$pad.querySelector( '.pad-keys' ),
+			sub && this.$sub.firstChild ];
+		const boxes = taken.map( el => el && el.getBoundingClientRect() );
+		if ( this.device === 'touch' ) { // the resting stick: an empty element with a 112 px ring around it
+
+			const c = this.$pad.querySelector( '.stick' )?.getBoundingClientRect();
+			if ( c ) boxes.push( new DOMRect( c.left - 56, c.top - 56, 112, 112 ) );
+
+		}
+
+		for ( const r of boxes ) {
+
+			if ( ! r || ! r.width || x1 < r.left - 4 || x0 > r.right + 18 || y + hh / 2 < r.top - 8 || y - hh / 2 > r.bottom + 10 ) continue;
+			y = Math.round( r.top < H / 2 ? r.bottom + 10 + hh / 2 : r.top - 8 - hh / 2 );
+
+		}
+
 		e.style.transform = `translate3d(${ x }px,${ y }px,0)`;
 		e.firstChild.style.transform = `rotate(${ deg }deg)`;
-		if ( far !== st.far ) e.lastChild.textContent = st.far = far;
 		e.classList.toggle( 'seen', !! m.on );
-		e.classList.toggle( 'flip', x > W - 80 );
+		e.classList.toggle( 'flip', flip );
 		e.classList.add( 'in' );
 
 	}
@@ -914,24 +992,45 @@ export class UI {
 
 	}
 
-	/** Which key does what; shown once, when the player first gets control. */
-	_controls() {
+	/** Which key does what; the game asks for it whenever the player gets the walk back. */
+	controls() {
 
-		this._hinted = true;
+		this._dropKeys?.();
+		if ( ! settings.hints ) return;
 		const key = ( ...caps ) => h( 'span.caps', null, caps.map( c => h( 'kbd', null, typeof c === 'string' ? c : tx( c.k ) ) ) );
 		const row = ( cap, what ) => h( 'li', null, cap, tx( what ) );
 		const list = {
-			kb: [ row( key( 'W', 'A', 'S', 'D' ), 'hint.walk' ), row( key( { k: 'hint.drag' } ), 'hint.look' ), row( key( 'Shift' ), 'hint.run' ), row( key( 'E' ), 'hint.act' ), row( key( 'Q' ), 'hint.umbrella' ), row( key( 'Tab' ), 'hint.memo' ), row( key( 'P' ), 'hint.photo' ) ],
-			pad: [ row( key( 'L' ), 'hint.walk' ), row( key( 'R' ), 'hint.look' ), row( key( 'RB' ), 'hint.run' ), row( key( 'A' ), 'hint.act' ), row( key( 'X' ), 'hint.umbrella' ), row( key( 'Y' ), 'hint.photo' ) ],
+			kb: [ row( key( 'W', 'A', 'S', 'D' ), 'hint.walk' ), row( key( { k: 'hint.drag' } ), 'hint.look' ), row( key( 'Shift' ), 'hint.run' ), row( key( 'E' ), 'hint.act' ), row( key( 'Q' ), 'hint.umbrella' ), row( key( 'Tab' ), 'hint.memo' ), row( key( 'P' ), 'hint.photo' ), row( key( 'Esc' ), 'hint.pause' ) ],
+			pad: [ row( key( 'L' ), 'hint.walk' ), row( key( 'R' ), 'hint.look' ), row( key( 'RB' ), 'hint.run' ), row( key( 'A' ), 'hint.act' ), row( key( 'X' ), 'hint.umbrella' ), row( key( 'Y' ), 'hint.photo' ), row( key( 'Start' ), 'hint.pause' ) ],
 			touch: [ row( key( { k: 'hint.left' } ), 'hint.walk' ), row( key( { k: 'hint.right' } ), 'hint.look' ) ]
 		};
 		const e = h( 'div.controls', null, Object.entries( list ).map( ( [ d, rows ] ) => h( 'ul.' + d, null, rows ) ) );
 		this.$hud.append( e );
 		reflow( e );
 		const show = on => { e.classList.toggle( 'in', on ); this.root.toggleAttribute( 'data-keys', on ); }; // speech keeps clear of the row of keys
-		setTimeout( () => show( true ), 500 );
-		setTimeout( () => show( false ), 11500 );
-		setTimeout( () => e.remove(), 12500 );
+		show( true );
+		this._keysEl = e;
+
+		// eighteen seconds of walking: time spent in a menu or a film does not count
+		let left = 18000, gone = 0;
+		const timer = setInterval( () => {
+
+			if ( this._hudOn && ! this.blocking ) left -= 250;
+			if ( left > 0 ) return;
+			clearInterval( timer );
+			show( false );
+			gone = setTimeout( () => this._dropKeys?.(), 1000 );
+
+		}, 250 );
+		this._dropKeys = () => {
+
+			clearInterval( timer );
+			clearTimeout( gone );
+			show( false );
+			e.remove();
+			this._keysEl = this._dropKeys = null;
+
+		};
 
 	}
 
@@ -1165,7 +1264,7 @@ export class UI {
 				this._snd( 'tick' );
 				finish( c.id );
 
-			} }, tx( c.label ), c.hint ? tx( c.hint, { cls: 'hint', one: true } ) : null ) ) );
+			} }, tx( c.label ), c.hint ? tx( c.hint, { cls: 'hint' } ) : null ) ) );
 
 			Object.assign( s.layer, {
 				onAct: a => {

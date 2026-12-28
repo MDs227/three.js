@@ -81,6 +81,7 @@ const SKIN_PARS = /* glsl */`
 	centroid varying vec3 vN, vWorld;
 `;
 const SWAY = /* glsl */`
+	uniform float uTuck;
 	uniform vec3 uSway;
 	uniform vec2 uFlutter;
 	uniform float uTimeV;
@@ -89,6 +90,9 @@ const SWAY = /* glsl */`
 		return loose * ( uSway + n * ( sin( a ) + sin( b ) * 0.8 ) * uFlutter.x );
 	}
 `;
+
+// In the crouch the knees press against the skirt. The skin below the cloth gives way, as a soft thing would.
+const TUCK = /* glsl */`if ( aMat < 0.5 ) transformed -= normalize( objectNormal ) * uTuck * smoothstep( 0.40, 0.47, position.y ) * step( position.y, 0.95 );`;
 
 // SKIN KNIT WOOL SOCK SHIRT SHOE SOLE SILK SHORTS BUTTON (tools/heroine/geo.py)
 const BODY_VERT = /* glsl */`
@@ -138,6 +142,7 @@ const BODY_VERT = /* glsl */`
 			else if ( m == 13 ) { vShade = vec3( 0.80, 0.82, 0.88 ); vFx.y = 0.0; }
 		#endif
 		${ SKIN_VERT }
+		${ TUCK }
 		transformed += sway( transformed, objectNormal, aFx.y );
 		vN = mat3( modelMatrix ) * objectNormal;
 		#ifndef CLERK
@@ -385,6 +390,7 @@ const LINE_VERT = /* glsl */`
 		float w = 1.0;
 		vGlow = 0.5;
 		#if LINE == 0
+			${ TUCK }
 			transformed += sway( transformed, objectNormal, aFx.y );
 			w = aFx.z; vec3 t = pow( aTint, vec3( 2.2 ) ); int m = int( aMat + 0.5 );
 			vGlow = m == 2 ? 0.25 : m == 3 ? 0.40 : 1.0;
@@ -428,7 +434,7 @@ const LINE_FRAG = /* glsl */`
 /** All materials of the figure share these uniforms by reference. */
 export function makeShared( light ) {
 
-	return { light: light.uniforms, uGain: { value: 1 }, uTime: { value: 0 }, uTimeV: { value: 0 }, uSway: { value: new THREE.Vector3() }, uFlutter: { value: new THREE.Vector2() }, uWidth: { value: 0.00125 }, uScreen: { value: new THREE.Vector4() }, uScreenDir: { value: new THREE.Vector3( 0, 0, 1 ) } };
+	return { light: light.uniforms, uGain: { value: 1 }, uTime: { value: 0 }, uTimeV: { value: 0 }, uSway: { value: new THREE.Vector3() }, uFlutter: { value: new THREE.Vector2() }, uTuck: { value: 0 }, uWidth: { value: 0.00125 }, uScreen: { value: new THREE.Vector4() }, uScreenDir: { value: new THREE.Vector3( 0, 0, 1 ) } };
 
 }
 

@@ -44,9 +44,20 @@ export const OBJECTIVES = {
 	money: { ja: '三百二十円しかない。ATMへ', zh: '身上只有 320 圓，先去 ATM', en: 'Only ¥320. Hit the ATM' },
 	pay: { ja: 'レジでお会計', zh: '到櫃台結帳', en: 'Pay at the register' },
 	out: { ja: '家に帰ろう', zh: '回家吧', en: 'Time to go home' },
-	cat: { ja: '自販機のそばで、声がする', zh: '自動販賣機旁邊，有聲音', en: 'Something\'s calling by the vending machines' },
+	cat: { ja: '自販機のそばで、声がする', zh: '自動販賣機那邊，傳來聲音', en: 'You hear something by the vending machines' },
 	home: { ja: '横断歩道を渡って、家へ', zh: '過斑馬線，回家', en: 'Over the crossing, and home' },
-	run: { ja: '走って帰ろう', zh: '跑回家吧', en: 'Run home' }
+	run: { ja: '走って帰ろう', zh: '跑回家吧', en: 'Run home' },
+	free: { ja: '雨の町を、もうすこし', zh: '在雨中的小鎮，再走一會兒', en: 'Stay out in the rain a little longer' }
+};
+
+// what the marker on the way is pointing at
+export const PLACES = {
+	mart: { ja: 'ツキマート', zh: '超商', en: 'Tsuki Mart' },
+	atm: { ja: 'ATM', zh: 'ATM', en: 'ATM' },
+	register: { ja: 'レジ', zh: '櫃台', en: 'Register' },
+	exit: { ja: '出口', zh: '出口', en: 'Exit' },
+	vending: { ja: '自動販売機', zh: '自動販賣機', en: 'Vending machine' },
+	home: { ja: '家', zh: '家', en: 'Home' }
 };
 
 export const CLERK = {
@@ -73,8 +84,8 @@ export const CAT = {
 		pet: { label: { ja: 'なでる', zh: '摸摸牠', en: 'Pet it' } },
 		feed: { label: { ja: 'ねこ缶をあける', zh: '開貓罐頭', en: 'Open the cat food' } },
 		leave: { label: { ja: 'そっとしておく', zh: '不打擾牠', en: 'Let it be' } },
-		umbrella: { label: { ja: '傘を置いていく', zh: '把傘留給牠', en: 'Leave the umbrella' }, hint: { ja: '走って帰ればいい', zh: '跑回去就好', en: 'I can just run home' } },
-		together: { label: { ja: 'いっしょに帰る', zh: '一起回家', en: 'Take it home' }, hint: { ja: '傘を、すこし傾けて', zh: '把傘斜過去一點', en: 'Tilt the umbrella a little' } },
+		umbrella: { label: { ja: '傘を置いていく', zh: '把傘留給牠', en: 'Leave the umbrella' }, hint: { ja: '走って帰ればいい', zh: '用跑的回家就好', en: 'I can just run home' } },
+		together: { label: { ja: 'いっしょに帰る', zh: '一起回家', en: 'Take it home' }, hint: { ja: '傘を、すこし傾けて', zh: '傘往牠那邊斜一點', en: 'Tilt the umbrella a little' } },
 		later: { label: { ja: 'また明日', zh: '明天見', en: 'See you tomorrow' } }
 	}
 };
@@ -128,18 +139,18 @@ export const MAGAZINE = {
 
 export const ENDINGS = {
 	plain: {
-		title: { ja: 'おつかい、おしまい', zh: '跑腿，完成', en: 'Errand Done' },
-		text: { ja: 'プリンは、ちゃんととろけた。\n湊は二口で食べた。', zh: '布丁真的入口即化。\n湊兩口就吃完了。', en: 'The pudding really did melt.\nMinato finished it in two bites.' },
+		title: { ja: 'おつかい、おしまい', zh: '跑腿完成', en: 'Errand Done' },
+		text: { ja: 'プリンは、ちゃんととろけた。\n湊は二口で食べた。', zh: '布丁真的入口即化。\n弟弟兩口就吃完了。', en: 'The pudding really did melt.\nMinato finished it in two bites.' },
 		note: { ja: '猫の声が、すこし気になる', zh: '有點在意那聲貓叫', en: 'I keep thinking about that mew' }
 	},
 	umbrella: {
 		title: { ja: '雨やどり', zh: '躲雨', en: 'Shelter' },
-		text: { ja: 'ずぶぬれで帰ったら、湊に笑われた。\n次の朝、傘は傘立てに戻っていた。\n柄に、小さな足あとをつけて。', zh: '渾身濕透回到家，被湊笑了。\n隔天早上，傘回到了傘架上。\n握把上，有小小的腳印。', en: 'I got home drenched. Minato laughed at me.\nBy morning, the umbrella was back in the stand\nwith a little paw print on the handle.' },
+		text: { ja: 'ずぶぬれで帰ったら、湊に笑われた。\n次の朝、傘は傘立てに戻っていた。\n柄に、小さな足あとをつけて。', zh: '渾身濕透回到家，被弟弟笑了。\n隔天早上，傘回到了傘架上。\n握把上，有小小的腳印。', en: 'I got home drenched. Minato laughed at me.\nBy morning, the umbrella was back in the stand\nwith a little paw print on the handle.' },
 		note: { ja: '傘は、また買えばいい', zh: '傘再買就有了', en: 'I can always get another umbrella' }
 	},
 	together: {
 		title: { ja: 'ふたりぶんの傘', zh: '兩人份的傘', en: 'An Umbrella for Two' },
-		text: { ja: '傘を、猫のほうへすこし傾けた。\n名前は、湊が決めた。\n「プリン」。', zh: '傘往貓那邊斜了一點。\n名字是湊取的。\n「布丁」。', en: 'I tilted the umbrella toward the cat.\nMinato picked the name.\n"Pudding."' },
+		text: { ja: '傘を、猫のほうへすこし傾けた。\n名前は、湊が決めた。\n「プリン」。', zh: '傘往貓那邊斜了一點。\n名字是弟弟取的。\n「布丁」。', en: 'I tilted the umbrella toward the cat.\nMinato picked the name.\n"Pudding."' },
 		note: { ja: '右肩だけ、濡れた', zh: '只有右肩濕了', en: 'Only my right shoulder got wet' }
 	}
 };
@@ -160,7 +171,7 @@ export const STAMPS = [
 
 // what the prompt says next to a thing
 // sub: the verb on the tag; act: its short form for the round button on a phone
-const LOOK_AT = { sub: { ja: 'みる', zh: '看看', en: 'Look' }, act: { ja: 'みる', zh: '看看', en: 'Look' } };
+const LOOK_AT = { sub: { ja: 'みる', zh: '看看', en: 'Check' }, act: { ja: 'みる', zh: '看看', en: 'Check' } };
 const BUY_DRINK = { sub: { ja: '飲みものを買う', zh: '買飲料', en: 'Buy a drink' }, act: { ja: '買う', zh: '購買', en: 'Buy' } };
 
 export const PROMPT = {

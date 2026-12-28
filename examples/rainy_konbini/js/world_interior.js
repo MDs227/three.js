@@ -617,7 +617,7 @@ function catTinInto( k, X, x, y, z, ry ) {
 
 }
 
-/** The tin the cat gets. Loose mesh so it can be picked up; open: the lid is bent back and the food shows. */
+/** The tin the cat gets. Loose mesh so it can be picked up; open: the lid is off and the food shows. */
 export function catTin( X, open = false ) {
 
 	const g = new THREE.Group(), B = new Batcher(), add = ( geo, mat, col ) => B.add( geo, mat, null, col );
@@ -630,7 +630,6 @@ export function catTin( X, open = false ) {
 		add( new THREE.TorusGeometry( TIN_R - 0.0008, 0.0013, 5, 28 ).rotateX( Math.PI / 2 ).translate( 0, TIN_H, 0 ), X.metal, 0xd9bd66 );
 		add( new THREE.CylinderGeometry( TIN_R * 0.93, TIN_R * 0.93, 0.001, 24 ).translate( 0, TIN_H + 0.0002, 0 ), X.paint, 0x8a5a44 );
 		for ( let i = 0; i < 11; i ++ ) { const a = i * 2.4, d = TIN_R * 0.78 * Math.sqrt( i / 11 ), e = 0.0085 + 0.003 * Math.sin( i * 5.1 ); add( new THREE.IcosahedronGeometry( e, 1 ).scale( 1.25, 0.55, 0.9 ).rotateY( i * 1.7 ).translate( Math.cos( a ) * d, TIN_H + 0.001, Math.sin( a ) * d ), X.paint, [ 0xa06a50, 0x94604a, 0xad7a5c ][ i % 3 ] ); }
-		add( new THREE.CylinderGeometry( TIN_R * 0.93, TIN_R * 0.93, 0.0008, 24 ).translate( TIN_R * 0.93, 0, 0 ).rotateZ( 1.95 ).translate( - TIN_R * 0.95, TIN_H, 0 ), X.metal, 0xd8cfae );
 		B.build( g, 'tin' );
 		return g;
 

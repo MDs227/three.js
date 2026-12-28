@@ -1034,7 +1034,7 @@ export class Heroine {
 		_s.set( 0, hs, 0, hc );
 		const put = ( o, b ) => { _q.multiplyQuaternions( _s, b.w ); o.q[ 0 ] = _q.x; o.q[ 1 ] = _q.y; o.q[ 2 ] = _q.z; o.q[ 3 ] = _q.w; _a.copy( b.p ).applyQuaternion( _s ); o.p[ 0 ] = _a.x; o.p[ 1 ] = _a.y; o.p[ 2 ] = _a.z; };
 		const pt = ( o, p ) => { _a.copy( p ).applyQuaternion( _s ); o[ 0 ] = _a.x; o[ 1 ] = _a.y; o[ 2 ] = _a.z; };
-		const C = this.body; if ( this.skirt ) this.skirt.sit = this.O.crouch; put( C.frames[ 0 ], B.upperChest ); put( C.frames[ 1 ], B.spine ); put( C.head, B.head ); put( a.hip, B.hips );
+		const C = this.body; if ( this.skirt ) { this.skirt.sit = this.O.crouch; this.shared.uTuck.value = 0.022 * this.O.crouch; } put( C.frames[ 0 ], B.upperChest ); put( C.frames[ 1 ], B.spine ); put( C.head, B.head ); put( a.hip, B.hips );
 		SIDES.forEach( ( s, i ) => { pt( C.caps[ i ].a, B[ 'upperArm' + s ].p ); pt( C.caps[ i ].b, B[ 'lowerArm' + s ].p ); pt( C.legs[ i ].a, B[ 'upperLeg' + s ].p ); pt( C.legs[ i ].b, B[ 'lowerLeg' + s ].p ); } );
 		pt( C.caps[ 2 ].a, B.neck.p ); pt( C.caps[ 2 ].b, B.head.p );
 		if ( this._simReset ) { this._simReset = false; this._simP = V().set( x, y, z ); this._vel.set( 0, 0, 0 ); this._cold = true; this.hair.reset( C, a.yq ); this.skirt?.reset( a.hip, C.legs ); this._ucP = null; }
