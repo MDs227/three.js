@@ -13,6 +13,14 @@ const wornPaint = s => {
 
 };
 
+// wrappers under lamps this close look pale to a camera: more ink on them
+const INK = s => {
+
+	s.fragmentShader = s.fragmentShader.replace( '#include <map_fragment>', `#include <map_fragment>
+		diffuseColor.rgb = pow( max( mix( vec3( dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), diffuseColor.rgb, 1.28 ), 0.0 ), vec3( 1.14 ) );` );
+
+};
+
 const BIKE = [ 'paint', 'metal', 'chrome', 'rubber' ]; // what may dissolve before the camera outside
 
 export function makeMaterials( T, A, gi, U ) {
@@ -67,7 +75,7 @@ export function makeMaterials( T, A, gi, U ) {
 		floor: tiled( std( 'in', 'floor', { map: T.floor, roughness: 0.3 }, { mode: 'floor', spec: 0, see: false } ), 1.2 ),
 		ceil: tiled( std( 'in', 'ceil', { map: T.ceil, roughness: 0.95 }, { mode: 'ceil', spec: 0, see: false } ), 0.9 ),
 		wood: tiled( std( 'in', 'wood', { map: T.wood, roughness: 0.4 } ), 1 ),
-		product: std( 'in', 'product', { map: A.products, roughness: 0.34 }, { spec: 0.7 } ),
+		product: std( 'in', 'product', { map: A.products, roughness: 0.34 }, { spec: 0.7 }, INK ),
 		mags: std( 'in', 'mags', { map: A.mags, roughness: 0.3 }, { spec: 0.7 } ),
 		decal: std( 'in', 'decal', { map: A.signs, roughness: 0.4, transparent: true, depthWrite: false } )
 	} );

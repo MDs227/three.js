@@ -25,8 +25,15 @@ const f = v => {
 const v3 = a => `vec3( ${ a.map( f ).join( ', ' ) } )`;
 const size = m => m.hi.map( ( h, i ) => h - m.lo[ i ] );
 const cells = m => size( m ).map( ( s, i ) => s / m.n[ i ] );
-// the strip lamps under the shelves of the open chiller are too small for the grid of the volume: what stands in there gets their light on top
-const CASE = { x: [ - 7.86, - 6.88 ], y: [ 0.4, 1.98 ], z: [ - 10.42, - 2.0 ] };
+// the strip lamps of the open chiller are too small for the grid of the volume, and so is the dark between its shelves:
+// what stands in there gets both on top
+const CASE = { x: [ - 7.86, - 6.88 ], y: [ 0.39, 2.0 ], z: [ - 10.42, - 2.0 ] };
+/** its shelves, [ height, depth ]: close together for small things, wider for boxes on top of each other ( from z to z ) */
+export const SHELVES = {
+	near: [ [ 0.42, 0.95 ], [ 0.84, 0.66 ], [ 1.06, 0.60 ], [ 1.28, 0.54 ], [ 1.50, 0.48 ], [ 1.72, 0.42 ] ],
+	wide: [ [ 0.42, 0.95 ], [ 0.84, 0.66 ], [ 1.13, 0.58 ], [ 1.41, 0.51 ], [ 1.69, 0.44 ] ], wideZ: [ - 8.6, - 6.8 ]
+};
+const shelf = list => list.map( ( [ y, d ], i ) => `if ( P.y > ${ f( y - 0.007 ) } ) s = vec3( ${ f( y ) }, ${ f( i + 1 < list.length ? list[ i + 1 ][ 0 ] : CASE.y[ 1 ] ) }, ${ f( d - 0.03 ) } );` ).join( ' ' );
 const inside = b => Object.entries( b ).map( ( [ k, [ lo, hi ] ] ) => `P.${ k } > ${ f( lo ) } && P.${ k } < ${ f( hi ) }` ).join( ' && ' );
 const mapUv = m => `( xz - vec2( ${ f( m.x[ 0 ] ) }, ${ f( m.z[ 0 ] ) } ) ) * vec2( ${ f( 1 / ( m.x[ 1 ] - m.x[ 0 ] ) ) }, ${ f( 1 / ( m.z[ 1 ] - m.z[ 0 ] ) ) } )`;
 
@@ -91,7 +98,12 @@ export const giChunk = /* glsl */`
 
 	vec3 giCase( const in vec3 P, const in vec3 N ) {
 
-		return ${ inside( CASE ) } ? 1.0 + vec3( 0.40, 0.46, 0.52 ) * smoothstep( ${ f( CASE.x[ 0 ] - 0.25 ) }, ${ f( CASE.x[ 0 ] + 0.6 ) }, P.x ) * ( 0.4 + 0.6 * max( N.x, N.y ) ) : vec3( 1.0 );
+		if ( ! ( ${ inside( CASE ) } ) ) return vec3( 1.0 );
+		vec3 s = vec3( 0.4, 0.84, 0.92 ); // the shelf under P: its height, the height of the next one, its depth
+		if ( P.z > ${ f( SHELVES.wideZ[ 0 ] ) } && P.z < ${ f( SHELVES.wideZ[ 1 ] ) } ) { ${ shelf( SHELVES.wide ) } } else { ${ shelf( SHELVES.near ) } }
+		float up = clamp( ( P.y - s.x ) / ( s.y - s.x ), 0.0, 1.0 ), deep = clamp( 1.0 - ( P.x - ${ f( CASE.x[ 0 ] + 0.03 ) } ) / s.z, 0.0, 1.0 );
+		vec3 lamp = 1.0 + vec3( 0.40, 0.46, 0.52 ) * smoothstep( ${ f( CASE.x[ 0 ] - 0.25 ) }, ${ f( CASE.x[ 0 ] + 0.6 ) }, P.x ) * ( 0.4 + 0.6 * max( N.x, N.y ) );
+		return lamp * ( 1.0 - deep * ( 0.42 + 0.36 * up * up ) );
 
 	}
 

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Batcher, M, rng } from './world_util.js';
 import { V, C, signInfo } from './world_kit.js';
 import { ProductBatch, productShape, productMesh } from './products.js';
+import { SHELVES } from './gi.js';
 import { stand, priceTag, magazineRack, till, cupStack, oden, steamer, hotCase, coinBox, atm, copier, tobaccoRack, coffeeMachine, basketStack } from './world_machines.js';
 
 export const CEIL = 2.99;
@@ -308,17 +309,16 @@ export function buildInterior( ctx ) {
 
 		}
 
-		// height and depth of the shelves: close together for small things, wider for boxes on top of each other
-		const NEAR = [ [ 0.42, 0.95 ], [ 0.84, 0.66 ], [ 1.06, 0.60 ], [ 1.28, 0.54 ], [ 1.50, 0.48 ], [ 1.72, 0.42 ] ], WIDE = [ [ 0.42, 0.95 ], [ 0.84, 0.66 ], [ 1.13, 0.58 ], [ 1.41, 0.51 ], [ 1.69, 0.44 ] ];
+		const { near: NEAR, wide: WIDE, wideZ } = SHELVES;
 		const sections = [
-			[ - 10.4, - 8.6, 'hd_sweets', NEAR, [ [ 'pudding', 'parfait' ], [ 'choux', 'rollcake' ], [ 'parfait', 'pudding' ], [ 'rollcake', 'choux' ], [ 'pudding', 'parfait' ], [ 'salad' ] ] ],
-			[ - 8.6, - 6.8, 'hd_bento', WIDE, [ [ 'bento_karaage', 'bento_hamburg' ], [ 'bento_sake', 'bento_karaage' ], [ 'soba', 'bento_hamburg' ], [ 'bento_hamburg', 'bento_sake' ], [ 'salad' ] ] ],
-			[ - 6.8, - 4.4, 'hd_onigiri', NEAR, [ [ 'salad', 'soba' ], [ 'onigiri_sake', 'onigiri_ume', 'onigiri_kombu' ], [ 'onigiri_tuna', 'onigiri_sake', 'onigiri_kombu' ], [ 'onigiri_ume', 'onigiri_tuna', 'onigiri_sake' ], [ 'onigiri_kombu', 'onigiri_sake', 'onigiri_tuna' ], [ 'onigiri_tuna', 'onigiri_ume' ] ] ],
+			[ - 10.4, wideZ[ 0 ], 'hd_sweets', NEAR, [ [ 'pudding', 'parfait' ], [ 'choux', 'rollcake' ], [ 'parfait', 'pudding' ], [ 'rollcake', 'choux' ], [ 'pudding', 'parfait' ], [ 'salad' ] ] ],
+			[ wideZ[ 0 ], wideZ[ 1 ], 'hd_bento', WIDE, [ [ 'bento_karaage', 'bento_hamburg' ], [ 'bento_sake', 'bento_karaage' ], [ 'soba', 'bento_hamburg' ], [ 'bento_hamburg', 'bento_sake' ], [ 'salad' ] ] ],
+			[ wideZ[ 1 ], - 4.4, 'hd_onigiri', NEAR, [ [ 'salad', 'soba' ], [ 'onigiri_sake', 'onigiri_ume', 'onigiri_kombu' ], [ 'onigiri_tuna', 'onigiri_sake', 'onigiri_kombu' ], [ 'onigiri_ume', 'onigiri_tuna', 'onigiri_sake' ], [ 'onigiri_kombu', 'onigiri_sake', 'onigiri_tuna' ], [ 'onigiri_tuna', 'onigiri_ume' ] ] ],
 			[ - 4.4, - 2.0, 'hd_sand', NEAR, [ [ 'bento_sake', 'soba' ], [ 'sand_egg', 'sand_ham' ], [ 'sand_fruit', 'sand_egg', 'sand_ham' ], [ 'sand_ham', 'sand_fruit' ], [ 'sand_egg', 'sand_ham' ], [ 'sand_fruit', 'sand_egg' ] ] ]
 		];
 		for ( const [ a, b, head, SH, goods ] of sections ) {
 
-			if ( b < - 2.1 ) k.bx( X.metal, STEEL, xb, xf - 0.4, 0.4, 1.98, b - 0.006, b + 0.006 );
+			if ( b < - 2.1 ) k.bx( X.paint, 0xe4e7e6, xb, xf - 0.4, 0.4, 1.98, b - 0.006, b + 0.006 );
 			k.sign( L.sign, head, xf - 0.055, 2.11, ( a + b ) / 2, Math.PI / 2, { w: b - a - 0.02, h: ( b - a - 0.02 ) * 0.09, col: hdr( 1.12, 1.08, 1.0 ) } );
 			SH.forEach( ( [ y, d ], i ) => {
 
