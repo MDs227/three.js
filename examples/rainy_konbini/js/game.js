@@ -582,11 +582,11 @@ export class Game {
 		sound.umbrella( true );
 		await this.wait( 1.7 ); this._alive( n );
 		// the cat alone in the rain; it comes down over it; only then she is in the picture again, without
-		rig.shot( { pos: at( 1.02, 0.35, 0.00 ), look: at( 0.00, 0.255, 0.075 ), fov: 33, to: { pos: at( 1.66, 0.41, - 0.23 ), look: at( 0.05, 0.36, 0.29 ), fov: 42 }, time: 3.9, ease: 'inout' } );
+		rig.shot( { pos: at( 1.02, 0.35, 0.00 ), look: at( 0.00, 0.255, 0.075 ), fov: 33, to: { pos: at( 1.66, 0.41, - 0.23 ), look: at( 0.05, 0.36, 0.29 - 0.12 * rig.portrait ), fov: 42 }, time: 3.9, ease: 'inout' } );
 		this.dof = { focus: 1.0, strength: 1.0 };
 		const u = this.freeUmbrella = girl.leaveUmbrella();
 		stage.scene.add( u );
-		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x - 0.19, 0.30, s.z + 0.16 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.98, - 0.10, 0.16, 'YXZ' ) ); // the shaft behind it, as this camera sees it
+		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x - 0.19, 0.30, s.z - 0.02 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.98, - 0.10, 0.16, 'YXZ' ) ); // the shaft passes behind its ears, as this camera sees it
 		await this.over( 1.7, k => { const e = ease( k ); u.position.lerpVectors( p0, p1, e ); u.position.y += Math.sin( Math.PI * e ) * 0.10; u.quaternion.slerpQuaternions( q0, q1, e ); this.dof.focus = 1.0 + 0.3 * e; } );
 		this._alive( n );
 		this.forceOpen = false; player.want = false;

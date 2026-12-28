@@ -46,12 +46,12 @@ export function buildStreet( ctx ) {
 	g.sign( X.road, 'rd_tomare', 9.4, 0.005, 19.3, 0, { rx: - Math.PI / 2, rz: Math.PI / 2 } );
 	for ( const [ x, z ] of [ [ - 9.6, 15.2 ], [ 12.6, 18.7 ], [ 6.4, 6.4 ], [ - 22, 18.4 ], [ - 1.6, 7.4 ] ] ) g.sign( X.road, 'rd_manhole', x, 0.006, z, 0, { rx: - Math.PI / 2, rz: x } );
 
-	// gratings: slots drawn as geometry, they glint
+	// gratings: slots drawn as geometry. Rough bars: smooth ones mirror the shop and look like a dashed white line
 	const grate = ( x, z, w, d ) => {
 
 		g.flat( X.rubber, 0x0b0c0e, x - w / 2, x + w / 2, z - d / 2, z + d / 2, 0.005 );
 		const n = Math.round( w / 0.07 );
-		for ( let i = 0; i <= n; i ++ ) s.bx( X.metal, 0x5b6167, x - w / 2 + i * w / n - 0.009, x - w / 2 + i * w / n + 0.009, 0, 0.012, z - d / 2, z + d / 2 );
+		for ( let i = 0; i <= n; i ++ ) s.bx( X.rubber, 0x3a4046, x - w / 2 + i * w / n - 0.009, x - w / 2 + i * w / n + 0.009, 0, 0.012, z - d / 2, z + d / 2 );
 
 	};
 

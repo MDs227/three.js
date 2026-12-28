@@ -1,8 +1,11 @@
 // Records the trailer: the game itself acts, frame by frame, and every sound it asks for is written down with its time.
 //
-//   node tools/trailer/record.mjs <url of index.html> <out dir> [--probe] [--only name,name] [--size 1280x720] [--fps 24]
+//   node tools/trailer/record.mjs <url of index.html> <out dir> [--probe] [--only name,name] [--size 1280x720] [--scale 2] [--fps 24]
 //
-// out: f_00001.jpg ..., track.json ( sound calls and listener per frame ), cuts.json. --probe keeps every 12th picture only.
+// out: f_00001.jpg ..., track.json ( sound calls and listener per frame ). --probe keeps every 12th picture only.
+// --scale 2 draws with twice as many pixels each way, as on a fine screen, and saves them scaled down.
+// --only leaves shots out, but keeps the numbers that the pictures have in the whole film: a long recording can be done in parts
+// ( opening,shoes,phone / run / ... / cat,give,home: these three follow from each other ). Its sounds go to track_<first shot>.json.
 // Then: tools/trailer/mix.mjs renders the sound, tools/trailer/cut.mjs puts both together.
 
 import { createRequire } from 'node:module';
@@ -12,7 +15,7 @@ import path from 'node:path';
 const find = name => { for ( const d of [ process.cwd(), '/opt/node-tools' ] ) try { return createRequire( path.join( d, 'x.js' ) )( name ); } catch ( e ) { if ( e.code !== 'MODULE_NOT_FOUND' ) throw e; } throw new Error( name + ' not found' ); };
 const { chromium } = find( 'playwright' );
 const [ , , url, out, ...rest ] = process.argv, arg = ( n, d ) => { const i = rest.indexOf( '--' + n ); return i < 0 ? d : rest[ i + 1 ]; };
-const probe = rest.includes( '--probe' ), fps = + arg( 'fps', 24 ), [ W, H ] = arg( 'size', '1280x720' ).split( 'x' ).map( Number ), only = arg( 'only', '' ).split( ',' ).filter( Boolean );
+const probe = rest.includes( '--probe' ), fps = + arg( 'fps', 24 ), scale = + arg( 'scale', 1 ), [ W, H ] = arg( 'size', '1280x720' ).split( 'x' ).map( Number ), only = arg( 'only', '' ).split( ',' ).filter( Boolean );
 
 // each shot: [ name, seconds, what happens before, seconds that pass unseen ]. The functions run in the page
 const SHOTS = [
@@ -40,7 +43,7 @@ const SHOTS = [
 
 await mkdir( out, { recursive: true } );
 const b = await chromium.launch( { args: [ '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist' ] } );
-const page = await ( await b.newContext( { viewport: { width: W, height: H }, locale: 'zh-TW' } ) ).newPage();
+const page = await ( await b.newContext( { viewport: { width: W, height: H }, deviceScaleFactor: scale, locale: 'zh-TW' } ) ).newPage();
 page.on( 'pageerror', e => console.log( 'pageerror', e.message ) );
 page.on( 'console', m => { if ( m.type() === 'error' ) console.log( m.text().slice( 0, 200 ) ); } );
 await page.goto( url + '?mute&q=high' );
@@ -63,23 +66,24 @@ await page.evaluate( async () => {
 	for ( const n of names ) S[ n ] = ( ...a ) => { if ( n === 'update' ) T.env = JSON.parse( JSON.stringify( a[ 1 ] || {} ) ); else T.log.push( [ T.on ? T.frame : - 1, n, JSON.parse( JSON.stringify( a ) ) ] ); };
 	T.step = async dt => { g.tick( dt ); for ( let i = T.waits.length; i --; ) if ( T.waits[ i ][ 0 ] <= g.clock ) T.waits.splice( i, 1 )[ 0 ][ 1 ](); await T.sleep( 0 ); };
 	T.pass = async ( s, dt ) => { for ( let t = 0; t < s; t += dt ) await T.step( dt ); };
-	T.shoot = async ( dt, keep ) => { await T.step( dt ); if ( ! keep ) return null; live = true; g.draw(); live = false; return document.querySelector( 'canvas.view' ).toDataURL( 'image/jpeg', 0.95 ); };
+	T.shoot = async ( dt, keep ) => { await T.step( dt ); if ( ! keep ) return null; live = true; g.draw(); live = false; const view = document.querySelector( 'canvas.view' ); if ( devicePixelRatio === 1 ) return view.toDataURL( 'image/jpeg', 0.95 ); small.drawImage( view, 0, 0, innerWidth, innerHeight ); return small.canvas.toDataURL( 'image/jpeg', 0.95 ); };
+	const small = Object.assign( document.createElement( 'canvas' ), { width: innerWidth, height: innerHeight } ).getContext( '2d' ); small.imageSmoothingQuality = 'high';
 
 } );
 
 let n = 0; const cuts = [], env = [], t0 = Date.now();
 for ( const [ name, seconds, setup, skip ] of SHOTS ) {
 
-	const use = ! only.length || only.includes( name );
-	if ( ! use && ! [ 'opening', 'shoes', 'phone' ].includes( name ) ) continue;
+	const use = ! only.length || only.includes( name ), count = Math.round( seconds * fps );
+	if ( ! use && ! [ 'opening', 'shoes', 'phone' ].includes( name ) ) { n += count; continue; }
+
 	await page.evaluate( () => { T.on = false; } );
 	if ( setup ) await page.evaluate( `( ${ setup } )()` );
 	await page.evaluate( ( [ s, dt ] ) => T.pass( s, dt ), [ skip, 1 / fps ] );
-	const count = Math.round( seconds * fps );
 	if ( use ) cuts.push( [ name, n, count ] );
 	for ( let i = 0; i < count; i ++ ) {
 
-		if ( use ) n ++;
+		n ++;
 		const keep = use && ( ! probe || i % 12 === 6 );
 		const data = await page.evaluate( ( [ f, dt, keep, on ] ) => { T.frame = f; T.on = on; return T.shoot( dt, keep ).then( d => [ d, T.env ] ); }, [ n, 1 / fps, keep, use ] );
 		if ( use ) env.push( data[ 1 ] );
@@ -92,5 +96,5 @@ for ( const [ name, seconds, setup, skip ] of SHOTS ) {
 }
 
 const log = await page.evaluate( () => T.log );
-await writeFile( path.join( out, 'track.json' ), JSON.stringify( { fps, frames: n, cuts, env, log: log.filter( e => e[ 0 ] >= 0 ) } ) );
+await writeFile( path.join( out, only.length ? `track_${ only[ 0 ] }.json` : 'track.json' ), JSON.stringify( { fps, frames: n, cuts, env, log: log.filter( e => e[ 0 ] >= 0 ) } ) );
 await b.close();

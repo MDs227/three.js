@@ -1,6 +1,8 @@
 // Puts the trailer together: pictures of record.mjs, sound of mix.mjs, and the lines in between, set in type here.
 //
-//   node tools/trailer/cut.mjs <picture dir with track.json> <mix.wav> <fontsource dir> <out.mp4> [--ffmpeg path]
+//   node tools/trailer/cut.mjs <picture dir with track.json> <mix.wav> <fontsource dir> <out.mp4> [--rate 4300k | --crf 18]
+//
+// --rate: two passes to a given size ( kbit/s × 49.5 s / 8 ), so that the calm shots pay for the running ones; --crf: one pass at a given quality.
 //
 // Fonts: Shippori Mincho B1, Noto Sans TC ( both OFL ). The lettering of the title comes from index.html.
 
@@ -30,11 +32,12 @@ const style = `
 	* { margin: 0; box-sizing: border-box } html, body { background: transparent } body { width: 1920px; height: 1080px; position: relative; color: #f5f1e6; overflow: hidden }
 	.l { position: absolute; left: 0; right: 0; bottom: 92px; text-align: center; font: 500 46px/1.4 'Shippori Mincho B1'; letter-spacing: .12em; text-shadow: 0 0 18px rgba(5,9,16,.75), 0 1px 5px rgba(5,9,16,.8) }
 	.l small { display: block; margin-top: 10px; font: 400 25px/1.4 'Noto Sans TC'; letter-spacing: .1em; opacity: .88 }
+	.foot { position: absolute; left: 0; right: 0; bottom: 0; height: 420px; background: linear-gradient(0deg, rgba(7,12,20,.62), rgba(7,12,20,.50) 24%, rgba(7,12,20,.24) 56%, rgba(7,12,20,0)) } /* a line must also be read on a white floor */
 	.scrim { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7,12,20,.72), rgba(7,12,20,.44) 24%, rgba(7,12,20,0) 46%) }
 	svg { position: absolute; left: 128px; top: 116px; height: 640px; fill: #f5f1e6; overflow: visible } svg .r { display: none }
 	svg .wet { fill: #e6c375 } svg .wet path:nth-child(1) { opacity: .85 } svg .wet path:nth-child(2) { opacity: .6 } svg .wet path:nth-child(3) { opacity: .4 } svg .wet path:nth-child(4) { opacity: .24 }
 	.t { position: absolute; left: 132px; bottom: 126px; font: 500 34px/1.5 'Shippori Mincho B1'; letter-spacing: .1em; text-shadow: 0 0 14px rgba(5,9,16,.8) } .t small { display: block; font: 400 23px/1.6 'Noto Sans TC'; letter-spacing: .08em; opacity: .85 }`;
-const cards = [ ...LINES.map( ( [ , , ja, zh ] ) => `<p class="l">${ ja }<small lang="zh-Hant">${ zh }</small></p>` ), `<div class="scrim"></div>${ logo }<p class="t">ブラウザで歩く、雨の夜の短い話。<small lang="zh-Hant">在瀏覽器裡，走一段雨夜。</small></p>` ];
+const cards = [ ...LINES.map( ( [ , , ja, zh ] ) => `<div class="foot"></div><p class="l">${ ja }<small lang="zh-Hant">${ zh }</small></p>` ), `<div class="scrim"></div>${ logo }<p class="t">ブラウザで歩く、雨の夜の短い話。<small lang="zh-Hant">在瀏覽器裡，走一段雨夜。</small></p>` ];
 
 const probe = spawnSync( 'ffprobe', [ '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', path.join( dir, 'f_00001.jpg' ) ] ).stdout.toString().trim().split( ',' ).map( Number );
 const [ W, H ] = probe, TYPES = { '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff' };
@@ -67,7 +70,14 @@ times.forEach( ( [ s, e, d ], i ) => {
 // one gain for the whole track, so that quiet places stay quiet; the limiter only touches the few loudest drops
 const heard = spawnSync( 'ffmpeg', [ '-hide_banner', '-i', wav, '-af', 'loudnorm=print_format=json', '-f', 'null', '-' ] ).stderr.toString(), gain = - 17 - Number( heard.match( /"input_i" : "([-.\d]+)"/ )[ 1 ] );
 graph += `[v${ times.length }]fade=t=out:st=${ ( total - 1.6 ).toFixed( 3 ) }:d=1.5,format=yuv420p[v];[1:a]volume=${ gain.toFixed( 2 ) }dB,aresample=192000,alimiter=limit=0.75:attack=2:release=60:level=false,aresample=48000,afade=t=in:st=0:d=0.6,afade=t=out:st=${ ( total - 1.7 ).toFixed( 3 ) }:d=1.6[a]`;
-args.push( '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-t', total, '-c:v', 'libx264', '-preset', 'slow', '-crf', 18, '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k', out );
-const run = spawnSync( 'ffmpeg', args.map( String ), { stdio: [ 'ignore', 'inherit', 'inherit' ] } );
-if ( run.status ) process.exit( run.status );
+const opt = name => rest.includes( '--' + name ) ? rest[ rest.indexOf( '--' + name ) + 1 ] : null, rate = opt( 'rate' );
+args.push( '-filter_complex', graph, '-map', '[v]', '-map', '[a]', '-t', total, '-c:v', 'libx264', '-preset', 'slower', '-aq-mode', 3, '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709' );
+const log = [ '-passlogfile', path.join( tmp, 'pass' ) ], sound = [ '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out ];
+for ( const last of rate ? [ [ '-b:v', rate, '-pass', 1, ...log, '-c:a', 'pcm_s16le', '-f', 'null', '-' ], [ '-b:v', rate, '-pass', 2, ...log, ...sound ] ] : [ [ '-crf', opt( 'crf' ) || 18, ...sound ] ] ) {
+
+	const run = spawnSync( 'ffmpeg', [ ...args, ...last ].map( String ), { stdio: [ 'ignore', 'inherit', 'inherit' ] } );
+	if ( run.status ) process.exit( run.status );
+
+}
+
 console.log( out, W + 'x' + H, total.toFixed( 2 ) + ' s' );

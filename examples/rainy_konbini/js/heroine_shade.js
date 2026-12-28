@@ -415,6 +415,10 @@ const LINE_VERT = /* glsl */`
 		float px = min( d * uWidth, 0.0030 ) * ( 1.0 - smoothstep( 14.0, 26.0, d ) );
 		mvPosition.xyz += nv * px * w;
 		gl_Position = projectionMatrix * mvPosition;
+		#if LINE == 1 // hair lies in layers thinner than a line: the line keeps 8 mm behind them, or both would take turns along the edge
+			vec4 back = projectionMatrix * vec4( mvPosition.xy, mvPosition.z - 0.008, 1.0 );
+			gl_Position.z = back.z / back.w * gl_Position.w;
+		#endif
 		#include <fog_vertex>
 	}
 `;

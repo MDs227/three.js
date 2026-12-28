@@ -1,4 +1,4 @@
-// From scene light to picture: HDR target, glow, film curve, grade. One composite pass writes the screen.
+// From scene light to picture: HDR target, glow, film curve, grade, then a last pass that smooths edges and adds the grain.
 import * as THREE from 'three';
 
 const VS = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4( position.xy, 0.0, 1.0 ); }';
@@ -76,8 +76,8 @@ const BLUR_OUT = /* glsl */`
 	void main() { vec4 c = vec4( 0.0 ); for ( int i = 0; i < 9; i ++ ) c += texture2D( tSrc, vUv + uTexel * 1.33333 * ( vec2( mod( float( i ), 3.0 ), floor( float( i ) / 3.0 ) ) - 1.0 ) ); gl_FragColor = c / 9.0; }`;
 
 const COMPOSITE = /* glsl */`
-	uniform sampler2D tScene, tGlow, tWide, tDepth, tNoise;
-	uniform vec2 uRes; uniform float uTime, uExposure, uGlow, uHalo, uVignette, uGrain, uLens, uFade, uSat, uContrast, uWhite, uAspect;
+	uniform sampler2D tScene, tGlow, tWide, tDepth;
+	uniform float uExposure, uGlow, uHalo, uVignette, uLens, uSat, uContrast, uWhite, uAspect;
 	uniform vec3 uLift, uCool, uWarm, uTint; uniform vec4 uDof; // focus distance, blur per dioptre, near, far
 	varying vec2 vUv;
 
@@ -126,11 +126,47 @@ const COMPOSITE = /* glsl */`
 		float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), k = smoothstep( 0.0, 0.42, sqrt( l ) );
 		c *= mix( uCool, uWarm, k );
 		c = uLift + c * ( 1.0 - uLift );
-		gl_FragColor = vec4( c, 1.0 );
-		#include <colorspace_fragment>
-		float n = texture2D( tNoise, gl_FragCoord.xy / 256.0 + vec2( fract( uTime * 7.31 ), fract( uTime * 3.77 ) ) ).b - 0.5;
-		gl_FragColor.rgb += n * uGrain * ( 1.0 - 0.55 * smoothstep( 0.2, 0.9, l ) );
-		gl_FragColor.rgb *= 1.0 - uFade;
+		c = sRGBTransferOETF( vec4( c, 1.0 ) ).rgb;
+		gl_FragColor = vec4( c, dot( c, vec3( 0.299, 0.587, 0.114 ) ) );
+	}`;
+
+// Four samples per pixel are averaged as light, before the film curve: between a dark line and a lit shop most of them end up
+// white, and the edge keeps its steps. This looks at the finished picture. It follows an edge to both of its ends, and every pixel
+// on the way borrows from the other side as much as its place between them asks for ( after FXAA by Timothy Lottes ).
+const EDGE = /* glsl */`
+	uniform sampler2D tFlat, tNoise; uniform vec2 uRes; uniform float uTime, uGrain, uFade;
+	varying vec2 vUv;
+	float lum( vec2 p ) { return textureLod( tFlat, p, 0.0 ).a; }
+	void main() {
+		vec2 px = 1.0 / uRes;
+		vec4 c = textureLod( tFlat, vUv, 0.0 );
+		float n = lum( vUv + vec2( 0.0, px.y ) ), s = lum( vUv - vec2( 0.0, px.y ) ), e = lum( vUv + vec2( px.x, 0.0 ) ), w = lum( vUv - vec2( px.x, 0.0 ) );
+		float hi = max( c.a, max( max( n, s ), max( e, w ) ) ), span = hi - min( c.a, min( min( n, s ), min( e, w ) ) );
+		if ( span > max( 0.05, hi * 0.125 ) ) {
+			float ne = lum( vUv + px ), sw = lum( vUv - px ), nw = lum( vUv + vec2( - px.x, px.y ) ), se = lum( vUv + vec2( px.x, - px.y ) );
+			bool level = 2.0 * abs( n + s - 2.0 * c.a ) + abs( ne + se - 2.0 * e ) + abs( nw + sw - 2.0 * w ) >= 2.0 * abs( e + w - 2.0 * c.a ) + abs( ne + nw - 2.0 * n ) + abs( se + sw - 2.0 * s );
+			vec2 across = level ? vec2( 0.0, px.y ) : vec2( px.x, 0.0 ), along = level ? vec2( px.x, 0.0 ) : vec2( 0.0, px.y );
+			float a = level ? n : e, b = level ? s : w, da = abs( a - c.a ), db = abs( b - c.a );
+			if ( db > da ) { across = - across; a = b; }
+			float mid = 0.5 * ( a + c.a ), end = 0.25 * max( da, db ), stride = 1.0;
+			vec2 at = vUv + across * 0.5, go = vec2( 1.0 ); // pixels to the ends of the edge
+			vec2 off = vec2( lum( at + along ), lum( at - along ) ) - mid;
+			for ( int i = 0; i < 6; i ++ ) {
+				bvec2 on = lessThan( abs( off ), vec2( end ) );
+				if ( ! any( on ) ) break;
+				stride = i < 3 ? 1.5 : i < 5 ? 3.0 : 6.0;
+				if ( on.x ) { go.x += stride; off.x = lum( at + along * go.x ) - mid; }
+				if ( on.y ) { go.y += stride; off.y = lum( at - along * go.y ) - mid; }
+			}
+			float near = min( go.x, go.y ), tip = go.x < go.y ? off.x : off.y;
+			float shift = ( c.a < mid ) != ( tip < 0.0 ) ? 0.5 - near / ( go.x + go.y ) : 0.0;
+			float dot9 = abs( ( 2.0 * ( n + s + e + w ) + ne + nw + se + sw ) / 12.0 - c.a ) / span; // a lone dot or a line thinner than a pixel
+			dot9 = smoothstep( 0.0, 1.0, dot9 );
+			c = textureLod( tFlat, vUv + across * max( shift, dot9 * dot9 * 0.5 ), 0.0 );
+		}
+		float grain = texture2D( tNoise, gl_FragCoord.xy / 256.0 + vec2( fract( uTime * 7.31 ), fract( uTime * 3.77 ) ) ).b - 0.5;
+		c.rgb += grain * uGrain * ( 1.0 - 0.55 * smoothstep( 0.2, 0.9, pow( c.a, 2.2 ) ) );
+		gl_FragColor = vec4( c.rgb * ( 1.0 - uFade ), 1.0 );
 	}`;
 
 export class Post {
@@ -149,6 +185,7 @@ export class Post {
 		this.down = mat( DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 }, uKnee: { value: 1 } } );
 		this.up = mat( UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uGain: { value: 0.8 } }, { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true } );
 		this.soft = [ 0, 1 ].map( () => new THREE.WebGLRenderTarget( 4, 4, opt ) );
+		this.flat = new THREE.WebGLRenderTarget( 4, 4, { ...opt, type: THREE.UnsignedByteType } ); // the finished picture, brightness in alpha
 		this.uniforms = {
 			tBlur: { value: this.soft[ 0 ].texture }, uDisc: { value: new THREE.Vector2( 0.028, 0.2 ) },
 			tScene: { value: this.hdr.texture }, tDepth: { value: this.hdr.depthTexture }, tGlow: { value: this.mips[ 0 ].texture }, tWide: { value: this.mips[ 3 ].texture }, tNoise: { value: T.noise },
@@ -159,10 +196,11 @@ export class Post {
 		};
 		this.final = mat( COMPOSITE, this.uniforms );
 		this.finalDof = mat( COMPOSITE, this.uniforms, { defines: { DOF: 1 } } );
-		const { tScene, tDepth, uDof, uDisc, uAspect } = this.uniforms, texel = { value: new THREE.Vector2() };
+		const { tScene, tDepth, uDof, uDisc, uAspect, tNoise, uRes, uTime, uGrain, uFade } = this.uniforms, texel = { value: new THREE.Vector2() };
 		this.blurIn = mat( BLUR_IN, { tScene, tDepth, uDof, uDisc, uTexel: texel } );
 		this.blurDisc = mat( BLUR_DISC, { tSrc: { value: this.soft[ 0 ].texture }, uDisc, uAspect } );
 		this.blurOut = mat( BLUR_OUT, { tSrc: { value: this.soft[ 1 ].texture }, uTexel: texel } );
+		this.edge = mat( EDGE, { tFlat: { value: this.flat.texture }, tNoise, uRes, uTime, uGrain, uFade } );
 
 	}
 
@@ -171,7 +209,7 @@ export class Post {
 
 	setSize( w, h ) { // device pixels
 
-		this.hdr.setSize( w, h );
+		this.hdr.setSize( w, h ); this.flat.setSize( w, h );
 		this.uniforms.uRes.value.set( w, h ); this.uniforms.uAspect.value = w / h;
 		let a = w, b = h;
 		for ( const m of this.mips ) { a = Math.max( 2, Math.round( a / 2 ) ); b = Math.max( 2, Math.round( b / 2 ) ); m.setSize( a, b ); }
@@ -187,7 +225,7 @@ export class Post {
 	warm() {
 
 		const r = this.renderer, old = r.getRenderTarget(), [ a, b ] = this.soft;
-		const ready = [ [ this.blurIn, a ], [ this.blurDisc, b ], [ this.blurOut, a ], [ this.finalDof, null ] ].map( ( [ m, t ] ) => {
+		const ready = [ [ this.blurIn, a ], [ this.blurDisc, b ], [ this.blurOut, a ], [ this.finalDof, this.flat ] ].map( ( [ m, t ] ) => {
 
 			this.quad.material = m;
 			r.setRenderTarget( t );
@@ -208,7 +246,7 @@ export class Post {
 	}
 
 	/** dof: { focus: metres, strength } or null */
-	render( scene, camera, t, { dof = null, target = null } = {} ) {
+	render( scene, camera, t, { dof = null } = {} ) {
 
 		const r = this.renderer, auto = r.autoClear, D = this.down.uniforms, U = this.up.uniforms;
 		r.autoClear = true;
@@ -239,8 +277,8 @@ export class Post {
 
 		}
 
-		this.pass( dof ? this.finalDof : this.final, target );
-		r.setRenderTarget( null );
+		this.pass( dof ? this.finalDof : this.final, this.flat );
+		this.pass( this.edge, null );
 		r.autoClear = auto;
 
 	}
