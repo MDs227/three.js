@@ -24,9 +24,10 @@ const SHOTS = [
 	[ 'front', 2.5, () => { T.fresh(); const p = game.player; p.place( 2.9, 21.2, Math.PI ); p.umbrella = 1; p.want = true; p.walkTo( 2.9, 4, { speed: 4.0, limit: 20 } );
 		T.cam( () => [ p.x - 0.75, 0.74, p.z - 3.35 ], () => [ p.x - 0.05, 0.96, p.z ], 42 ); }, 0.7 ],
 	[ 'door', 3.9, () => { T.fresh(); const p = game.player; p.place( 3.5, 4.4, Math.PI ); p.want = false; p.umbrella = 1; game.rig.release( p, 0 ); game.rig.snap( p ); game.mode = 'play'; game.busy = 1; p.walkTo( 3.3, - 3.4, { speed: 1.75, limit: 20 } ); }, 0.6 ],
-	[ 'shelf', 2.8, () => { T.fresh(); const p = game.player; p.want = false; p.umbrella = 0; p.place( - 6.32, - 5.6, - Math.PI / 2 ); game.girl.snap?.();
-		T.cam( k => [ - 6.52, 1.44, - 7.35 + 0.10 * k ], () => [ - 6.42, 1.27, - 5.5 ], 38 );
-		game.girl.lookAt( T.v( - 7.1, 1.2, - 5.62 ) ); T.later( 0.75, () => { game.girl.play( 'reach', { target: T.v( - 7.02, 1.16, - 5.62 ), hold: 0.9 } ); game.girl.setExpression( 'smile', 0.7 ); } ); T.later( 1.35, () => game.sound.pickup( 'wrap' ) ); }, 0.6 ],
+	[ 'shelf', 3.0, () => { T.fresh(); const g = game, p = g.player, on = g.world.items.onigiri; p.want = false; p.umbrella = 0; p.place( - 6.32, - 5.6, - Math.PI / 2 ); g.girl.snap?.();
+		T.cam( k => [ - 6.99, 1.33, - 6.78 + 0.05 * k ], () => [ - 6.51, 1.225, - 5.58 ], 36 );
+		const at = on.getWorldPosition( T.v( 0, 0, 0 ) ); g.girl.lookAt( at );
+		T.later( 0.62, () => { const own = T.own = on.clone(); own.matrixAutoUpdate = true; own.position.copy( at ); g.stage.scene.add( own ); on.visible = false; g.girl.lookAt( null ); g.girl.play( 'take', { target: T.v( at.x, at.y + 0.03, at.z ), item: own, grip: 0.045, hold: 4 } ); g.girl.setExpression( 'smile', 0.7 ); } ); T.later( 1.24, () => g.sound.pickup( 'wrap' ) ); }, 0.5 ],
 	[ 'till', 2.7, () => { T.fresh(); const p = game.player; p.want = false; p.umbrella = 0; p.place( 4.3, - 5.3, Math.PI / 2 ); game._counterShot( true ); game.rig.cutNow = true; T.later( 0.55, () => { game.clerk.play( 'tap' ); game.sound.beep(); } ); T.later( 1.05, () => { game.clerk.play( 'tap' ); game.sound.beep(); } ); T.later( 1.7, () => { game.clerk.play( 'bow' ); game.sound.cash(); } ); }, 0.45 ],
 	[ 'cat', 5.8, async () => { T.fresh(); const g = game, p = g.player; for ( const i of [ 'tea', 'pudding', 'onigiri' ] ) g.items.add( i ); g.paid = true; g.entered = true; p.want = false; p.umbrella = 0; g.mode = 'play'; g.busy = 0; p.place( - 3.95, 1.16, Math.PI );
 		g.petted = false; g.met = false; g.left = false; const picks = [ 'pet' ]; g.say = async ( who, text, list ) => { await g.wait( list ? 0.05 : 0.9 ); if ( ! list ) return; if ( picks.length ) return picks.shift(); return new Promise( () => {} ); };
@@ -55,7 +56,7 @@ await page.evaluate( async () => {
 	T.sleep = ms => new Promise( r => setTimeout( r, ms ) );
 	T.v = ( x, y, z ) => new THREE.Vector3( x, y, z );
 	const say = g.say.bind( g );
-	T.fresh = () => { g.run ++; g.waits.length = 0; T.waits.length = 0; g.say = say; g.cut = false; g.mode = 'film'; g.busy = 1; g.dof = null; g.slow = 1; g.girl.stop( 'crouch' ); g.girl.stop( 'phone' ); g.girl.stop( 'offer' ); g.girl.lookAt( null ); g.girl.setExpression( 'neutral' ); g.player.stop(); g._bagDown?.( false ); g.taxi.enabled = false; };
+	T.fresh = () => { g.run ++; g.waits.length = 0; T.waits.length = 0; g.say = say; g.cut = false; g.mode = 'film'; g.busy = 1; g.dof = null; g.slow = 1; g.girl.stop( 'crouch' ); g.girl.stop( 'phone' ); g.girl.stop( 'offer' ); g.girl.stop( 'take' ); if ( T.own ) { g.girl.hold( null ); T.own.removeFromParent(); T.own = null; } g.girl.lookAt( null ); g.girl.setExpression( 'neutral' ); g.player.stop(); g._bagDown?.( false ); g.taxi.enabled = false; };
 	T.cam = ( pos, look, fov ) => { const t0 = g.clock; const V = a => T.v( ...a ); g.rig.shot( { pos: () => V( pos( g.clock - t0 ) ), look: () => V( look( g.clock - t0 ) ), fov, time: 60, ease: 'linear' } ); g.rig.cutNow = true; };
 	T.later = ( s, f ) => T.waits.push( [ g.clock + s, f ] );
 	const S = g.sound, names = [ ...new Set( [ ...Object.getOwnPropertyNames( Object.getPrototypeOf( S ) ) ] ) ].filter( n => typeof S[ n ] === 'function' && ! /^_|constructor|start|suspend|resume|volumes/.test( n ) );
