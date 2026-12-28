@@ -15,7 +15,8 @@ const SEARCH = 'Amayo no Konbini (雨夜のコンビニ, Rainy Night Konbini) is
 const CREDITS = `雨夜のコンビニ — Rainy Night Konbini
 three.js (MIT, © 2010-2026 three.js authors, https://threejs.org) · fflate (MIT, © 2023 Arjun Barrett)
 heroine and clerk based on a CC0 VRoid sample model · fonts: SIL Open Font License 1.1
-pictures made with GPT Image and by script · sound synthesised in the browser`;
+pictures made with GPT Image and by script · sound synthesised in the browser
+The full notices are at the end of this file.`;
 
 const js = await esbuild.build( {
 	entryPoints: [ path.join( HERE, 'js/main.js' ) ], bundle: true, format: 'esm', minify: true, target: [ 'es2022', 'safari15.4' ], charset: 'utf8', legalComments: 'none', write: false, metafile: true,
@@ -62,6 +63,12 @@ function got( k ) { // the page is long: show how much of it has arrived
 ${ assets }
 <script type="module">
 ${ code }</script>` );
+
+// at the end: in front they would push the charset out of the first kilobyte
+const notices = await readFile( path.join( HERE, 'LICENSES.txt' ), 'utf8' );
+if ( /--!?>/.test( notices ) ) throw new Error( 'LICENSES.txt would end the comment it is put in' );
+html = `${ html.trimEnd() }\n<!--\n${ notices }-->\n`;
+
 await mkdir( path.dirname( out ), { recursive: true } );
 await writeFile( out, html );
 const kb = n => ( n / 1024 ).toFixed( 0 ) + ' KB';

@@ -68,6 +68,8 @@ npx http-server -c-1 .
 
 ## 素材來源與授權
 
+three.js、fflate 和字型的授權全文在 `LICENSES.txt`，打包時會附在單檔最後面。
+
 - **three.js**：MIT，連同它附的 fflate（MIT，舊版 iOS 解壓縮用）。
 - **角色**：以 VRoid 的 CC0 範例模型「Sendagaya Shino」為底，由 `tools/heroine/` 改製（店員同源）。
 - **貓、廂型車、計程車、店內設備**：自製，Blender 腳本在 `tools/props_*.py`，其餘在 `js/world_*.js`。
