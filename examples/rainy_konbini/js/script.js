@@ -33,7 +33,7 @@ export const PHONE = {
 		from: WHO.minato, time: '0:06',
 		messages: [
 			{ me: false, text: { ja: 'まだ？', zh: '還沒好喔？', en: 'You\'re still out?' } },
-			{ me: false, text: { ja: '傘、ちゃんとさしてる？', zh: '傘有好好撐著吧？', en: 'You\'re using the umbrella, right?' } }
+			{ me: false, text: { ja: '傘、ちゃんとさしてる？', zh: '有撐傘吧？', en: 'You\'re using the umbrella, right?' } }
 		]
 	}
 };
@@ -44,10 +44,10 @@ export const OBJECTIVES = {
 	money: { ja: '三百二十円しかない。ATMへ', zh: '身上只有 320 圓，先去 ATM', en: 'Only ¥320. Hit the ATM' },
 	pay: { ja: 'レジでお会計', zh: '到櫃台結帳', en: 'Pay at the register' },
 	out: { ja: '家に帰ろう', zh: '回家吧', en: 'Time to go home' },
-	cat: { ja: '自販機のそばで、声がする', zh: '自動販賣機那邊，傳來聲音', en: 'You hear something by the vending machines' },
+	cat: { ja: '自販機のそばで、声がする', zh: '自動販賣機那邊有聲音', en: 'You hear something by the vending machines' },
 	home: { ja: '横断歩道を渡って、家へ', zh: '過斑馬線，回家', en: 'Over the crossing, and home' },
 	run: { ja: '走って帰ろう', zh: '跑回家吧', en: 'Run home' },
-	free: { ja: '雨の町を、もうすこし', zh: '在雨中的小鎮，再走一會兒', en: 'Stay out in the rain a little longer' }
+	free: { ja: '雨の町を、もうすこし', zh: '在雨中的小鎮再走一會兒', en: 'Stay out in the rain a little longer' }
 };
 
 // what the marker on the way is pointing at
@@ -64,7 +64,7 @@ export const CLERK = {
 	welcome: { ja: 'いらっしゃいませ。……雨、ひどいですね', zh: '歡迎光臨。……雨好大喔', en: 'Welcome in. ...Really coming down, huh?' },
 	browse: { ja: 'ごゆっくりどうぞ', zh: '慢慢看，不急', en: 'Take your time.' },
 	missing: { ja: 'メモ、まだ残ってるみたいですよ', zh: '清單好像還有東西沒拿喔', en: 'Looks like you\'ve still got stuff on your list.' },
-	short: { ja: '{total}円になります。……ATMなら、右手の窓ぎわに', zh: '一共 {total} 圓。……ATM 就在您右手邊的窗邊', en: 'That\'ll be {total} yen. ...The ATM is on your right, by the window.' },
+	short: { ja: '{total}円になります。……ATMなら、右手の窓ぎわに', zh: '一共 {total} 圓。……ATM 在您右手邊，靠窗', en: 'That\'ll be {total} yen. ...The ATM is on your right, by the window.' },
 	nikuman: { ja: '肉まん、最後の一個なんです。いかがですか', zh: '肉包剩最後一顆了，要帶走嗎？', en: 'That\'s the last pork bun. Want it?' },
 	thanks: { ja: 'ありがとうございます。外、猫がいたら、驚かせないでやってください', zh: '謝謝光臨。外面要是看到貓，別嚇到牠喔', en: 'Thanks. If there\'s a cat outside, don\'t startle it, okay?' },
 	again: { ja: 'またお越しください', zh: '歡迎再來', en: 'Come again.' },
@@ -166,7 +166,7 @@ export const STAMPS = [
 	{ id: 'puddle', label: { ja: '水たまり', zh: '踩水', en: 'Puddles' }, how: { ja: '水たまりを二十回ふむ', zh: '踩水窪二十次', en: 'Splash through twenty puddles' } },
 	{ id: 'hot', label: { ja: 'あったか〜い', zh: '熱飲', en: 'Hot Drink' }, how: { ja: '自販機であたたかいものを', zh: '在販賣機買熱飲', en: 'Get something hot from a machine' } },
 	{ id: 'read', label: { ja: '立ち読み', zh: '翻雜誌', en: 'Just Browsing' }, how: { ja: '雑誌を立ち読みする', zh: '站著翻雜誌', en: 'Flip through a magazine' } },
-	{ id: 'dry', label: { ja: '濡れなかった', zh: '滴水不沾', en: 'Bone Dry' }, how: { ja: 'ほとんど濡れずに帰る', zh: '幾乎沒淋濕就回到家', en: 'Get home barely wet' } }
+	{ id: 'dry', label: { ja: '濡れなかった', zh: '沒淋濕', en: 'Bone Dry' }, how: { ja: 'ほとんど濡れずに帰る', zh: '幾乎沒淋濕就回到家', en: 'Get home barely wet' } }
 ];
 
 // what the prompt says next to a thing
@@ -187,7 +187,7 @@ export const PROMPT = {
 	copier: { label: { ja: 'コピー機', zh: '影印機', en: 'Copier' }, ...LOOK_AT },
 	coffee: { label: { ja: 'コーヒーマシン', zh: '咖啡機', en: 'Coffee machine' }, ...LOOK_AT },
 	hotsnack: { label: { ja: 'ホットスナック', zh: '熱食櫃', en: 'Hot snacks' }, ...LOOK_AT },
-	oden: { label: { ja: 'おでん', zh: '關東煮', en: 'Oden' }, sub: { ja: 'のぞく', zh: '瞧一眼', en: 'Peek' }, act: { ja: 'のぞく', zh: '瞧瞧', en: 'Peek' } },
+	oden: { label: { ja: 'おでん', zh: '關東煮', en: 'Oden' }, sub: { ja: 'のぞく', zh: '看一眼', en: 'Peek' }, act: { ja: 'のぞく', zh: '看一眼', en: 'Peek' } },
 	toilet: { label: { ja: 'お手洗い', zh: '洗手間', en: 'Toilet' }, sub: { ja: 'ノックする', zh: '敲門', en: 'Knock' }, act: { ja: 'ノック', zh: '敲門', en: 'Knock' } }
 };
 

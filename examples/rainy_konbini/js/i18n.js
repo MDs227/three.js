@@ -90,7 +90,7 @@ const STRINGS = {
 	'mag.c2': { ja: '雨の手帖', zh: '雨天手帖', en: 'Rain Notes' },
 	'mag.c2.line': { ja: '傘の似合う道、十二選', zh: '適合撐傘的十二條路', en: 'Twelve streets for an umbrella' },
 	'mag.c3': { ja: '夜ふかし', zh: '熬夜', en: 'Up Late' },
-	'mag.c3.line': { ja: '深夜に食べる、おいしいもの', zh: '深夜裡吃的好東西', en: 'Good things to eat at midnight' },
+	'mag.c3.line': { ja: '深夜に食べる、おいしいもの', zh: '深夜吃的好東西', en: 'Good things to eat at midnight' },
 
 	// receipt
 	'rc.branch': { ja: '雨町三丁目店', zh: '雨町三丁目店', en: 'Amemachi 3-chome' },
@@ -122,7 +122,7 @@ const STRINGS = {
 
 	// stamp card
 	'st.title': { ja: 'スタンプカード', zh: '集點卡', en: 'Stamp card' },
-	'st.lead': { ja: 'ひと晩に、ひとつずつ。', zh: '一個晚上，一個一個來。', en: 'One night, one stamp at a time.' },
+	'st.lead': { ja: 'ひと晩に、ひとつずつ。', zh: '慢慢蓋，不急。', en: 'One night, one stamp at a time.' },
 	'st.full': { ja: 'ぜんぶ、押せました。', zh: '全部蓋滿了。', en: 'You got every last one. Thank you.' },
 	'st.close': { ja: 'しまう', zh: '收起來', en: 'Put it away' },
 
@@ -131,7 +131,7 @@ const STRINGS = {
 	'pause.resume': { ja: 'つづける', zh: '繼續', en: 'Resume' },
 	'pause.photo': { ja: '写真をとる', zh: '拍照', en: 'Photo mode' },
 	'pause.restart': { ja: '最初から', zh: '重新開始', en: 'Start over' },
-	'pause.exit': { ja: 'タイトルへもどる', zh: '回到標題', en: 'Back to title' },
+	'pause.exit': { ja: 'タイトルへもどる', zh: '回到標題畫面', en: 'Back to title' },
 	'pause.sure': { ja: 'ここまでのおつかいは、消えてしまいます。', zh: '這一趟跑腿的進度會消失。', en: 'You\'ll lose your progress on this errand.' },
 	'yes': { ja: 'はい', zh: '好', en: 'Yes' },
 	'no': { ja: 'やめておく', zh: '先不要', en: 'No' },
@@ -159,7 +159,7 @@ const STRINGS = {
 	'set.quality.low': { ja: '軽い', zh: '低', en: 'Low' },
 	'set.quality.mid': { ja: 'ふつう', zh: '中', en: 'Medium' },
 	'set.quality.high': { ja: 'きれい', zh: '高', en: 'High' },
-	'set.sens': { ja: '見まわす速さ', zh: '視角速度', en: 'Look speed' },
+	'set.sens': { ja: '見まわす速さ', zh: '視角靈敏度', en: 'Look speed' },
 	'set.invertY': { ja: '上下を逆にする', zh: '上下反轉', en: 'Invert up and down' },
 	'set.reduceMotion': { ja: '動きをひかえめに', zh: '減少動態效果', en: 'Reduce motion' },
 	'set.reduceFlash': { ja: '光をひかえめに', zh: '減少閃光', en: 'Reduce flashes' },
