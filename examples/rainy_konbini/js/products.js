@@ -178,8 +178,8 @@ function lid( rect, R, lod = 0 ) {
 
 }
 
-// extruded outline with a small bevel: rice balls, sandwiches
-function slab( rect, outline, W, H, D, lod = 0 ) {
+// extruded outline with a small bevel: rice balls, sandwiches. `edge` shades the narrow side: seaweed is nearly black there
+function slab( rect, outline, W, H, D, lod = 0, edge = 1 ) {
 
 	const s = new Shape(), n = outline.length, cx = 0.5, cy = 0.42, k = 0.93;
 	const P = ( [ u, v ], z, inset, ao, flip ) => {
@@ -190,14 +190,15 @@ function slab( rect, outline, W, H, D, lod = 0 ) {
 	};
 
 	const ringF = outline.map( p => P( p, D / 2, k, 1 ) ), ringM = outline.map( p => P( p, D / 2 - 0.004, 1, 0.92 ) );
-	const ringN = outline.map( p => P( p, - D / 2 + 0.004, 1, 0.6 ) ), ringB = outline.map( p => P( p, - D / 2, k, 0.7, true ) );
+	const ringS = edge < 1 && lod < 2 ? outline.map( p => P( p, D / 2 - 0.004, 1, 0.92 * edge ) ) : ringM;
+	const ringN = outline.map( p => P( p, - D / 2 + 0.004, 1, 0.6 * edge ) ), ringB = outline.map( p => P( p, - D / 2, k, 0.7, true ) );
 	const cf = s.v( 0, cy * H, D / 2, cx, cy ), cb = s.v( 0, cy * H, - D / 2, cx, cy, 0.7 );
 	for ( let i = 0; i < n; i ++ ) {
 
 		const j = ( i + 1 ) % n;
 		s.tri( cf, ringF[ i ], ringF[ j ] );
 		s.quad( ringF[ i ], ringM[ i ], ringM[ j ], ringF[ j ] );
-		if ( lod < 2 ) s.quad( ringM[ i ], ringN[ i ], ringN[ j ], ringM[ j ] );
+		if ( lod < 2 ) s.quad( ringS[ i ], ringN[ i ], ringN[ j ], ringS[ j ] );
 		if ( lod ) continue;
 		s.tri( cb, ringB[ j ], ringB[ i ] );
 		s.quad( ringN[ i ], ringB[ i ], ringB[ j ], ringN[ j ] );
@@ -276,7 +277,7 @@ export function productShape( name, lod = 0, back = ! lod ) {
 	else {
 
 		const W = CHILLED[ name ];
-		if ( name.startsWith( 'onigiri' ) ) g = slab( r, O_ONIGIRI, W, W * asp, 0.036, lod );
+		if ( name.startsWith( 'onigiri' ) ) g = slab( r, O_ONIGIRI, W, W * asp, 0.036, lod, 0.2 );
 		else if ( name.startsWith( 'sand' ) ) g = slab( r, O_SAND, W, W * asp, 0.056, lod );
 		else if ( name === 'salad' || name === 'pudding' || name === 'parfait' ) g = dessertCup( r, W, W * asp, 0.3, lod );
 		else if ( name === 'choux' ) g = bag( r, W, W * asp, 0.05, lod );
