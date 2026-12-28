@@ -272,7 +272,7 @@ export class Game {
 		mesh.getWorldPosition( _v );
 		const target = _v.clone(); target.y += id === 'tea' ? 0.1 : 0.03;
 		this._face( target.x, target.z );
-		if ( id === 'tea' ) { world.fridge.want = 1; sound.fridge?.( true ); await this.wait( 0.55 ); }
+		if ( id === 'tea' ) { world.fridge.want = 1; sound.fridge( true ); await this.wait( 0.55 ); }
 		else await this.wait( 0.18 );
 		this._alive( n );
 		// a copy goes along with her hand; it leaves the scene when the hand has gone down
@@ -285,7 +285,7 @@ export class Game {
 		this.memo();
 		this.ui.toast( ITEMS[ id ].label, { icon: 'bag' } );
 		await this.wait( 0.72 ); this._alive( n );
-		if ( id === 'tea' ) { world.fridge.want = 0; sound.fridge?.( false ); }
+		if ( id === 'tea' ) { world.fridge.want = 0; sound.fridge( false ); }
 		if ( ! this.missing.length && ! this.paid ) this.objective( this.short && this.money < this._sum() ? 'money' : 'pay' );
 
 	}
@@ -426,7 +426,7 @@ export class Game {
 
 		const n = this.run, p = this.near.position;
 		this._face( p.x, p.z );
-		if ( id === 'toilet' ) { this.girl.play( 'tap', { target: V( 1.15, 1.25, - 11.78 ) } ); await this.wait( 0.45 ); this._alive( n ); this.sound.knock?.(); await this.wait( 0.6 ); this._alive( n ); }
+		if ( id === 'toilet' ) { this.girl.play( 'tap', { target: V( 1.15, 1.25, - 11.78 ) } ); await this.wait( 0.45 ); this._alive( n ); this.sound.knock(); await this.wait( 0.6 ); this._alive( n ); }
 		this.bark( LOOK[ id ], 3.4 );
 		await this.wait( 0.5 );
 
@@ -783,7 +783,7 @@ export class Game {
 		this._prompt();
 		this._weather( dt );
 		ui.wet( player.wet );
-		sound.update( dt, { x: rig.camera.position.x, z: rig.camera.position.z, yaw: Math.atan2( rig.look.x - rig.pos.x, rig.look.z - rig.pos.z ) + Math.PI, inside: world.isInside( rig.camera.position.x, rig.camera.position.z ), doorOpen: world.door.open, underEave: eave, umbrellaOpen: girl.hasUmbrella ? player.umbrella : 0, speed: player.speed, rainLevel: stage.rainLevel } );
+		sound.update( dt, { x: rig.camera.position.x, z: rig.camera.position.z, yaw: Math.atan2( rig.look.x - rig.pos.x, rig.look.z - rig.pos.z ) + Math.PI, inside: world.isInside( rig.camera.position.x, rig.camera.position.z ), doorOpen: world.door.open, fridgeOpen: world.fridge.open, underEave: eave, umbrellaOpen: girl.hasUmbrella ? player.umbrella : 0, speed: player.speed, rainLevel: stage.rainLevel } );
 		return { dt: gdt, player: { x: player.x, z: player.z }, cover: girl.getUmbrellaCover(), points: girl.getUmbrellaDripPoints( this._tips || ( this._tips = [] ) ) };
 
 	}

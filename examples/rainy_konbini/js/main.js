@@ -298,7 +298,8 @@ function wire( canvas ) {
 	addEventListener( 'resize', resize );
 	screen.orientation?.addEventListener?.( 'change', () => setTimeout( resize, 150 ) );
 	onSetting( applySettings );
-	for ( const t of [ 'pointerdown', 'keydown', 'touchend' ] ) addEventListener( t, () => { if ( ! heard || sound.suspended ) hear(); }, { capture: true, passive: true } );
+	// a finger that comes down is no permission everywhere, one that goes up is
+	for ( const t of [ 'pointerdown', 'pointerup', 'touchend', 'click', 'keydown' ] ) addEventListener( t, () => { if ( ! heard || sound.suspended ) hear(); }, { capture: true, passive: true } );
 	ui.sound = name => sound.ui( name );
 	input.on( 'interact', () => game.interact() );
 	input.on( 'umbrella', () => game.toggleUmbrella() );
@@ -319,9 +320,10 @@ function openPause() {
 
 	if ( paused || photo.on || game.mode !== 'play' && game.mode !== 'film' || ui.blocking ) return;
 	paused = true;
-	sound.duck?.( true );
-	const back = () => { paused = false; last = performance.now(); sound.duck?.( false ); };
+	sound.duck( true );
+	const back = () => { paused = false; last = performance.now(); sound.duck( false ); };
 	ui.pause( {
+		onListen: on => sound.duck( paused && ! on ),
 		onResume: back,
 		onRestart: () => { back(); game.start( { skip: true } ); },
 		onTitle: () => { back(); ui.fade( 1, 500 ).then( () => { game.title(); game.showTitle(); ui.fade( 0, 900 ); } ); },

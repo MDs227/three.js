@@ -2167,7 +2167,7 @@ export class UI {
 
 	// ------------------------------------------------ pause
 
-	pause( { onResume, onRestart, onTitle, onPhoto, sure: ask = true } = {} ) {
+	pause( { onResume, onRestart, onTitle, onPhoto, onListen, sure: ask = true } = {} ) {
 
 		if ( this._paused ) return;
 		let asking = false;
@@ -2215,7 +2215,7 @@ export class UI {
 					{ id: 'resume', text: 'pause.resume', run: () => leave( onResume ) },
 					onPhoto ? { id: 'photo', text: 'pause.photo', run: () => leave( onPhoto ) } : null,
 					{ id: 'stamps', text: 'menu.stamps', run: () => this.stamps() },
-					{ id: 'settings', text: 'menu.settings', run: () => this.settingsPanel() },
+					{ id: 'settings', text: 'menu.settings', run: () => { onListen?.( true ); this.settingsPanel().finally( () => onListen?.( false ) ); } }, // volumes are set by ear
 					onRestart ? { id: 'restart', text: 'pause.restart', run: () => sure( onRestart ) } : null,
 					onTitle ? { id: 'title', text: 'pause.exit', run: () => sure( onTitle ) } : null
 				] ) ) );

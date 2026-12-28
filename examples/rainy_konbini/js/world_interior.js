@@ -411,7 +411,8 @@ export function buildInterior( ctx ) {
 		hinge.position.set( x0 + TEA * W + 0.006, 0.17, zf );
 		root.add( hinge );
 		ctx.fridge = { hinge, want: 0, open: 0 };
-		ctx.updaters.push( dt => { const f = ctx.fridge, d = f.want - f.open; if ( d ) { f.open = Math.abs( d ) < 0.002 ? f.want : f.open + d * Math.min( 1, dt * 5 ); hinge.rotation.y = - f.open * 1.35; } } );
+		// pulled open it comes to rest softly, let go it swings to in half a second and the magnet strip catches it
+		ctx.updaters.push( dt => { const f = ctx.fridge, d = f.want - f.open; if ( d ) { f.open = Math.abs( d ) < 0.002 ? f.want : d > 0 ? f.open + d * Math.min( 1, dt * 5 ) : Math.max( f.want, f.open - dt * ( 1.1 + 2.2 * ( 1 - f.open ) ) ); hinge.rotation.y = - f.open * 1.35; } } );
 		const tea = productMesh( 'greentea', X.product );
 		tea.position.set( - 2.42, y0 + 3 * step, zf - 0.13 );
 		root.add( tea );

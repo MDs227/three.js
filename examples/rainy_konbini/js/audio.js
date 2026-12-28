@@ -967,6 +967,46 @@ export function kitchen( SR ) {
 
 		} },
 
+		// the glass door of the drinks: a magnet strip lets go with a small gasp, cold air comes out, the bottles touch
+		fridgeOpen: { n: 1, *make() {
+
+			const x = buf( 0.95 );
+			puff( x, 0, 520, 0.9, 0.003, 0.022, 0.5 );
+			ping( x, 0, 128, 0.02, 0.8, { glide: 0.2, att: 0.002 } );
+			crackle( x, 0.008, 0.08, 34, 500, 2200, 0.22 );
+			whoosh( x, 0.03, 0.7, curve( [ [ 0, 260 ], [ 0.35, 720 ], [ 1, 420 ] ] ), curve( [ [ 0, 0 ], [ 0.2, 0.3 ], [ 1, 0 ] ] ), 0.6 );
+			for ( const t of [ 0.05, 0.1, 0.19 ] ) clink( x, t + rr( 0, 0.02 ), lr( 2500, 3900 ), rr( 0.04, 0.08 ), 0.35 );
+			return hit( [ x ], 0.08 );
+
+		} },
+		// it swings to by itself, half a second, and the strip catches it
+		fridgeShut: { n: 1, *make() {
+
+			const x = buf( 0.95 ), T = 0.5;
+			whoosh( x, 0, T, curve( [ [ 0, 280 ], [ 1, 680 ] ] ), curve( [ [ 0, 0 ], [ 0.6, 0.16 ], [ 1, 0.26 ] ] ), 0.6 );
+			ping( x, at( T ), 92, 0.036, 1, { glide: - 0.12, att: 0.003 } );
+			puff( x, T - 0.004, 380, 0.6, 0.002, 0.02, 0.55 );
+			ping( x, at( T ), 610, 0.012, 0.16 );							// the pane
+			puff( x, T + 0.012, 1500, 0.6, 0.004, 0.018, 0.1 );
+			for ( const t of [ 0.012, 0.05, 0.11 ] ) clink( x, T + t + rr( 0, 0.012 ), lr( 2500, 3900 ), rr( 0.05, 0.1 ), 0.4 );
+			return hit( [ x ], 0.05 );
+
+		} },
+		// two knocks on a hollow door
+		knock: { n: 2, *make() {
+
+			const x = buf( 0.7 ), w = rr( 0.96, 1.04 );
+			for ( const [ t, a ] of [ [ 0, 1 ], [ rr( 0.19, 0.22 ), 0.8 ] ] ) {
+
+				puff( x, t, 1500, 0.6, 0.0005, 0.003, 0.35 * a );
+				for ( const [ f, tau, g ] of [ [ 168, 0.036, 1 ], [ 262, 0.027, 0.6 ], [ 415, 0.018, 0.42 ], [ 730, 0.01, 0.25 ], [ 1240, 0.005, 0.15 ] ] ) ping( x, at( t ), f * w * rr( 0.99, 1.01 ), tau, g * a );
+
+			}
+
+			return hit( [ x ], 0.05 );
+
+		} },
+
 		wrap: { n: 3, *make() {
 
 			const x = buf( 0.5 );
@@ -1540,7 +1580,7 @@ export class SoundScape {
 		this._paused = false;
 		this._musicAt = - 1e9;
 		this._hold = { purr: false, eat: false };
-		this._env = { x: 3, z: 4, yaw: 0, inside: 0, door: 0, eave: 0, umb: 0, rain: 1 };
+		this._env = { x: 3, z: 4, yaw: 0, inside: 0, door: 0, cold: 0, eave: 0, umb: 0, rain: 1 };
 		this._car = { d: 1e3, t: 0 };
 
 	}
@@ -1582,6 +1622,9 @@ export class SoundScape {
 
 	}
 
+	/** the browser holds the sound back: nobody has tapped yet, or a call had the speaker */
+	get suspended() { return !! this.ctx && ! this._ext && ! this._paused && this.ctx.state !== 'running'; }
+
 	suspend() {
 
 		this._paused = true;
@@ -1593,6 +1636,13 @@ export class SoundScape {
 
 		this._paused = false;
 		if ( this.ctx && ! this._ext ) this.ctx.resume().catch( () => {} );
+
+	}
+
+	/** a menu is open: weather and music go on behind it */
+	duck( on ) {
+
+		if ( this.ctx ) this._set( this._back.gain, on ? 0.32 : 1, on ? 0.16 : 0.4 );
 
 	}
 
@@ -1649,7 +1699,8 @@ export class SoundScape {
 		const bus = this._bus = { master };
 		// fixed trims set the balance; the volume sliders sit above them
 		const TRIM = { music: 1.8, sfx: 1.7, ambience: 0.47 };
-		for ( const k in TRIM ) bus[ k ] = gain( gain( master, TRIM[ k ] ), this._vol[ k ] );
+		this._back = gain( master );		// weather and music, which step back while a menu is open
+		for ( const k in TRIM ) bus[ k ] = gain( gain( k === 'sfx' ? master : this._back, TRIM[ k ] ), this._vol[ k ] );
 
 		// two small rooms from generated impulse responses
 		const room = ( seconds, tau, lp, early, out = bus.sfx ) => {
@@ -2000,7 +2051,7 @@ onmessage = e => {
 
 		place( 'vend', - 5.8, 1.2, 1, 0.2 );
 		place( 'lamp', - 5, 10.4, 1.5, 0.05 );
-		place( 'fridge', - 2.8, - 10.9, 1.5, 0.22, true );
+		place( 'fridge', - 2.8, - 10.9, 1.5, 0.22 + 0.2 * e.cold, true );
 		place( 'oden', 5.15, - 8.7, 0.8, 0.22, true );
 		this._loop( 'room', 0.09 * e.inside );
 		this._loop( 'purr', this._hold.purr ? 0.3 : 0, undefined, 0.5 );
@@ -2017,6 +2068,7 @@ onmessage = e => {
 		for ( const k of [ 'x', 'z', 'yaw' ] ) if ( Number.isFinite( s[ k ] ) ) e[ k ] = s[ k ];
 		if ( s.inside !== undefined ) e.inside = s.inside ? 1 : 0;
 		if ( s.doorOpen !== undefined ) e.door = clamp( s.doorOpen );
+		if ( s.fridgeOpen !== undefined ) e.cold = clamp( s.fridgeOpen );
 		if ( s.underEave !== undefined ) e.eave = s.underEave ? 1 : 0;
 		if ( s.umbrellaOpen !== undefined ) e.umb = clamp( s.umbrellaOpen );
 		if ( s.rainLevel !== undefined ) e.rain = clamp( s.rainLevel );
@@ -2109,6 +2161,18 @@ onmessage = e => {
 	doorSlide( open ) {
 
 		this._one( open ? 'doorOpen' : 'doorShut', { gain: 0.45 } );
+
+	}
+
+	fridge( open ) {
+
+		this._one( open ? 'fridgeOpen' : 'fridgeShut', { gain: 0.36 } );
+
+	}
+
+	knock() {
+
+		this._one( 'knock', { gain: 0.34 } );
 
 	}
 
