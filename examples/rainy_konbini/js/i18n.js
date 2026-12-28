@@ -159,6 +159,7 @@ const STRINGS = {
 	'set.quality.low': { ja: '軽い', zh: '低', en: 'Low' },
 	'set.quality.mid': { ja: 'ふつう', zh: '中', en: 'Medium' },
 	'set.quality.high': { ja: 'きれい', zh: '高', en: 'High' },
+	'set.full': { ja: '全画面で見る', zh: '全螢幕', en: 'Full screen' },
 	'set.sens': { ja: '見まわす速さ', zh: '視角靈敏度', en: 'Look speed' },
 	'set.invertY': { ja: '上下を逆にする', zh: '上下反轉', en: 'Invert up and down' },
 	'set.reduceMotion': { ja: '動きをひかえめに', zh: '減少動態效果', en: 'Reduce motion' },

@@ -436,6 +436,7 @@ export class UI {
 
 		}
 
+		if ( e.code === 'KeyF' && ! e.repeat ) return this.fullscreen();
 		const action = KEYS[ e.code ];
 		if ( ! action || ! this.blocking ) return;
 		this.setDevice( 'kb' );
@@ -2267,14 +2268,31 @@ export class UI {
 
 			};
 
-			const toggle = key => {
+			const flag = ( key, onclick ) => {
 
-				const b = h( 'button.check', { role: 'switch', 'aria-labelledby': 'set-' + key, onclick: () => set( key, ! settings[ key ] ) }, h( 'i.box' ) );
-				watch( key, () => b.setAttribute( 'aria-checked', settings[ key ] ) );
+				const b = h( 'button.check', { role: 'switch', 'aria-labelledby': 'set-' + key, onclick }, h( 'i.box' ) );
 				const r = row( key, b );
 				r.classList.add( 'flag' );
 				r.addEventListener( 'click', ev => ev.target.closest( 'button' ) || b.click() );
-				return r;
+				return { r, show: on => b.setAttribute( 'aria-checked', on ) };
+
+			};
+
+			const toggle = key => {
+
+				const f = flag( key, () => set( key, ! settings[ key ] ) );
+				watch( key, () => f.show( settings[ key ] ) );
+				return f.r;
+
+			};
+
+			const full = () => { // nothing to remember: only a hand can ask for it, and Esc takes it back
+
+				const f = flag( 'full', () => this.fullscreen() ), draw = () => f.show( !! document.fullscreenElement );
+				document.addEventListener( 'fullscreenchange', draw );
+				off.push( () => document.removeEventListener( 'fullscreenchange', draw ) );
+				draw();
+				return f.r;
 
 			};
 
@@ -2291,7 +2309,7 @@ export class UI {
 			const body = h( 'div.set-body', null,
 				group( 'set.lang', choice( 'lang', [ 'jz', 'ja', 'zh', 'en' ] ) ),
 				group( 'set.sound', slider( 'master', 0, 1, 0.1, percent ), slider( 'music', 0, 1, 0.1, percent ), slider( 'sfx', 0, 1, 0.1, percent ) ),
-				group( 'set.view', choice( 'quality', [ 'auto', 'low', 'mid', 'high' ] ), toggle( 'reduceMotion' ), toggle( 'reduceFlash' ) ),
+				group( 'set.view', choice( 'quality', [ 'auto', 'low', 'mid', 'high' ] ), document.fullscreenEnabled ? full() : null, toggle( 'reduceMotion' ), toggle( 'reduceFlash' ) ),
 				group( 'set.control', slider( 'sens', 0.3, 2, 0.1, v => '×' + v.toFixed( 1 ) ), toggle( 'invertY' ), toggle( 'hints' ) ) );
 			body.firstChild.firstChild.remove(); // the language row names itself
 			el.append( h( 'div.set-sheet', null,
@@ -2308,6 +2326,15 @@ export class UI {
 			return { onCancel: close };
 
 		} ) );
+
+	}
+
+	/** The whole screen for the game, or back. Not every phone and not every frame allows it. */
+	fullscreen() {
+
+		if ( ! document.fullscreenEnabled ) return;
+		this._snd( 'tick' );
+		( document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen( { navigationUI: 'hide' } ) )?.catch( noop );
 
 	}
 
