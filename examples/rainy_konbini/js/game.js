@@ -490,7 +490,7 @@ export class Game {
 		const s = this.world.catSpot, at = ( x, y, z ) => [ s.x + x, y, s.z + z ], tall = this.rig.portrait, wide = 1 - tall;
 		if ( name === 'both' ) this.rig.shot( { pos: at( 2.12, 0.80, - 0.02 ), look: at( 0.06, 0.575, 0.76 - 0.34 * tall ), fov: 43, blend, to: { pos: at( 2.03, 0.78, - 0.04 ), fov: 42.5 }, time: 24, ease: 'out' } ); // the left third stays free for the words
 		else if ( name === 'her' ) this.rig.shot( { pos: at( 0.78, 0.50, - 0.16 ), look: at( 0.06 + 0.13 * wide, 0.845, 0.74 + 0.105 * wide - 0.12 * tall ), fov: 31, blend, to: { pos: at( 0.74, 0.50, - 0.13 ), fov: 29.5 }, time: 8, ease: 'out' } ); // her face, from where the cat sits; the words have the left
-		else if ( name === 'give' ) this.rig.shot( { pos: at( 0.90, 0.37, 0.00 ), look: at( 0.03, 0.160, 0.150 ), fov: 34, blend, to: { pos: at( 0.82, 0.34, 0.01 ), look: at( 0.035, 0.135, 0.145 ), fov: 33 }, time: 3.2, ease: 'inout' } );
+		else if ( name === 'give' ) this.rig.shot( { pos: at( 0.90 + 0.26 * tall, 0.37 + 0.05 * tall, 0.00 ), look: at( 0.03, 0.160, 0.150 - 0.055 * tall ), fov: 34, blend, to: { pos: at( 0.82 + 0.26 * tall, 0.34 + 0.05 * tall, 0.01 ), look: at( 0.035, 0.135, 0.145 - 0.055 * tall ), fov: 33 }, time: 3.2, ease: 'inout' } );
 		else if ( name === 'cat' ) this.rig.shot( { pos: at( 0.66, 0.50, 0.62 ), look: at( - 0.01, 0.21, 0.02 ), fov: 30.5, blend, to: { pos: at( 0.62, 0.48, 0.58 ), fov: 29 }, time: 5, ease: 'out' } );
 		else if ( name === 'eat' ) this.rig.shot( { pos: at( 0.74, 0.42, 0.50 ), look: at( 0.03, 0.105, 0.09 ), fov: 28, blend, to: { pos: at( 0.71, 0.40, 0.48 ), fov: 27 }, time: 5, ease: 'out' } );
 		else if ( name === 'up' ) this.rig.shot( { pos: at( 3.0, 1.18, 0.16 ), look: at( 0.10, 0.92, 0.50 ), fov: 42, blend, time: 6 } ); // she gets up
@@ -577,7 +577,7 @@ export class Game {
 		this.dof = { focus: 1.0, strength: 1.0 };
 		const u = this.freeUmbrella = girl.leaveUmbrella();
 		stage.scene.add( u );
-		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x + 0.20, 0.30, s.z + 0.16 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.98, 0.10, - 0.22, 'YXZ' ) );
+		const p0 = u.position.clone(), q0 = u.quaternion.clone(), p1 = V( s.x - 0.19, 0.30, s.z + 0.16 ), q1 = new THREE.Quaternion().setFromEuler( new THREE.Euler( 0.98, - 0.10, 0.16, 'YXZ' ) ); // the shaft behind it, as this camera sees it
 		await this.over( 1.7, k => { const e = ease( k ); u.position.lerpVectors( p0, p1, e ); u.position.y += Math.sin( Math.PI * e ) * 0.10; u.quaternion.slerpQuaternions( q0, q1, e ); this.dof.focus = 1.0 + 0.3 * e; } );
 		this._alive( n );
 		this.forceOpen = false; player.want = false;

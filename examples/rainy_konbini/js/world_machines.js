@@ -57,7 +57,7 @@ export function magazineRack( k, X, w, R ) {
 
 		const y = 0.1 + t * 0.235, z = 0.42 - t * 0.105;
 		n += 6; // or the same titles would stand above each other
-		k.bx( X.paint, SHELF, - w / 2, w / 2, y - 0.012, y, z - 0.16, z + 0.02 );
+		k.bx( X.paint, SHELF, - w / 2, w / 2, y - 0.012, y, Math.max( 0.01, z - 0.16 ), z + 0.02 );
 		k.sheet( X.paint, 0xc9c8c1, w - 0.02, 0.27, 0, y + 0.13, z - 0.066, 0, LEAN );
 		k.bx( X.paint, 0xe9e8e3, - w / 2, w / 2, y - 0.012, y + 0.026, z + 0.02, z + 0.024 );
 		k.bx( X.metal, 0xb9bdc0, - w / 2, w / 2, y + 0.026, y + 0.029, z + 0.018, z + 0.026 );
