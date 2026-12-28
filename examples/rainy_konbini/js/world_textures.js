@@ -105,6 +105,41 @@ function noiseTexture() {
 
 }
 
+/** the stones in the asphalt, 0.64 m, 512²: r how light, g and b two random numbers per stone ( 128 = binder ). Data, not colour. */
+function stoneTexture() {
+
+	const N = 512, R = rng( 41 ), d = new Uint8Array( N * N * 4 );
+	for ( let i = 0; i < N * N; i ++ ) { d[ i * 4 ] = 34 + 26 * R(); d[ i * 4 + 1 ] = d[ i * 4 + 2 ] = 128; d[ i * 4 + 3 ] = 255; }
+	// from sand to 14 mm chippings: [ grid, smallest and largest radius in pixels, how many of the places are taken ]
+	for ( const [ n, r0, r1, share ] of [ [ 128, 0.7, 1.7, 0.72 ], [ 64, 1.7, 3.0, 0.66 ], [ 34, 3.0, 5.2, 0.62 ] ] ) {
+
+		for ( let j = 0; j < n; j ++ ) for ( let i = 0; i < n; i ++ ) {
+
+			if ( R() > share ) continue;
+			const x = ( i + R() ) * N / n, y = ( j + R() ) * N / n, r = r0 + ( r1 - r0 ) * R() * R(), sx = 0.78 + 0.44 * R(), a = R() * Math.PI, ca = Math.cos( a ), sa = Math.sin( a ), p1 = R() * 7, p2 = R() * 7;
+			const light = 78 + 92 * R() + ( R() < 0.06 ? 70 : 0 ), g = 255 * R(), b = 255 * R(), m = Math.ceil( r * 1.4 );
+			for ( let v = - m; v <= m; v ++ ) for ( let u = - m; u <= m; u ++ ) {
+
+				const px = Math.round( x ) + u, py = Math.round( y ) + v, dx = px - x, dy = py - y, qx = ( dx * ca + dy * sa ) / sx, qy = ( dy * ca - dx * sa ) * sx, t = Math.atan2( qy, qx );
+				const q = r * ( 1 + 0.13 * Math.sin( 3 * t + p1 ) + 0.09 * Math.sin( 5 * t + p2 ) ) - Math.hypot( qx, qy );
+				if ( q < - 0.3 ) continue;
+				const k = Math.min( 1, q + 0.8 ), o = ( ( py + N ) % N * N + ( px + N ) % N ) * 4;
+				d[ o ] += ( light * ( 0.72 + 0.28 * Math.min( 1, q / r * 2.4 ) ) - d[ o ] ) * k; d[ o + 1 ] = g; d[ o + 2 ] = b;
+
+			}
+
+		}
+
+	}
+
+	const t = new THREE.DataTexture( d, N, N );
+	t.wrapS = t.wrapT = THREE.RepeatWrapping;
+	t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+	t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+	return t;
+
+}
+
 const grey = v => `rgb(${ v },${ v },${ v })`;
 
 export function makeTextures( renderer ) {
@@ -114,6 +149,7 @@ export function makeTextures( renderer ) {
 	const T = {};
 
 	T.noise = noiseTexture();
+	T.stone = stoneTexture();
 
 	// cast concrete, 2 m
 	T.concrete = tex( 512, 512, ( c, w, h ) => {

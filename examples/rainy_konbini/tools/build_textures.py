@@ -65,7 +65,17 @@ for i, x in enumerate((34, 842)):
 save(ImageEnhance.Sharpness(o).enhance(1.3), 'vending', None, 86)
 
 save(load('mags').convert('RGB'), 'mags', (900, 1208), 80)
-save(load('asphalt').convert('L'), 'asphalt', (1024, 1024), 78)
+# asphalt: only patches, stains and cracks; the stones are drawn at their real size when the game starts (js/world_textures.js)
+g = np.asarray(load('asphalt').convert('L').resize((1024, 1024), Image.LANCZOS)).astype(np.float32)
+wide = np.tile(g, (3, 3))[768:2304, 768:2304]
+flat = nd.gaussian_filter(nd.median_filter(nd.minimum_filter(wide, 5), 15), 5)
+crack = np.clip((flat - nd.gaussian_filter(nd.minimum_filter(nd.gaussian_filter(wide, 1.2), 3), .8) - 6) / 16, 0, 1)
+label, n = nd.label(crack > .3)
+size = nd.sum(crack > .3, label, np.arange(n + 1))
+crack *= nd.gaussian_filter((size[label] > 260).astype(np.float32), 1.5)
+flat = nd.gaussian_filter(nd.median_filter(nd.minimum_filter(wide[::2, ::2], 9), 25), 6).repeat(2, 0).repeat(2, 1)
+g = ((flat - flat.mean()) * 1.7 + 128) * (1 - .72 * crack)
+save(Image.fromarray(g[256:1280, 256:1280].clip(0, 255).astype(np.uint8)), 'asphalt', (512, 512), 74)
 
 # where the cat sleeps. Left half: a mandarin carton cut so that the word stands near the front edge, the towel hides the rest.
 # Right half: the towel

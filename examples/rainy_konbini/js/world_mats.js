@@ -7,9 +7,9 @@ import * as THREE from 'three';
 const wornPaint = s => {
 
 	s.fragmentShader = s.fragmentShader.replace( '#include <map_fragment>', `
-		float pg = dot( texture2D( map, vMapUv ).rgb, vec3( 0.333 ) ), pw = dot( texture2D( map, vMapUv * 0.17 + 0.37 ).rgb, vec3( 0.333 ) );
-		diffuseColor.rgb *= 0.6 + 2.2 * min( pg, 0.2 );
-		diffuseColor.a *= 0.95 * smoothstep( 0.012, 0.05, pg * 0.6 + pw * 0.45 );` );
+		float pg = texture2D( tStone, vMapUv * 4.6875 ).r, pw = texture2D( map, vMapUv * 0.37 + 0.37 ).g, pn = texture2D( tNoise, vMapUv * 1.3 ).g;
+		diffuseColor.rgb *= 0.80 + 0.5 * pg;
+		diffuseColor.a *= 0.95 * smoothstep( 0.16, 0.40, pg * 0.35 + pn * 0.42 + ( pw - 0.2 ) * 0.6 );` );
 
 };
 

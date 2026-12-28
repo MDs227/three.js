@@ -83,7 +83,7 @@ export class Mirror {
 
 // WET_Q 0 low, 1 medium, 2 high; WET_TAPS: how many looks into the mirror to each side of the middle one
 const chunk = /* glsl */`
-	uniform sampler2D tMirror, tMirrorDepth, tNoise, tTall1, tTall2;
+	uniform sampler2D tMirror, tMirrorDepth, tNoise, tStone, tTall1, tTall2;
 	uniform mat4 uVP;
 	uniform vec4 uMirrorInfo;	// width, height, near, far of the mirror picture
 	uniform float uFocal, uRainTime, uRainLevel;
@@ -163,10 +163,10 @@ const chunk = /* glsl */`
 
 	}
 
-	/** two random numbers -1..1 per stone. Stones are at least 9 mm; far away they are drawn as large as the eye can still tell apart */
+	/** two random numbers -1..1 per stone. Stones are at least 6 mm; far away they are drawn as large as the eye can still tell apart */
 	vec2 stones( vec2 p, float cell ) {
 
-		float o = log2( max( cell, 0.009 ) / 0.009 ), i = floor( o ), f = o - i, s = 1.0 / ( 256.0 * 0.009 * exp2( i ) );
+		float o = log2( max( cell, 0.006 ) / 0.006 ), i = floor( o ), f = o - i, s = 1.0 / ( 256.0 * 0.006 * exp2( i ) );
 		vec2 a = textureLod( tNoise, p * s, 0.0 ).ba - 0.5, b = textureLod( tNoise, p * s * 0.5 + 0.31 * mod( i, 3.0 ), 0.0 ).ba - 0.5;
 		return mix( a, b, f ) * 2.0 / sqrt( f * f + ( 1.0 - f ) * ( 1.0 - f ) );
 
@@ -190,7 +190,7 @@ const chunk = /* glsl */`
 		uv += wobble * vec2( 0.35, 1.0 ) * far * uFocal * 2.0;
 		float spread = 2.0 * sigma * ( 0.03 + far ) * uFocal;	// height of the smear on screen
 		// every stone picks its own place in the smear, the film around it blurs a little
-		uv += grain * vec2( 0.07, 0.62 ) * spread;
+		uv += grain * vec2( 0.06, 0.42 ) * spread;
 		float r = spread * 0.62, lod = clamp( 0.5 * log2( max( 1.0, r * uMirrorInfo.y / float( WET_TAPS ) ) ), 0.0, 2.0 );
 		vec3 c = vec3( 0.0 );
 		float w = 0.0;
@@ -208,8 +208,8 @@ const chunk = /* glsl */`
 `;
 
 const KINDS = {
-	// dark: how much darker water makes it, sigma: smear, film: share of the surface that is under a closed film, puddle: do puddles form
-	asphalt: { dark: 0.42, sigma: 0.13, film: 0.8, puddle: 1, grain: 1 },
+	// dark: how much darker water makes it, sigma: smear, film: share of the surface that is under a closed film, puddle: do puddles form, stone: how light the stones are
+	asphalt: { dark: 0.42, sigma: 0.13, film: 0.8, puddle: 1, grain: 1, stone: 1.35 },
 	pave: { dark: 0.55, sigma: 0.09, film: 0.6, puddle: 0.55, grain: 0.45 },
 	paint: { dark: 0.86, sigma: 0.1, film: 0.7, puddle: 1, grain: 0.8 },
 	floor: { dark: 1, sigma: 0.02, film: 0.62, puddle: 0, grain: 0 }
@@ -221,7 +221,7 @@ export class Wet {
 
 		this.mirror = mirror; this.quality = quality; this.materials = [];
 		this.uniforms = {
-			tMirror: { value: mirror.target.texture }, tMirrorDepth: { value: mirror.target.depthTexture }, tNoise: { value: T.noise }, tTall1: { value: mirror.tall[ 0 ].texture }, tTall2: { value: mirror.tall[ 1 ].texture },
+			tMirror: { value: mirror.target.texture }, tMirrorDepth: { value: mirror.target.depthTexture }, tNoise: { value: T.noise }, tStone: { value: T.stone }, tTall1: { value: mirror.tall[ 0 ].texture }, tTall2: { value: mirror.tall[ 1 ].texture },
 			uVP: { value: new THREE.Matrix4() }, uMirrorInfo: { value: new THREE.Vector4( 1, 1, 0.1, 100 ) }, uFocal: { value: 1 },
 			uRainTime: { value: 0 }, uRainLevel: { value: 1 }, uMirrorGain: { value: 1 },
 			uRipple: { value: Array.from( { length: RIPPLES }, () => new THREE.Vector4() ) },
@@ -295,7 +295,6 @@ export class Wet {
 				.replace( '#include <color_fragment>', `#include <color_fragment>
 					float wDist = 1.0 / gl_FragCoord.w;
 					vec4 nA = texture2D( tNoise, vWet.xz * 0.045 ), nB = texture2D( tNoise, vWet.xz * 0.31 + 0.4 );
-					float lumA = dot( diffuseColor.rgb, vec3( 0.333 ) );
 					${ floor ? 'float wet = 0.0, puddle = 0.0;' : `
 					// dry islands under the eave, water collecting in the wheel tracks and along the kerbs
 					float eave = step( abs( vWet.x ), 8.4 ) * step( - 12.0, vWet.z ) * ( 1.0 - smoothstep( 0.1, 1.9, vWet.z + ( nB.r - 0.5 ) * 0.9 ) );
@@ -307,6 +306,9 @@ export class Wet {
 					float level = nA.r * 0.72 + nB.g * 0.28 + low;
 					float puddle = ${ n( K.puddle ) } * smoothstep( 0.65, 0.76, level ) * smoothstep( 0.55, 0.9, wet );
 					float damp = smoothstep( 0.50, 0.68, level );
+					${ K.stone ? `// stones at their real size, laid twice, the second time turned: the repeat does not show
+					vec4 stone = mix( texture2D( tStone, vWet.xz * 1.5625 ), texture2D( tStone, vWet.zx * vec2( 1.31, - 1.31 ) + 0.31 ), smoothstep( 0.44, 0.56, nB.g ) );
+					diffuseColor.rgb *= ${ n( K.stone ) } * ( 0.10 + 2.6 * stone.r * stone.r );` : '' }
 					diffuseColor.rgb *= mix( 1.0, ${ n( K.dark ) } * ( 1.06 - 0.22 * damp ), wet );
 					diffuseColor.rgb *= mix( 1.0, 0.55, puddle );` }
 				` )
@@ -323,7 +325,8 @@ export class Wet {
 						float share = ${ n( K.film ) } * ( 0.035 + F * 1.05 ), sigma = ${ n( K.sigma ) };` : `
 						// stones catch single glints, the film between them carries the picture
 						float cell = 1.25 * wDist / ( uFocal * uMirrorInfo.y * 2.0 ) / clamp( V.y, 0.06, 1.0 );
-						vec2 st = stones( vWet.xz, cell );
+						vec2 st = stones( vWet.xz, cell * sqrt( clamp( V.y, 0.06, 1.0 ) ) );
+						${ K.stone ? 'st = mix( ( stone.gb - 0.5 ) * 2.4, st, smoothstep( 0.002, 0.006, cell ) );' : '' }
 						vec2 grain = clamp( st, - 1.5, 1.5 ) * ${ n( K.grain ) } * ( 1.0 - puddle );
 						float lost = 1.0;
 						vec2 rip = ripples( vWet.xz, cell, lost ) * wet;
@@ -334,13 +337,13 @@ export class Wet {
 						vec2 wob = rip * mix( 0.05, 0.10, puddle ) + wave * mix( 0.35, 1.0, puddle );
 						float sigma = mix( ${ n( K.sigma ) } * mix( 1.15, 0.7, damp ), 0.008 + 0.030 * lost * uRainLevel + 0.008 * ( 1.0 - fine ), puddle );
 						float share = mix( ${ n( K.film ) } * mix( 0.7, 1.15, damp ) * ( 0.05 + 1.5 * F ), 0.06 + 1.15 * F, puddle ) * mix( 0.25, 1.0, wet );
-						share *= 1.0 + 0.95 * clamp( st.x, - 1.0, 1.0 ) * ( 1.0 - puddle ) * ${ n( K.grain ) };
+						share *= 1.0 + 0.62 * clamp( st.x, - 1.0, 1.0 ) * ( 1.0 - puddle ) * ${ n( K.grain ) };
 						share *= 1.0 + dot( rip, rip ) * 0.8;` }
 						share = clamp( share, 0.0, 0.92 );
 						vec3 m = mirrorColor( vWet, wDist, sigma, wob, grain ) * uMirrorGain;
 						${ floor ? '' : `// light on dark water: lamps keep their glare, dim walls sink into the asphalt
 						float ml = dot( m, vec3( 0.30, 0.59, 0.11 ) );
-						m = max( vec3( 0.0 ), mix( vec3( ml ), m, 1.10 ) ) * vec3( 1.04, 0.99, 0.98 ) * mix( 0.62, 1.75, smoothstep( 0.10, 0.95, ml ) );` }
+						m = max( vec3( 0.0 ), mix( vec3( ml ), m, 1.18 ) ) * vec3( 1.04, 0.99, 0.97 ) * mix( 0.46, 2.0, smoothstep( 0.12, 1.05, ml ) );` }
 						outgoingLight = outgoingLight * ( 1.0 - share ) + m * share * mix( 1.0, shadeK, 0.55 );
 					}
 					#include <opaque_fragment>` );
