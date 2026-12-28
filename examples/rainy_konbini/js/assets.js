@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { inflateSync } from 'three/addons/libs/fflate.module.js';
 
 // Asset access for both worlds:
 //  - development: files are fetched from ./assets/
@@ -7,8 +8,8 @@ import * as THREE from 'three';
 const BASE = ( () => { try { return new URL( '../assets/', import.meta.url ); } catch ( e ) { return null; } } )(); // about:srcdoc has no base
 const cache = new Map();
 
-// Safari before 17 ignores some createImageBitmap options: plain <img> elements there
-const OLD_SAFARI = ( () => { const m = /^((?!chrome|android|crios|fxios).)*version\/(\d+).*safari/i.exec( navigator.userAgent ); return !! m && + m[ 2 ] < 17; } )();
+// WebKit before 17 ignores some createImageBitmap options: plain <img> elements there. A browser inside another app only names the version of iOS
+const OLD_WEBKIT = ( () => { const ua = navigator.userAgent, m = / OS (\d+)_\d.* like Mac OS X/.exec( ua ) || /^(?!.*(?:chrome|android)).*version\/(\d+).*safari/i.exec( ua ); return !! m && + m[ 1 ] < 17; } )();
 
 function embedded( name ) {
 
@@ -56,11 +57,12 @@ async function element( blob ) {
 
 }
 
+/** The picture as it is in the file: no colour conversion, transparency not multiplied in. */
+export const decode = ( blob, options ) => OLD_WEBKIT ? element( blob ) : createImageBitmap( blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...options } );
+
 export async function loadImage( name ) {
 
-	const blob = new Blob( [ await loadBytes( name ) ], { type: MIME[ name.split( '.' ).pop() ] || 'application/octet-stream' } );
-	if ( OLD_SAFARI ) return element( blob );
-	return createImageBitmap( blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } );
+	return decode( new Blob( [ await loadBytes( name ) ], { type: MIME[ name.split( '.' ).pop() ] || 'application/octet-stream' } ) );
 
 }
 
@@ -68,8 +70,8 @@ export async function loadImage( name ) {
 export async function loadTexture( name, { srgb = true, repeat = false, aniso = 8, mipmaps = true } = {} ) {
 
 	const blob = new Blob( [ await loadBytes( name ) ], { type: MIME[ name.split( '.' ).pop() ] } );
-	const t = new THREE.Texture( OLD_SAFARI ? await element( blob ) : await createImageBitmap( blob, { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' } ) );
-	t.flipY = OLD_SAFARI;
+	const t = new THREE.Texture( await decode( blob, { imageOrientation: 'flipY' } ) );
+	t.flipY = OLD_WEBKIT;
 	t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
 	t.anisotropy = aniso;
 	if ( repeat ) t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -88,7 +90,7 @@ export const gltfImages = parser => ( {
 		const def = parser.json.textures[ index ];
 		const image = parser.json.images[ def.extensions ? def.extensions.EXT_texture_webp.source : def.source ];
 		const blob = new Blob( [ await parser.getDependency( 'bufferView', image.bufferView ) ], { type: image.mimeType } );
-		const t = new THREE.Texture( OLD_SAFARI ? await element( blob ) : await createImageBitmap( blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } ) );
+		const t = new THREE.Texture( await decode( blob ) );
 		t.flipY = false;
 		t.anisotropy = 8;
 		t.needsUpdate = true;
@@ -100,7 +102,8 @@ export const gltfImages = parser => ( {
 /** Inflate a deflate-raw payload (used for geometry and light data). */
 export async function inflate( buffer ) {
 
-	const s = new Blob( [ buffer ] ).stream().pipeThrough( new DecompressionStream( 'deflate-raw' ) );
-	return new Response( s ).arrayBuffer();
+	let raw;
+	try { raw = new DecompressionStream( 'deflate-raw' ); } catch ( e ) { return inflateSync( new Uint8Array( buffer ) ).buffer; } // iOS learnt it with 16.4
+	return new Response( new Blob( [ buffer ] ).stream().pipeThrough( raw ) ).arrayBuffer();
 
 }

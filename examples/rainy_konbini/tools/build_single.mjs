@@ -13,11 +13,12 @@ const esbuild = createRequire( import.meta.url )( process.env.ESBUILD || 'esbuil
 const SEARCH = 'Amayo no Konbini (雨夜のコンビニ, Rainy Night Konbini) is a short 3D walking game in the browser, drawn live with three.js. On a rainy night a girl with a clear umbrella crosses the street to a small Japanese convenience store to buy pudding, tea and a rice ball for her brother, uses the ATM, pays, and meets a stray cat. Cel-shaded anime look, wet reflections, warm shop light against blue rain. Keyboard, mouse and touch; Japanese, Traditional Chinese and English; three endings and a photo mode.';
 
 const CREDITS = `雨夜のコンビニ — Rainy Night Konbini
-three.js (MIT, https://threejs.org) · heroine and clerk based on a CC0 VRoid sample model · fonts: SIL Open Font License 1.1
+three.js (MIT, © 2010-2026 three.js authors, https://threejs.org) · fflate (MIT, © 2023 Arjun Barrett)
+heroine and clerk based on a CC0 VRoid sample model · fonts: SIL Open Font License 1.1
 pictures made with GPT Image and by script · sound synthesised in the browser`;
 
 const js = await esbuild.build( {
-	entryPoints: [ path.join( HERE, 'js/main.js' ) ], bundle: true, format: 'esm', minify: true, target: 'es2022', charset: 'utf8', legalComments: 'none', write: false, metafile: true,
+	entryPoints: [ path.join( HERE, 'js/main.js' ) ], bundle: true, format: 'esm', minify: true, target: [ 'es2022', 'safari15.4' ], charset: 'utf8', legalComments: 'none', write: false, metafile: true,
 	plugins: [ { name: 'three', setup( b ) {
 
 		b.onResolve( { filter: /^three$/ }, () => ( { path: path.join( REPO, 'build/three.module.js' ) } ) );

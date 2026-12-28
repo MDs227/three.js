@@ -2347,6 +2347,7 @@ export class UI {
 
 		};
 
+		let from = null; // a finger may only be scrolling the list: the mark follows once it goes sideways, or when it is lifted again
 		el.addEventListener( 'pointerdown', ev => {
 
 			try {
@@ -2356,10 +2357,22 @@ export class UI {
 			} catch ( e ) { /* the pointer is already gone */ }
 
 			el.focus( { preventScroll: true } );
-			at( ev );
+			from = ev.pointerType === 'touch' && el.closest( '.set-body' ) ? ev.clientX : null;
+			if ( from === null ) at( ev );
 
 		} );
-		el.addEventListener( 'pointermove', ev => el.hasPointerCapture( ev.pointerId ) && at( ev ) );
+		el.addEventListener( 'pointermove', ev => {
+
+			if ( from !== null && Math.abs( ev.clientX - from ) > 6 ) from = null;
+			if ( from === null && el.hasPointerCapture( ev.pointerId ) ) at( ev );
+
+		} );
+		el.addEventListener( 'pointerup', ev => {
+
+			if ( from !== null ) at( ev );
+			from = null;
+
+		} );
 		draw();
 		return { el, draw };
 

@@ -300,6 +300,7 @@ function wire( canvas ) {
 	onSetting( applySettings );
 	// a finger that comes down is no permission everywhere, one that goes up is
 	for ( const t of [ 'pointerdown', 'pointerup', 'touchend', 'click', 'keydown' ] ) addEventListener( t, () => { if ( ! heard || sound.suspended ) hear(); }, { capture: true, passive: true } );
+	document.addEventListener( 'touchstart', () => {}, { passive: true } ); // without this, iPhones never show a button as pressed
 	ui.sound = name => sound.ui( name );
 	input.on( 'interact', () => game.interact() );
 	input.on( 'umbrella', () => game.toggleUmbrella() );

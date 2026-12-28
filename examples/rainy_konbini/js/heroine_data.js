@@ -1,4 +1,4 @@
-import { inflate } from './assets.js';
+import { decode, inflate } from './assets.js';
 
 // Reader for heroine.bin (written by tools/heroine/pack.py): 'HRN1', packed size, json size,
 // deflate-raw( json + numeric streams ), images. Streams are component-wise, delta coded and byte split.
@@ -52,10 +52,9 @@ async function read( bytes ) {
 	}
 
 	const images = {};
-	if ( typeof createImageBitmap !== 'undefined' ) await Promise.all( head.images.map( async m => {
+	await Promise.all( head.images.map( async m => {
 
-		const blob = new Blob( [ new Uint8Array( bytes, 12 + nz + m.o, m.n ) ], { type: 'image/webp' } );
-		images[ m.name ] = await createImageBitmap( blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' } );
+		images[ m.name ] = await decode( new Blob( [ new Uint8Array( bytes, 12 + nz + m.o, m.n ) ], { type: 'image/webp' } ) );
 
 	} ) );
 	return { head, array, images, textures: {} };

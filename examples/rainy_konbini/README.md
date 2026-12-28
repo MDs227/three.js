@@ -64,7 +64,7 @@ npx http-server -c-1 .
 
 ## 素材來源與授權
 
-- **three.js**：MIT。
+- **three.js**：MIT，連同它附的 fflate（MIT，舊版 iOS 解壓縮用）。
 - **角色**：以 VRoid 的 CC0 範例模型「Sendagaya Shino」為底，由 `tools/heroine/` 改製（店員同源）。
 - **貓、廂型車、計程車、店內設備**：自製，Blender 腳本在 `tools/props_*.py`，其餘在 `js/world_*.js`。
 - **圖片**：牆面、柏油、商品包裝、雜誌封面、結局插圖由 GPT Image 生成後整理成圖集；招牌、標籤、海報文字由 `tools/signs/`、`tools/covers/` 用字型排版。店名、品牌與商品全是虛構的。
